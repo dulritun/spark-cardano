@@ -26,7 +26,7 @@ Identify the requirement a change implements before editing compiler behavior. R
 
 ## Public Repository Content
 
-Track `AGENTS.md`, `.gitignore`, the Alire manifest and lockfile (`alire.toml` and `alire.lock`), `*.gpr` project files, and CI workflows in `.github/workflows/`. Commit architecture documents, requirements, and verification plans alongside the changes they describe. Keep `.codex/` local for now and exclude generated build and proof artifacts. Review the staged patch for credentials, personal information, private contacts, and proprietary material before publishing.
+Track `AGENTS.md`, `.gitignore`, the Alire manifest (`alire.toml`), `*.gpr` project files, and CI workflows in `.github/workflows/`. Keep the generated `alire/alire.lock` ignored. Pin toolchain versions and any dependency or index revisions used by the build in tracked configuration or documentation. Commit architecture documents, requirements, and verification plans alongside the changes they describe. Keep `.codex/` local for now and exclude generated build and proof artifacts. Review the staged patch for credentials, personal information, private contacts, and proprietary material before publishing.
 
 ## Commits and Pull Requests
 
