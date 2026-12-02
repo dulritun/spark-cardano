@@ -1,0 +1,37 @@
+# Ada compilation artifacts
+*.ali
+*.o
+*.a
+*.so
+*.dylib
+
+# Build directories
+/obj/
+/bin/
+/build/
+/lib/
+
+# Alire generated files
+/alire/
+/config/
+
+# GNATprove generated artifacts
+/gnatprove/
+
+# Local Codex configuration and artifacts
+/.codex/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# macOS
+.DS_Store
+
+# Editor artifacts
+*.swp
+*.swo
+*~
