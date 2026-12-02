@@ -1,0 +1,8 @@
+name = "spark_cardano"
+version = "0.1.0-dev"
+description = "Ada/SPARK to Untyped Plutus Core toolchain"
+project-files = ["spark_cardano.gpr"]
+executables = ["m0_smoke"]
+
+[configuration]
+disabled = true

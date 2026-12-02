@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+    printf 'Usage: %s TOOL_DIRECTORY\n' "$0" >&2
+    exit 2
+fi
+if [ "$(alr --version)" != 'alr 2.1.1' ]; then
+    printf 'M0 requires Alire 2.1.1 on PATH\n' >&2
+    exit 1
+fi
+
+mkdir -p "$1"
+tool_root=$(cd "$1" && pwd -P)
+export ALIRE_SETTINGS_DIR="$tool_root/settings"
+# Use a new settings directory so this never changes the default toolchain.
+mkdir "$ALIRE_SETTINGS_DIR"
+alr -n settings --global --set cache.dir "$tool_root/cache"
+alr -n settings --global --set index.auto_community false
+alr -n settings --global --set index.auto_update 0
+alr -n index --name=mzero --add='git+https://github.com/alire-project/alire-index#1e7ca95ddc292ef3b496c35b6e4df7a96d8c5fe9'
+alr -n toolchain --select gnat_native=16.1.0 gprbuild=26.0.1
+alr -n install --prefix="$tool_root/prover" gnatprove=16.1.0
