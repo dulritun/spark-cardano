@@ -1,0 +1,53 @@
+#!/bin/sh
+set -eu
+export LC_ALL=C
+cd "$(dirname "$0")/.."
+
+build() {
+    gprbuild -p -P spark_cardano.gpr
+}
+
+smoke() {
+    ./bin/m0_smoke
+}
+
+prove() {
+    gnatprove -P "$1" -u "$2" --mode=prove --level=1 --prover=cvc5 \
+        --report=all --output=brief --checks-as-errors=on -j1
+}
+
+positive() {
+    mkdir -p obj/m0
+    log=obj/m0/gnatprove.log
+    status=0
+    prove spark_cardano.gpr m0_increment.adb >"$log" 2>&1 || status=$?
+    cat "$log"
+    if [ "$status" -ne 0 ] || ! grep -Eq \
+        'm0_increment\.ads:[0-9]+:[0-9]+: .*postcondition proved' "$log"; then
+        printf 'Expected the M0_Increment.Increment postcondition to prove (status %s)\n' "$status" >&2
+        return 1
+    fi
+}
+
+negative() {
+    mkdir -p obj/proof-negative
+    log=obj/proof-negative/gnatprove.log
+    status=0
+    prove tests/proof_negative/proof_negative.gpr m0_negative.adb >"$log" 2>&1 || status=$?
+    cat "$log"
+    if [ "$status" -ne 1 ] || ! grep -Eq \
+        'm0_negative\.ads:[0-9]+:[0-9]+: .*postcondition might fail' "$log"; then
+        printf 'Expected the M0_Negative.Negate postcondition to fail proof (status %s)\n' "$status" >&2
+        return 1
+    fi
+    printf 'Observed expected unproved Negate postcondition (GNATprove exit %s)\n' "$status"
+}
+
+case "${1:-all}" in
+    build) build ;;
+    test) build; smoke ;;
+    proof) positive ;;
+    proof-negative) negative ;;
+    all) build; smoke; positive; negative ;;
+    *) printf 'Usage: %s [build|test|proof|proof-negative|all]\n' "$0" >&2; exit 2 ;;
+esac

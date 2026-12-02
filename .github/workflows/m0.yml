@@ -1,0 +1,45 @@
+name: M0 checks
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install pinned Alire
+        shell: bash
+        run: |
+          alire_dir="$RUNNER_TEMP/m0-alire"
+          mkdir "$alire_dir"
+          cd "$alire_dir"
+          asset=alr-2.1.1-bin-x86_64-linux.zip
+          curl --fail --location --retry 3 --output "$asset" \
+            "https://github.com/alire-project/alire/releases/download/v2.1.1/$asset"
+          printf '%s  %s\n' 09c66bcd8c35dd4b97b72c3d9b76e44caa6964a2db35aba069f396f00f1f64c7 "$asset" | sha256sum -c -
+          unzip -q "$asset"
+          test -x "$alire_dir/bin/alr"
+          printf '%s\n' "$alire_dir/bin" >> "$GITHUB_PATH"
+      - name: Set up pinned GNAT, GPRbuild, and GNATprove
+        shell: bash
+        run: |
+          tool_root="$RUNNER_TEMP/m0-tools"
+          sh scripts/m0-setup "$tool_root"
+          tool_root=$(cd "$tool_root" && pwd -P)
+          printf 'ALIRE_SETTINGS_DIR=%s/settings\n' "$tool_root" >> "$GITHUB_ENV"
+          printf '%s/prover/bin\n' "$tool_root" >> "$GITHUB_PATH"
+      - name: Verify build, execution, and proof controls
+        shell: bash
+        run: |
+          alr --version
+          alr toolchain
+          alr -n exec -- gnatls --version
+          alr -n exec -- gprbuild --version
+          gnatprove --version
+          alr -n exec -- sh scripts/m0-check all
