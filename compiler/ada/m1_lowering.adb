@@ -42,10 +42,9 @@ package body M1_Lowering is
    end record;
    package Piece_Vectors is new Ada.Containers.Vectors (Positive, Piece);
 
-   function Render (P : Program) return String is
+   function Render_Term (P : Program) return String is
       Output : Unbounded_String;
       Stack  : Piece_Vectors.Vector;
-      Root   : constant Node := P.Nodes (P.Root);
       Needs_Check : constant Boolean :=
         (for some N of P.Nodes => N.Kind in Add_Op | Sub_Op | Neg_Op);
 
@@ -160,15 +159,6 @@ package body M1_Lowering is
          end loop;
       end Emit_Expression;
    begin
-      --  Retain the proved single-threshold lowering for precisely x + k.
-      if P.Parameters = 1 and then P.Symbols.Last_Index = 1 and then Root.Kind = Add_Op
-        and then P.Nodes (Root.A).Kind = Variable and then P.Nodes (Root.A).Symbol = 1
-        and then P.Nodes (Root.B).Kind = Int_Literal and then P.Nodes (Root.B).Value >= 0
-      then
-         return Addition_Lowering.Render (P.Nodes (Root.B).Value);
-      end if;
-
-      Put ("(program 1.0.0 ");
       if Needs_Check then
          Put ("[(lam checked ");
       end if;
@@ -192,7 +182,19 @@ package body M1_Lowering is
       if Needs_Check then
          Put (") " & Range_Check & "]");
       end if;
-      Put (")");
       return To_String (Output);
+   end Render_Term;
+
+   function Render (P : Program) return String is
+      Root : constant Node := P.Nodes (P.Root);
+   begin
+      --  Retain the proved single-threshold lowering for precisely x + k.
+      if P.Parameters = 1 and then P.Symbols.Last_Index = 1 and then Root.Kind = Add_Op
+        and then P.Nodes (Root.A).Kind = Variable and then P.Nodes (Root.A).Symbol = 1
+        and then P.Nodes (Root.B).Kind = Int_Literal and then P.Nodes (Root.B).Value >= 0
+      then
+         return Addition_Lowering.Render (P.Nodes (Root.B).Value);
+      end if;
+      return "(program 1.0.0 " & Render_Term (P) & ")";
    end Render;
 end M1_Lowering;

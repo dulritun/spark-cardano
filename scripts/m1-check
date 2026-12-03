@@ -13,11 +13,13 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "compiler"))
+from plutus_envelope import pinned_uplc_version
+
 COMPILER = ROOT / "scripts" / "spark-cardano"
 TESTS = ROOT / "tests" / "m1"
 FIXTURES = TESTS / "fixtures"
 ADA_PROJECT = ROOT / "compiler" / "ada" / "ada_compiler.gpr"
-UPLC_REVISION = "889179340895f53f3fbf00502d220fedfbb5b737"
 CEK_ERROR = (
     "An error has occurred:\n"
     "The machine terminated because of an error, either from a built-in "
@@ -196,9 +198,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="spark-cardano-m1-") as directory:
         work = Path(directory)
-        version = checked(["uplc", "--version"], work).stdout.strip()
-        if version.split(" - ")[:2] != ["1.73.0.0", "git rev " + UPLC_REVISION]:
-            raise RuntimeError(f"M1 requires uplc 1.73.0.0 at {UPLC_REVISION}, found {version}")
+        version = pinned_uplc_version()
         print("Reference evaluator", version, flush=True)
         build_test(work, "native_driver", FIXTURES)
         for name, cases in CASES.items():
@@ -225,5 +225,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, RuntimeError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         sys.exit(str(exc))

@@ -1,0 +1,4 @@
+project Contracts is
+   for Source_Dirs use ("fixtures");
+   for Source_Files use ("datum_matches.adb");
+end Contracts;
