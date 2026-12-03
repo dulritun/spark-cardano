@@ -70,6 +70,14 @@ The default compiler constructs typed expressions and bindings from GNAT-checked
 
 The proof gate checks named contracts for token positions, signed decimal conversion, static arithmetic representability, the validated root type, and the specialized addition threshold. The recursive Ada parser, dynamic containers, general UPLC text emitter, and file I/O are outside those proofs. The native and CEK comparisons exercise the complete compilation path for the listed cases.
 
+### Checked integer multiplication
+
+On Apple Silicon macOS, both the default Ada compiler and the Python comparison backend passed all 91 native-versus-CEK cases, including 24 for multiplication. The new cases cover signed endpoints, zero, operator precedence, left-to-right overflow in a chain and an overflowing product in an untaken branch. All seven rejected inputs preserved the output file. They include a static product that overflows before multiplication by zero.
+
+GNATprove discharged all 102 checks on the selected compiler units, including the static arithmetic folding contract extended to multiplication. It also discharged the four obligations on the separate `Increment` fixture. The product execution tests compare the generated UPLC with native GNAT.
+
+The offline Conway evaluator also ran the compiled `Within_Budget` spending validator. It accepted 4 × 25 at the limit of 100 and rejected both 4 × 26 and the overflowing 65,536 × 65,536. [Ada predicate](../tests/m2/fixtures/within_budget.adb)
+
 ## Project command
 
 Run `alr -n exec -- scripts/project-check` with the pinned Plutus evaluator on `PATH`. On Apple Silicon macOS, both `spc` and `spark-cardano` compiled project entries from a separate working directory. Project and single-file builds of `Increment` emitted identical UPLC. The CEK evaluator returned 7 for input 6 and reported the tagged overflow at `Integer'Last`.

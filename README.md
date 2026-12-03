@@ -66,14 +66,14 @@ Supply one standalone function body without a separate specification. Single-fil
 | --- | --- |
 | Types and parameters | Predefined `Integer` and `Boolean`. Parameters use mode `in`, which may be implicit. The body may declare `with SPARK_Mode`. |
 | Values and bindings | Decimal integer and Boolean literals, parameter references, and named local constants initialized in declaration order. |
-| Expressions | Unary signs, addition, subtraction, integer comparisons, Boolean equality and inequality, `not`, `and then`, `or else`, and parentheses. |
+| Expressions | Unary signs, addition, subtraction, multiplication, integer comparisons, Boolean equality and inequality, `not`, `and then`, `or else`, and parentheses. |
 | Control flow | A single `return`, or an `if … then … else … end if` whose branches each return. Branches may contain nested returning conditionals. |
 
 The Ada parser accepts up to 256 nested parenthesized expressions and returning conditionals in total along a single parse path. Left-associative arithmetic chains are parsed and emitted iteratively.
 
 The source profile uses signed 32-bit `Integer` and `Integer'Base`, Ada 2022, and strict overflow checking (`-gnato11`). An evaluated dynamic arithmetic operation checks its own result, including an intermediate whose final expression would fit. The frontend rejects static integer intermediates outside this range. Untaken branches and skipped Boolean operands remain unevaluated.
 
-The compiler emits UPLC 1.0.0 using `addInteger`, `subtractInteger`, `equalsInteger`, `lessThanInteger`, `lessThanEqualsInteger`, `ifThenElse`, and `trace`. Apply arguments in declaration order using the declared types and integer range. On overflow the term traces `spark-cardano:integer-overflow` and evaluates an explicit UPLC error. The CLI exposes this marker with `--trace-mode Logs`. Textual CEK evaluation is the M1 endpoint. Ledger calling conventions, serialization and execution budgets are outside this profile.
+The compiler emits UPLC 1.0.0 using `addInteger`, `subtractInteger`, `multiplyInteger`, `equalsInteger`, `lessThanInteger`, `lessThanEqualsInteger`, `ifThenElse`, and `trace`. Apply arguments in declaration order using the declared types and integer range. On overflow the term traces `spark-cardano:integer-overflow` and evaluates an explicit UPLC error. The CLI exposes this marker with `--trace-mode Logs`. Textual CEK evaluation is the M1 endpoint. Ledger calling conventions, serialization and execution budgets are outside this profile.
 
 ## Compile a Plutus V3 spending validator
 
@@ -85,6 +85,8 @@ Run the build from the compiler checkout with the Alire environment configured a
 alr -n exec -- spc build tests/m2/contracts.gpr --entry Datum_Matches \
   --target plutus-v3-spending -o validator.plutus
 ```
+
+Use `--entry Within_Budget` with the same project to compile a spending validator that reads quantity from the datum and unit price from the redeemer. It accepts nonnegative values whose signed 32-bit product is at most 100. Quantity 4 and unit price 25 pass. A unit price of 26 exceeds the limit, and multiplying 65,536 by itself raises overflow and rejects the spend. [Example source](tests/m2/fixtures/within_budget.adb)
 
 The compiler emits UPLC 1.1.0. The script checks the spending purpose, requires a present integer datum and integer redeemer, and checks both signed 32-bit bounds before calling the predicate. A true result returns unit. A false result or failed check raises a script error. The predicate has access to these two values. The pinned Plutus tool serializes the program, and the launcher writes the bytes as `cborHex` in a `PlutusScriptV3` text envelope. [V3 context definition](https://github.com/IntersectMBO/plutus/blob/889179340895f53f3fbf00502d220fedfbb5b737/plutus-ledger-api/src/PlutusLedgerApi/V3/Contexts.hs)
 

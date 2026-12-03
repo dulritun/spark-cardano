@@ -4,7 +4,7 @@ with Ada.Strings.Unbounded;
 package M1_IR is
    type Scalar_Type is (Int_Type, Bool_Type);
    type Op_Kind is
-     (Int_Literal, Bool_Literal, Variable, Add_Op, Sub_Op, Neg_Op, Not_Op,
+     (Int_Literal, Bool_Literal, Variable, Add_Op, Sub_Op, Mul_Op, Neg_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
       If_Op);
 

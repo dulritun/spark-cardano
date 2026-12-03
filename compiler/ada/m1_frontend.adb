@@ -184,6 +184,7 @@ package body M1_Frontend is
             case Op is
                when Add_Op => Fold_Op := M1_Arithmetic.Plus;
                when Sub_Op => Fold_Op := M1_Arithmetic.Minus;
+               when Mul_Op => Fold_Op := M1_Arithmetic.Multiply;
                when Neg_Op => Fold_Op := M1_Arithmetic.Negation;
                when others => raise Program_Error;
             end case;
@@ -255,6 +256,27 @@ package body M1_Frontend is
          return Append ((Kind => Not_Op, Typ => Bool_Type, A => Operand, others => <>));
       end Factor;
 
+      function Term return Positive is
+         Left : Positive := Factor;
+         Pos, Right : Positive;
+      begin
+         while Token = "*" loop
+            Pos := Current.First;
+            Advance;
+            Right := Factor;
+            Left := Arithmetic (Mul_Op, Left, Right, Pos);
+         end loop;
+         return Left;
+      end Term;
+
+      function Followed_By_Product return Boolean is
+         Lookahead : Positive := Cursor;
+         Following : Span;
+      begin
+         M1_Lexer.Next (Source, Lookahead, Following.First, Following.After);
+         return Text (Following) = "*";
+      end Followed_By_Product;
+
       function Sum return Positive is
          Pos : Positive;
          Left, Right : Positive;
@@ -265,26 +287,30 @@ package body M1_Frontend is
             Negative := Token = "-";
             Pos := Current.First;
             Advance;
-            if Current.First < Current.After and then Source (Current.First) in '0' .. '9' then
-               Left := Integer_Literal (Negative);
+            --  An isolated signed literal can represent Integer'First. When
+            --  a product follows, Ada applies the sign to the entire term.
+            if Negative and then Current.First < Current.After
+              and then Source (Current.First) in '0' .. '9' and then not Followed_By_Product
+            then
+               Left := Integer_Literal (Negative => True);
             else
-               Left := Factor;
+               Left := Term;
                Require_Type (Left, Int_Type, Pos);
                if Negative then
                   Left := Arithmetic (Neg_Op, Left, 0, Pos);
                end if;
             end if;
          else
-            Left := Factor;
+            Left := Term;
          end if;
          while Token in "+" | "-" loop
             Pos := Current.First;
             Op := (if Token = "+" then Add_Op else Sub_Op);
             Advance;
-            Right := Factor;
+            Right := Term;
             Left := Arithmetic (Op, Left, Right, Pos);
          end loop;
-         if Token in "*" | "/" | "**" | "mod" | "rem" then
+         if Token in "/" | "**" | "mod" | "rem" then
             Fail (Current.First, "unsupported operator '" & Token & "'");
          end if;
          return Left;

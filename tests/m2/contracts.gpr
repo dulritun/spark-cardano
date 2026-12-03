@@ -1,4 +1,4 @@
 project Contracts is
    for Source_Dirs use ("fixtures");
-   for Source_Files use ("datum_matches.adb");
+   for Source_Files use ("datum_matches.adb", "within_budget.adb");
 end Contracts;

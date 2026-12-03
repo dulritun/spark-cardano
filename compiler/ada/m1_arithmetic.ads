@@ -1,5 +1,5 @@
 package M1_Arithmetic with SPARK_Mode, Pure is
-   type Operation is (Plus, Minus, Negation);
+   type Operation is (Plus, Minus, Multiply, Negation);
 
    type Checked_Integer is record
       Valid : Boolean;
@@ -11,6 +11,7 @@ package M1_Arithmetic with SPARK_Mode, Pure is
      (case Op is
          when Plus     => Long_Long_Integer (Left) + Long_Long_Integer (Right),
          when Minus    => Long_Long_Integer (Left) - Long_Long_Integer (Right),
+         when Multiply => Long_Long_Integer (Left) * Long_Long_Integer (Right),
          when Negation => -Long_Long_Integer (Left));
 
    function Fold (Op : Operation; Left, Right : Integer) return Checked_Integer

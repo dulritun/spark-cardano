@@ -39,6 +39,21 @@ CASES = {
         ((9, 2), 7), ((2, 9), -7), ((MIN, 0), MIN), ((MIN, 1), OVERFLOW),
         ((MAX, -1), OVERFLOW),
     ],
+    "product": [
+        ((6, 7), 42), ((-6, 7), -42), ((-6, -7), 42), ((MIN, 0), 0),
+        ((MAX, 1), MAX), ((MIN, 1), MIN), ((MIN, -1), OVERFLOW),
+        ((MAX, MAX), OVERFLOW), ((MIN, MIN), OVERFLOW), ((MIN, 2), OVERFLOW),
+        ((46_340, 46_340), 2_147_395_600), ((46_341, 46_341), OVERFLOW),
+    ],
+    "product_chain": [
+        ((2, 3, 4), 24), ((0, MAX, MAX), 0), ((MAX, 2, 0), OVERFLOW),
+    ],
+    "product_expression": [
+        ((0, 2, 3), 11), ((0, MAX, 2), OVERFLOW),
+        ((1, 2, 3), -6), ((1, MIN, 0), 0), ((1, -1_073_741_824, 2), OVERFLOW),
+        ((2, 0, 1), -1_073_741_824), ((2, 0, 2), OVERFLOW),
+        ((3, 0, 1), MIN), ((4, MAX, MAX), 6),
+    ],
     "intermediate": [((6,), 6), ((MAX,), OVERFLOW)],
     "eager_local": [((6,), 6), ((MAX,), OVERFLOW)],
     "negate": [((0,), 0), ((MAX,), -MAX), ((MIN,), OVERFLOW)],
@@ -127,7 +142,9 @@ def verify_rejections(work, artifact, compile_cmd):
     previous = artifact.read_bytes()
     test_cases = [
         ("illegal.adb", "Ada legality check failed"),
-        ("unsupported.adb", "3:17: unsupported operator '*'"),
+        ("unsupported.adb", "3:17: unsupported operator '/'"),
+        ("static_product.adb", "3:18: static arithmetic outside signed 32-bit range"),
+        ("product_literal.adb", "3:12: integer literal outside signed 32-bit range"),
         ("static_intermediate.adb", "3:23: static arithmetic outside signed 32-bit range"),
         ("named_static.adb", "4:17: static arithmetic outside signed 32-bit range"),
         ("shadow_name.adb", "2:4: shadowing predefined name 'true' is unsupported"),

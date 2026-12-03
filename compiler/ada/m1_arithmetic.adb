@@ -1,8 +1,8 @@
 package body M1_Arithmetic with SPARK_Mode is
    pragma Compile_Time_Error
      (Integer'First /= -(2 ** 31) or else Integer'Last /= 2 ** 31 - 1
-      or else Long_Long_Integer'First > -(2 ** 32)
-      or else Long_Long_Integer'Last < 2 ** 32,
+      or else Long_Long_Integer'First > -(2 ** 62)
+      or else Long_Long_Integer'Last < 2 ** 62,
       "M1 requires a signed 32-bit Integer and a wider arithmetic type");
 
    function Fold (Op : Operation; Left, Right : Integer) return Checked_Integer is
