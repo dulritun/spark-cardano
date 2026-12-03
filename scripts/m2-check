@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Exercise the serialized Plutus V3 spending entry at the ledger script boundary."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TESTS = ROOT / "tests" / "m2"
+sys.path.insert(0, str(TESTS))
+from context_examples import contexts
+
+
+def run(work, args, source=None, *, check=True):
+    result = subprocess.run(args, input=source, cwd=work, text=True, capture_output=True,
+                            env={**os.environ, "LC_ALL": "C"})
+    if check and result.returncode:
+        raise RuntimeError(f"{args} exited {result.returncode}\n{result.stdout}{result.stderr}")
+    return result
+
+
+def build(work, project, entry, output, *, check=True):
+    return run(work, ["spc", "build", project, "--entry", entry,
+                      "--target", "plutus-v3-spending", "-o", output], check=check)
+
+
+def ledger(work, envelope, name, datum, redeemer, expected, *options):
+    args = [sys.executable, TESTS / "oracle" / "evaluate.py", envelope,
+            "--redeemer", json.dumps(redeemer), *options]
+    if datum is not None:
+        args.extend(["--datum", json.dumps(datum)])
+    result = json.loads(run(work, args).stdout)
+    actual = result["reason"] if result["result"] == "rejected" else result["result"]
+    if actual != expected:
+        raise RuntimeError(f"{name}: expected {expected}, got {result}")
+    return result
+
+
+def check_contexts(work, envelope, script_hash):
+    document = json.loads(envelope.read_text(encoding="utf-8"))
+    if document["type"] != "PlutusScriptV3":
+        raise RuntimeError("compiler produced the wrong text-envelope type")
+    payload = bytes.fromhex(document["cborHex"])
+    expected_hash = hashlib.blake2b(b"\x03" + payload, digest_size=28).hexdigest()
+    if script_hash != expected_hash:
+        raise RuntimeError(f"ledger script hash {script_hash} differs from {expected_hash}")
+    validator = work / "decoded.uplc"
+    run(work, ["uplc", "convert", "--if", "hex", "--of", "textual", "-o", validator],
+        document["cborHex"])
+    round_trip = run(work, ["uplc", "convert", "-i", validator, "--of", "hex"]).stdout
+    if bytes.fromhex(round_trip) != payload:
+        raise RuntimeError("deserializing and reserializing the validator changed its bytes")
+
+    argument = work / "context.uplc"
+    examples = contexts(script_hash)
+    for name, (data, accepts) in examples.items():
+        argument.write_text(f"(program 1.1.0 (con data ({data})))\n", encoding="ascii")
+        applied = run(work, ["uplc", "apply", validator, argument, "--of", "textual"]).stdout
+        result = run(work, ["uplc", "evaluate", "--if", "textual",
+                            "--builtin-semantics-variant", "C"], applied, check=False)
+        if accepts:
+            ok = result.returncode == 0 and result.stdout.strip() == "(con unit ())"
+        else:
+            ok = result.returncode == 1 and "The machine terminated because of an error" in result.stderr
+        if not ok:
+            raise RuntimeError(f"{name}: unexpected CEK result\n{result.stdout}{result.stderr}")
+    return len(examples)
+
+
+def check_compiler(work):
+    project = work / "order.gpr"
+    project.write_text('project Order is\n   for Source_Files use ("less.adb");\nend Order;\n',
+                       encoding="ascii")
+    (work / "less.adb").write_text(
+        "function Less (Datum, Redeemer : Integer) return Boolean with SPARK_Mode is\n"
+        "begin\n   return Datum < Redeemer;\nend Less;\n", encoding="ascii")
+    envelope = work / "order.plutus"
+    build(work, project, "Less", envelope)
+    ledger(work, envelope, "declared argument order", {"int": 4}, {"int": 7}, "accepted")
+    ledger(work, envelope, "reversed argument order", {"int": 7}, {"int": 4}, "evaluation")
+    ledger(work, envelope, "redeemer exceeds Integer'Last", {"int": 0}, {"int": 2**31}, "evaluation")
+    ledger(work, envelope, "datum below Integer'First", {"int": -(2**31)-1}, {"int": 0}, "evaluation")
+    previous = envelope.read_bytes()
+    result = build(work, ROOT / "tests/project/contracts.gpr", "Increment", envelope, check=False)
+    if (result.returncode == 0 or "must take two Integer parameters" not in result.stderr
+            or envelope.read_bytes() != previous):
+        raise RuntimeError(f"wrong-signature entry did not preserve the existing output\n{result.stderr}")
+
+
+def check_nonunit(work):
+    # A CEK evaluation can terminate normally with True, but Plutus V3 requires unit.
+    program = "(program 1.1.0 (lam ctx (con bool True)))"
+    encoded = run(work, ["uplc", "convert", "--if", "textual", "--of", "hex"], program).stdout
+    wrong = work / "nonunit.plutus"
+    wrong.write_text(json.dumps({"type": "PlutusScriptV3", "description": "",
+                                 "cborHex": encoded.strip()}), encoding="ascii")
+    result = ledger(work, wrong, "V3 unit-return control", {"int": 7}, {"int": 7}, "evaluation")
+    if "Plutus V3 scripts must return BuiltinUnit" not in result["detail"]:
+        raise RuntimeError(f"unexpected ledger diagnostic for a Boolean return value: {result}")
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="spark-cardano-m2-") as temp:
+        work = Path(temp)
+        project = TESTS / "contracts.gpr"
+        envelope = work / "validator.plutus"
+        build(work, project, "Datum_Matches", envelope)
+        first = envelope.read_bytes()
+        build(work, project, "Datum_Matches", envelope)
+        if envelope.read_bytes() != first:
+            raise RuntimeError("repeated builds produced different text envelopes")
+        accepted = ledger(work, envelope, "matching integers", {"int": 7}, {"int": 7}, "accepted")
+        if accepted["steps"] <= 0 or accepted["memory"] <= 0:
+            raise RuntimeError(f"expected positive ledger execution units, got {accepted}")
+        for value in [-2**31, 2**31 - 1]:
+            ledger(work, envelope, "in-range bound", {"int": value}, {"int": value}, "accepted")
+        for value in [-2**31 - 1, 2**31]:
+            ledger(work, envelope, "equal out-of-range integers", {"int": value}, {"int": value},
+                   "evaluation")
+        ledger(work, envelope, "mismatched integers", {"int": 7}, {"int": 6}, "evaluation")
+        ledger(work, envelope, "malformed datum", {"bytes": "07"}, {"int": 7}, "evaluation")
+        ledger(work, envelope, "malformed redeemer", {"int": 7}, {"list": []}, "evaluation")
+        ledger(work, envelope, "missing datum", None, {"int": 7}, "evaluation")
+        ledger(work, envelope, "minting purpose", None, {"int": 7}, "evaluation", "--purpose", "mint")
+        steps, memory = accepted["steps"], accepted["memory"]
+        for step_limit, memory_limit, expected in (
+            (steps, memory, "accepted"),
+            (steps - 1, memory, "budget"),
+            (steps, memory - 1, "budget"),
+        ):
+            ledger(work, envelope, "execution budget boundary", {"int": 7}, {"int": 7}, expected,
+                   "--steps", str(step_limit), "--memory", str(memory_limit))
+        raw_cases = check_contexts(work, envelope, accepted["scriptHash"])
+        check_compiler(work)
+        check_nonunit(work)
+        print(f"Plutus V3 spending evaluator accepted matching integers using "
+              f"{accepted['steps']} steps and {accepted['memory']} memory units.")
+        print(f"Ledger rejection cases, signature and argument checks, serialization and "
+              f"{raw_cases} direct CEK context cases passed.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, RuntimeError) as error:
+        sys.exit(str(error))

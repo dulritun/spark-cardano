@@ -6,6 +6,7 @@ with Ada.Text_IO;
 with M1_Frontend;
 with M1_IR;
 with M1_Lowering;
+with M2_Spending;
 
 --  The public driver supplies the snapshot that passed its GNAT legality check.
 procedure Spark_Cardano_Ada is
@@ -19,8 +20,11 @@ procedure Spark_Cardano_Ada is
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
    end Fail;
 begin
-   if Ada.Command_Line.Argument_Count /= 1 then
-      Fail ("expected one GNAT-checked source file");
+   if Ada.Command_Line.Argument_Count /= 1 and then
+     (Ada.Command_Line.Argument_Count /= 2 or else
+        Ada.Command_Line.Argument (2) /= "--plutus-v3-spending")
+   then
+      Fail ("expected a GNAT-checked source file and an optional --plutus-v3-spending");
       return;
    end if;
 
@@ -49,7 +53,11 @@ begin
             Fail ("internal error: compiler generated invalid typed IR");
             return;
          end if;
-         Ada.Text_IO.Put_Line (M1_Lowering.Render (Unit));
+         if Ada.Command_Line.Argument_Count = 2 then
+            Ada.Text_IO.Put_Line (M2_Spending.Render (Unit));
+         else
+            Ada.Text_IO.Put_Line (M1_Lowering.Render (Unit));
+         end if;
       end;
    end;
 exception

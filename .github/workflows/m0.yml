@@ -51,3 +51,9 @@ jobs:
           alr -n exec -- scripts/m1-check
           alr -n exec -- scripts/m1-check --backend python
           alr -n exec -- scripts/project-check
+      - name: Evaluate serialized Plutus V3 spending scripts offline
+        shell: bash
+        run: |
+          sh scripts/m2-setup-oracle "$RUNNER_TEMP/m2-tools"
+          export PATH="$RUNNER_TEMP/m1-tools:$RUNNER_TEMP/m2-tools:$PATH"
+          alr -n exec -- scripts/m2-check

@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+    printf 'Usage: %s TOOL_DIRECTORY\n' "$0" >&2
+    exit 2
+fi
+
+case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)
+        arch=aarch64-darwin
+        archive_digest=8dfe304a13b59721a4045e88059b303f92849ee69bd879bae3556a212dae2203 ;;
+    Linux-x86_64)
+        arch=x86_64-linux
+        archive_digest=08c8dc4efec91bbd0802906d6e8da7ce90394c1dc6f303bc2889702a3825f12b ;;
+    *)
+        printf 'M2 has pinned Cardano CLI binaries for Apple Silicon and Linux x86_64\n' >&2
+        exit 1 ;;
+esac
+
+mkdir -p "$1"
+cd "$1"
+stage=$(mktemp -d ./spc-oracle.XXXXXXXX)
+trap 'rm -rf "$stage"' EXIT
+
+fetch() {
+    curl --fail --location --retry 3 --output "$stage/$1" "$2"
+    printf '%s  %s\n' "$3" "$stage/$1" | shasum -a 256 -c -
+}
+
+release=cardano-cli-11.7.0.0
+fixtures=https://raw.githubusercontent.com/IntersectMBO/cardano-cli/24c05829e854f9b2f56dcb9422bff5ff3ff60f77/cardano-cli/test/cardano-cli-test/files/input
+fetch cli.tar.gz "https://github.com/IntersectMBO/cardano-cli/releases/download/$release/$release-$arch.tar.gz" "$archive_digest"
+fetch spc-conway-protocol.json "$fixtures/calculate-min-fee/offline-protocol-params-preview.json" \
+    5f40a34dc4b3f1cf5a156cc63a5a126719dd509cf144e6d5d6d3aa9e3969cdce
+fetch spc-conway-era-history.json "$fixtures/preview-era-history.json" \
+    737240464c5a780b5c4b6b92775e178f0cca06afd281d38c05f060c97ef0c35a
+tar -xzf "$stage/cli.tar.gz" -C "$stage" "cardano-cli-$arch"
+chmod 755 "$stage/cardano-cli-$arch"
+mv "$stage/spc-conway-protocol.json" "$stage/spc-conway-era-history.json" .
+mv "$stage/cardano-cli-$arch" cardano-cli

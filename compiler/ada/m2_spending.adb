@@ -1,0 +1,76 @@
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with M1_Lowering;
+
+package body M2_Spending is
+   function Bind (Name, Value, Continuation : String) return String is
+     ("[(lam " & Name & " " & Continuation & ") " & Value & "]");
+
+   --  UPLC application is strict. Delay both outcomes so a successful
+   --  check never evaluates its error alternative.
+   function Require (Test, Continuation : String) return String is
+     ("(force [(force (builtin ifThenElse)) " & Test &
+      " (delay " & Continuation & ") (delay (error))])");
+
+   type Field_Names is array (Positive range <>) of Unbounded_String;
+   function "+" (Name : String) return Unbounded_String renames To_Unbounded_String;
+
+   function Constructor
+     (Value, Tag : String; Fields : Field_Names; Continuation : String) return String
+   is
+      --  Consume exactly one list cell for each field, binding the values the
+      --  predicate uses. tailList fails on missing fields. nullList rejects
+      --  trailing fields. Each new xs shadows the preceding list tail.
+      Term : Unbounded_String :=
+        +Require ("[(force (builtin nullList)) xs]", Continuation);
+   begin
+      for Name of reverse Fields loop
+         Term := +Bind ("xs", "[(force (builtin tailList)) xs]", To_String (Term));
+         if Length (Name) > 0 then
+            Term := +Bind (To_String (Name), "[(force (builtin headList)) xs]",
+                           To_String (Term));
+         end if;
+      end loop;
+      return Bind
+        ("pair", "[(builtin unConstrData) " & Value & "]",
+         Require ("[(builtin equalsInteger) [(force (force (builtin fstPair))) pair]" &
+                  " (con integer " & Tag & ")]",
+                  Bind ("xs", "[(force (force (builtin sndPair))) pair]", To_String (Term))));
+   end Constructor;
+
+   function Signed_Integer (Data, Name, Continuation : String) return String is
+   begin
+      return Bind
+        (Name, "[(builtin unIData) " & Data & "]",
+         Require ("[(builtin lessThanEqualsInteger) (con integer -2147483648) " & Name & "]",
+                  Require ("[(builtin lessThanEqualsInteger) " & Name &
+                           " (con integer 2147483647)]", Continuation)));
+   end Signed_Integer;
+
+   function Render (P : M1_IR.Program) return String is
+      use type M1_IR.Scalar_Type;
+   begin
+      if P.Parameters /= 2 or else P.Result_Type /= M1_IR.Bool_Type
+        or else P.Symbols (1).Typ /= M1_IR.Int_Type or else P.Symbols (2).Typ /= M1_IR.Int_Type
+      then
+         raise Constraint_Error with
+           "Plutus V3 spending entry must take two Integer parameters (datum, redeemer) and return Boolean";
+      end if;
+      declare
+         Decision : constant String :=
+           Require ("[" & M1_Lowering.Render_Term (P) & " datum redeemer]", "(con unit ())");
+         Scalars : constant String := Signed_Integer
+           ("datumData", "datum", Signed_Integer ("redeemerData", "redeemer", Decision));
+         --  Just datum, SpendingScript outRef maybeDatum, and
+         --  ScriptContext txInfo redeemer scriptInfo, respectively. The
+         --  ledger supplies txInfo and outRef; this scalar entry uses neither.
+         Present_Datum : constant String :=
+           Constructor ("maybeDatum", "0", (1 => +"datumData"), Scalars);
+         Spending : constant String :=
+           Constructor ("scriptInfo", "1", (+"", +"maybeDatum"), Present_Datum);
+         Context : constant String :=
+           Constructor ("context", "0", (+"", +"redeemerData", +"scriptInfo"), Spending);
+      begin
+         return "(program 1.1.0 (lam context " & Context & "))";
+      end;
+   end Render;
+end M2_Spending;

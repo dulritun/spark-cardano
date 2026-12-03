@@ -16,6 +16,8 @@ The default M1 check also exercises malformed intermediate code and runs GNATpro
 
 Both `spc` and `spark-cardano` are on the Alire environment’s `PATH`. Run `alr -n exec -- scripts/project-check` for project entry selection, public CLI compatibility and project output preservation.
 
+For the Plutus V3 spending target, use the README's pinned Cardano CLI setup and run `alr -n exec -- scripts/m2-check` to exercise the serialized script at the Conway ledger's script-evaluation boundary.
+
 Keep required toolchain versions and exact build, run, and test commands in the README. Verify changes to those commands from a clean checkout.
 
 ## Style and Testing

@@ -1,5 +1,5 @@
 # spark-cardano
-This project aims to build a high-assurance Ada/SPARK toolchain targeting Cardano’s Untyped Plutus Core (UPLC). The M1 compiler is written in Ada with SPARK-checked components. It compiles the subset below to closed textual UPLC for evaluation with Plutus’s CEK interpreter.
+This project aims to build a high-assurance Ada/SPARK toolchain targeting Cardano’s Untyped Plutus Core (UPLC). The compiler is written in Ada with SPARK-checked components. It emits closed textual UPLC by default and can package a two-integer predicate as a Plutus V3 spending validator.
 
 ## Toolchain setup
 
@@ -32,7 +32,7 @@ cd /path/to/your/project
 spc build contracts.gpr --entry Increment -o increment.uplc
 ```
 
-The project supplies the source list and unit naming rules, including those in imported projects. `--entry` names one standalone Ada function and ignores letter case. The compiler uses the M1 language and arithmetic settings below for every entry. The output is one textual UPLC function. Omit `-o` to write it to stdout. Run `spc build --help` for the options.
+The project supplies the source list and unit naming rules, including those in imported projects. `--entry` names one standalone Ada function and ignores letter case. The compiler uses the M1 language and arithmetic settings below for every entry. The default output is one textual UPLC function. Omit `-o` to write it to stdout. Run `spc build --help` for the options.
 
 Project lookup uses temporary build directories. If a project explicitly sets `Externally_Built` to `"false"` and names an absolute build directory, that directory must already exist.
 
@@ -74,3 +74,24 @@ The Ada parser accepts up to 256 nested parenthesized expressions and returning 
 The source profile uses signed 32-bit `Integer` and `Integer'Base`, Ada 2022, and strict overflow checking (`-gnato11`). An evaluated dynamic arithmetic operation checks its own result, including an intermediate whose final expression would fit. The frontend rejects static integer intermediates outside this range. Untaken branches and skipped Boolean operands remain unevaluated.
 
 The compiler emits UPLC 1.0.0 using `addInteger`, `subtractInteger`, `equalsInteger`, `lessThanInteger`, `lessThanEqualsInteger`, `ifThenElse`, and `trace`. Apply arguments in declaration order using the declared types and integer range. On overflow the term traces `spark-cardano:integer-overflow` and evaluates an explicit UPLC error. The CLI exposes this marker with `--trace-mode Logs`. Textual CEK evaluation is the M1 endpoint. Ledger calling conventions, serialization and execution budgets are outside this profile.
+
+## Compile a Plutus V3 spending validator
+
+The `plutus-v3-spending` target takes a function with two `Integer` parameters and a `Boolean` result. The Ada compiler passes the datum as the first argument and the redeemer as the second. The included `Datum_Matches` function accepts a spend when the two integers are equal. [Example source](tests/m2/fixtures/datum_matches.adb)
+
+Run the build from the compiler checkout with the Alire environment configured and the pinned `uplc` binary on `PATH`.
+
+```sh
+alr -n exec -- spc build tests/m2/contracts.gpr --entry Datum_Matches \
+  --target plutus-v3-spending -o validator.plutus
+```
+
+The compiler emits UPLC 1.1.0. The script checks the spending purpose, requires a present integer datum and integer redeemer, and checks both signed 32-bit bounds before calling the predicate. A true result returns unit. A false result or failed check raises a script error. The predicate has access to these two values. The pinned Plutus tool serializes the program, and the launcher writes the bytes as `cborHex` in a `PlutusScriptV3` text envelope. [V3 context definition](https://github.com/IntersectMBO/plutus/blob/889179340895f53f3fbf00502d220fedfbb5b737/plutus-ledger-api/src/PlutusLedgerApi/V3/Contexts.hs)
+
+To run the local ledger checks, install the pinned Cardano CLI and protocol fixtures into the tool directory from setup. The tests evaluate synthetic Conway transactions offline under protocol 10.0.
+
+```sh
+sh scripts/m2-setup-oracle "$m0_tools/m2-bin"
+export PATH="$m0_tools/m2-bin:$PATH"
+alr -n exec -- scripts/m2-check
+```

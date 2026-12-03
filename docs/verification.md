@@ -75,3 +75,18 @@ The proof gate checks named contracts for token positions, signed decimal conver
 Run `alr -n exec -- scripts/project-check` with the pinned Plutus evaluator on `PATH`. On Apple Silicon macOS, both `spc` and `spark-cardano` compiled project entries from a separate working directory. Project and single-file builds of `Increment` emitted identical UPLC. The CEK evaluator returned 7 for input 6 and reported the tagged overflow at `Integer'Last`.
 
 The integration check selected a second entry, honored the source-file filter and resolved an imported body with a custom filename. A missing entry, invalid project, separate specification, or output path pointing to a project input produced a diagnostic and preserved the existing file.
+
+For `a63baea`, both hosted Ubuntu 24.04 workflows passed the M0, M1 and project checks. [Branch run](https://github.com/dulritun/spark-cardano/actions/runs/47005059114) · [PR #4 run](https://github.com/dulritun/spark-cardano/actions/runs/47005121007)
+
+## M2 Plutus V3 spending validator
+
+Use the pinned compiler and Plutus tools from the README. `alr -n exec -- scripts/m2-check` builds `Datum_Matches` twice, checks byte-for-byte envelope determinism and runs the validator through Cardano CLI 11.7.0.0. The offline cost command builds a Plutus V3 context from a synthetic transaction and its input UTxO. The test pins the upstream Conway preview fixture at protocol 10.0 with 297 V3 cost parameters. The baseline transaction limit is 10,000,000,000 steps and 14,000,000 memory units. The setup script verifies the release binary archive, protocol parameters and era history against their SHA-256 digests. [Protocol fixture](https://github.com/IntersectMBO/cardano-cli/blob/24c05829e854f9b2f56dcb9422bff5ff3ff60f77/cardano-cli/test/cardano-cli-test/files/input/calculate-min-fee/offline-protocol-params-preview.json)
+
+| Check | Local result on Apple Silicon macOS |
+| --- | --- |
+| Execution | Matching datum and redeemer values of 7 succeeded using 7,522,109 steps and 27,687 memory units. Matching values at both signed 32-bit endpoints also succeeded. |
+| Rejections | The ledger evaluator rejected a mismatch, out-of-range values, non-integer data, an absent datum, and invocation under the minting purpose. A control script returning Boolean triggered the ledger’s V3 unit-result diagnostic. The matching script succeeded at its measured budget and exhausted the budget when either limit was reduced by one. |
+| Translation and packaging | An asymmetric Ada predicate verified datum/redeemer argument order. An incompatible source signature preserved the previous envelope. The serialized bytes round-tripped through the pinned Plutus CLI, and the independent script hash matched the Cardano CLI. |
+| Context decoding | The CEK evaluator ran nine direct context cases, including malformed tags and missing or extra constructor fields. |
+
+These runs exercise script evaluation for synthetic, unsigned transactions. Full transaction validation and testnet deployment are later milestones. The M1 proof results above cover their named units and properties. The M2 adapter and serialization path have execution evidence.
