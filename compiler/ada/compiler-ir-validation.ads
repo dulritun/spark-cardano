@@ -1,4 +1,4 @@
-package M1_IR.Validation with SPARK_Mode is
+package Compiler.IR.Validation with SPARK_Mode is
    type Node_Array is array (Positive range <>) of Node;
    type Binding_Shape is record
       Typ         : Scalar_Type;
@@ -15,4 +15,4 @@ package M1_IR.Validation with SPARK_Mode is
           Post => (if Well_Formed'Result then
                      Root in Nodes'Range and then Nodes (Root).Typ = Result_Type
                      and then Parameters <= Symbols'Length);
-end M1_IR.Validation;
+end Compiler.IR.Validation;

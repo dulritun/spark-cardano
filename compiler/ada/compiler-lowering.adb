@@ -2,8 +2,8 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
 
-package body M1_Lowering is
-   use M1_IR;
+package body Compiler.Lowering is
+   use Compiler.IR;
 
    Choose      : constant String := "(force (builtin ifThenElse))";
    Conditional : constant String := "(force [" & Choose & " ";
@@ -199,4 +199,4 @@ package body M1_Lowering is
       end if;
       return "(program 1.0.0 " & Render_Term (P) & ")";
    end Render;
-end M1_Lowering;
+end Compiler.Lowering;

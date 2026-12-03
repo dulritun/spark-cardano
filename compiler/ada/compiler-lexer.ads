@@ -1,6 +1,6 @@
-with M1_Arithmetic;
+with Compiler.Arithmetic;
 
-package M1_Lexer with SPARK_Mode, Pure is
+package Compiler.Lexer with SPARK_Mode, Pure is
    function Valid_Character (C : Character) return Boolean is
      (C in ' ' .. '~' or else C in ASCII.HT | ASCII.LF | ASCII.CR);
 
@@ -15,9 +15,9 @@ package M1_Lexer with SPARK_Mode, Pure is
                   and then (if First = After then After = Source'Last + 1);
 
    function Decimal (Text : String; Negative : Boolean)
-     return M1_Arithmetic.Checked_Integer
+     return Compiler.Arithmetic.Checked_Integer
      with Post => (if Decimal'Result.Valid then
                      (if Negative then Decimal'Result.Value <= 0
                       else Decimal'Result.Value >= 0)
                    else Decimal'Result.Value = 0);
-end M1_Lexer;
+end Compiler.Lexer;

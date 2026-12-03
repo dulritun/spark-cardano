@@ -1,7 +1,7 @@
 with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
 
-package M1_IR is
+package Compiler.IR is
    type Scalar_Type is (Int_Type, Bool_Type);
    type Op_Kind is
      (Int_Literal, Bool_Literal, Variable, Add_Op, Sub_Op, Mul_Op, Neg_Op, Not_Op,
@@ -38,4 +38,4 @@ package M1_IR is
    end record;
 
    function Valid (P : Program) return Boolean;
-end M1_IR;
+end Compiler.IR;

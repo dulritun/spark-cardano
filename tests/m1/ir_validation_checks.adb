@@ -1,5 +1,5 @@
-with M1_IR; use M1_IR;
-with M1_IR.Validation; use M1_IR.Validation;
+with Compiler.IR; use Compiler.IR;
+with Compiler.IR.Validation; use Compiler.IR.Validation;
 
 procedure IR_Validation_Checks is
    --  A parameter, a local initialized to parameter + 1, and a return of the local.

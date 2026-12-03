@@ -1,4 +1,4 @@
-package body M1_Arithmetic with SPARK_Mode is
+package body Compiler.Arithmetic with SPARK_Mode is
    pragma Compile_Time_Error
      (Integer'First /= -(2 ** 31) or else Integer'Last /= 2 ** 31 - 1
       or else Long_Long_Integer'First > -(2 ** 62)
@@ -13,4 +13,4 @@ package body M1_Arithmetic with SPARK_Mode is
       end if;
       return (Valid => False, Value => 0);
    end Fold;
-end M1_Arithmetic;
+end Compiler.Arithmetic;

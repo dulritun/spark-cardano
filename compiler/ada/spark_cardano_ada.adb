@@ -3,9 +3,9 @@ with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Streams.Stream_IO;
 with Ada.Text_IO;
-with M1_Frontend;
-with M1_IR;
-with M1_Lowering;
+with Compiler.Frontend;
+with Compiler.IR;
+with Compiler.Lowering;
 with M2_Spending;
 
 --  The public driver supplies the snapshot that passed its GNAT legality check.
@@ -44,19 +44,19 @@ begin
       end if;
       declare
          Source : String (1 .. Natural (Files.Size (Input)));
-         Unit   : M1_IR.Program;
+         Unit   : Compiler.IR.Program;
       begin
          String'Read (Files.Stream (Input), Source);
          Files.Close (Input);
-         M1_Frontend.Parse (Source, Name (Name'First .. Name'Last - 4), Unit);
-         if not M1_IR.Valid (Unit) then
+         Compiler.Frontend.Parse (Source, Name (Name'First .. Name'Last - 4), Unit);
+         if not Compiler.IR.Valid (Unit) then
             Fail ("internal error: compiler generated invalid typed IR");
             return;
          end if;
          if Ada.Command_Line.Argument_Count = 2 then
             Ada.Text_IO.Put_Line (M2_Spending.Render (Unit));
          else
-            Ada.Text_IO.Put_Line (M1_Lowering.Render (Unit));
+            Ada.Text_IO.Put_Line (Compiler.Lowering.Render (Unit));
          end if;
       end;
    end;

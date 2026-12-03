@@ -4,11 +4,11 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Fixed;
 with Ada.Strings.Hash;
 with Ada.Strings.Unbounded;
-with M1_Arithmetic;
-with M1_Lexer;
+with Compiler.Arithmetic;
+with Compiler.Lexer;
 
-package body M1_Frontend is
-   use M1_IR;
+package body Compiler.Frontend is
+   use Compiler.IR;
    use Ada.Strings.Unbounded;
 
    type Span is record
@@ -88,7 +88,7 @@ package body M1_Frontend is
 
       procedure Advance is
       begin
-         M1_Lexer.Next (Source, Cursor, Current.First, Current.After);
+         Compiler.Lexer.Next (Source, Cursor, Current.First, Current.After);
       end Advance;
 
       procedure Expect (Word : String) is
@@ -154,7 +154,7 @@ package body M1_Frontend is
       end Require_Type;
 
       function Integer_Literal (Negative : Boolean := False) return Positive is
-         Parsed : constant M1_Arithmetic.Checked_Integer := M1_Lexer.Decimal (Token, Negative);
+         Parsed : constant Compiler.Arithmetic.Checked_Integer := Compiler.Lexer.Decimal (Token, Negative);
       begin
          if not Parsed.Valid then
             if not Valid_Separators (Token) then
@@ -172,7 +172,7 @@ package body M1_Frontend is
          L : constant Node := P.Nodes.Element (Left);
          Static : Boolean := L.Kind = Int_Literal;
          R_Value : Integer := 0;
-         Fold_Op : M1_Arithmetic.Operation;
+         Fold_Op : Compiler.Arithmetic.Operation;
       begin
          Require_Type (Left, Int_Type, Pos);
          if Right /= 0 then
@@ -182,15 +182,15 @@ package body M1_Frontend is
          end if;
          if Static then
             case Op is
-               when Add_Op => Fold_Op := M1_Arithmetic.Plus;
-               when Sub_Op => Fold_Op := M1_Arithmetic.Minus;
-               when Mul_Op => Fold_Op := M1_Arithmetic.Multiply;
-               when Neg_Op => Fold_Op := M1_Arithmetic.Negation;
+               when Add_Op => Fold_Op := Compiler.Arithmetic.Plus;
+               when Sub_Op => Fold_Op := Compiler.Arithmetic.Minus;
+               when Mul_Op => Fold_Op := Compiler.Arithmetic.Multiply;
+               when Neg_Op => Fold_Op := Compiler.Arithmetic.Negation;
                when others => raise Program_Error;
             end case;
             declare
-               Result : constant M1_Arithmetic.Checked_Integer :=
-                 M1_Arithmetic.Fold (Fold_Op, L.Value, R_Value);
+               Result : constant Compiler.Arithmetic.Checked_Integer :=
+                 Compiler.Arithmetic.Fold (Fold_Op, L.Value, R_Value);
             begin
                if not Result.Valid then
                   Fail (Pos, "static arithmetic outside signed 32-bit range");
@@ -273,7 +273,7 @@ package body M1_Frontend is
          Lookahead : Positive := Cursor;
          Following : Span;
       begin
-         M1_Lexer.Next (Source, Lookahead, Following.First, Following.After);
+         Compiler.Lexer.Next (Source, Lookahead, Following.First, Following.After);
          return Text (Following) = "*";
       end Followed_By_Product;
 
@@ -468,7 +468,7 @@ package body M1_Frontend is
          raise Source_Error with "source exceeds compiler indexing range";
       end if;
       for I in Source'Range loop
-         if not M1_Lexer.Valid_Character (Source (I)) then
+         if not Compiler.Lexer.Valid_Character (Source (I)) then
             Fail (I, "expected printable ASCII or a tab");
          end if;
       end loop;
@@ -502,4 +502,4 @@ package body M1_Frontend is
          Fail (Current.First, "unexpected text after function");
       end if;
    end Parse;
-end M1_Frontend;
+end Compiler.Frontend;

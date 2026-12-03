@@ -182,8 +182,8 @@ def verify_compiler_proof(work):
     # Run these exact sources and project in a fresh tree for each invocation.
     source_dir = work / "compiler" / "ada"
     shutil.copytree(ADA_PROJECT.parent, source_dir)
-    report = prove(work, source_dir / ADA_PROJECT.name, "m1_lexer.adb", "m1_arithmetic.adb",
-                   "m1_ir-validation.adb", "addition_lowering.adb")
+    report = prove(work, source_dir / ADA_PROJECT.name, "compiler-lexer.adb", "compiler-arithmetic.adb",
+                   "compiler-ir-validation.adb", "addition_lowering.adb")
     sarif = work / "obj/ada-compiler/gnatprove/gnatprove.sarif"
     results = json.loads(sarif.read_text(encoding="utf-8"))["runs"][0]["results"]
     proved_posts = {
@@ -192,8 +192,8 @@ def verify_compiler_proof(work):
         for location in check["locations"]
         for entity in location.get("logicalLocations", [])
     }
-    for name in ("M1_Lexer.Next", "M1_Lexer.Decimal", "M1_Arithmetic.Fold",
-                 "M1_IR.Validation.Well_Formed",
+    for name in ("Compiler.Lexer.Next", "Compiler.Lexer.Decimal", "Compiler.Arithmetic.Fold",
+                 "Compiler.IR.Validation.Well_Formed",
                  "Addition_Lowering.Last_Safe_Input", "Addition_Lowering.Prove_Addition_Guard"):
         if name not in proved_posts:
             raise RuntimeError(f"GNATprove did not discharge {name}'s postcondition\n{report}")

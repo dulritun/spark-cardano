@@ -1,6 +1,6 @@
-with M1_IR.Validation;
+with Compiler.IR.Validation;
 
-package body M1_IR is
+package body Compiler.IR is
    function Valid (P : Program) return Boolean is
       Nodes   : Validation.Node_Array (1 .. P.Nodes.Last_Index);
       Symbols : Validation.Binding_Array (1 .. P.Symbols.Last_Index);
@@ -13,4 +13,4 @@ package body M1_IR is
       end loop;
       return Validation.Well_Formed (Nodes, Symbols, P.Parameters, P.Root, P.Result_Type);
    end Valid;
-end M1_IR;
+end Compiler.IR;
