@@ -1,0 +1,61 @@
+with Ada.Command_Line;
+with Ada.Directories;
+with Ada.Exceptions;
+with Ada.Streams.Stream_IO;
+with Ada.Text_IO;
+with M1_Frontend;
+with M1_IR;
+with M1_Lowering;
+
+--  The public driver supplies the snapshot that passed its GNAT legality check.
+procedure Spark_Cardano_Ada is
+   package Files renames Ada.Streams.Stream_IO;
+   use type Files.Count;
+   Input : Files.File_Type;
+
+   procedure Fail (Message : String) is
+   begin
+      Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, Message);
+      Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+   end Fail;
+begin
+   if Ada.Command_Line.Argument_Count /= 1 then
+      Fail ("expected one GNAT-checked source file");
+      return;
+   end if;
+
+   declare
+      Path : constant String := Ada.Command_Line.Argument (1);
+      Name : constant String := Ada.Directories.Simple_Name (Path);
+   begin
+      if Name'Length <= 4 or else Name (Name'Last - 3 .. Name'Last) /= ".adb" then
+         Fail ("expected a standalone .adb file");
+         return;
+      end if;
+      Files.Open (Input, Files.In_File, Path);
+      if Files.Size (Input) >= Files.Count (Integer'Last) then
+         Fail ("source exceeds compiler indexing range");
+         Files.Close (Input);
+         return;
+      end if;
+      declare
+         Source : String (1 .. Natural (Files.Size (Input)));
+         Unit   : M1_IR.Program;
+      begin
+         String'Read (Files.Stream (Input), Source);
+         Files.Close (Input);
+         M1_Frontend.Parse (Source, Name (Name'First .. Name'Last - 4), Unit);
+         if not M1_IR.Valid (Unit) then
+            Fail ("internal error: compiler generated invalid typed IR");
+            return;
+         end if;
+         Ada.Text_IO.Put_Line (M1_Lowering.Render (Unit));
+      end;
+   end;
+exception
+   when E : others =>
+      if Files.Is_Open (Input) then
+         Files.Close (Input);
+      end if;
+      Fail (Ada.Exceptions.Exception_Message (E));
+end Spark_Cardano_Ada;

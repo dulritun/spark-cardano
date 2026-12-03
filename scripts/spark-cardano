@@ -2,18 +2,34 @@
 """Compile a standalone Ada function to textual Untyped Plutus Core."""
 
 import argparse
+import fcntl
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compiler"))
-from frontend import parse
-from uplc import render
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "compiler"))
 
 
-def check_ada(source_path, source):
+def build_ada_driver(env):
+    # GPRbuild resolves timestamps and tool dependencies. Serialize builds so
+    # independent CLI invocations can safely start from the same clean tree.
+    build_dir = ROOT / "obj" / "ada-compiler"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    with (build_dir / "build.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        build = subprocess.run(
+            ["gprbuild", "-q", "-p", "-P", "compiler/ada/ada_compiler.gpr"],
+            cwd=ROOT, env=env, capture_output=True, text=True,
+        )
+        if build.returncode:
+            raise ValueError("Ada compiler build failed\n" + (build.stderr + build.stdout).rstrip())
+    return ROOT / "bin" / "spark_cardano_ada"
+
+
+def compile_source(source_path, source, backend):
     if source_path.suffix != ".adb":
         raise ValueError("expected a standalone Ada function body in a .adb file")
     if source_path.with_suffix(".ads").exists():
@@ -31,14 +47,30 @@ def check_ada(source_path, source):
     env.pop("ADA_INCLUDE_PATH", None)
     env.pop("ADA_OBJECTS_PATH", None)
     with tempfile.TemporaryDirectory() as work:
-        (Path(work) / source_path.name).write_text(source, encoding="utf-8")
+        snapshot = Path(work) / source_path.name
+        snapshot.write_text(source, encoding="utf-8")
         result = subprocess.run(
             ["gnatmake", "-q", "-f", "-u", "-c", "-gnatc", "-gnat2022",
              "-gnata", "-gnato11", "-gnatW8", "./" + source_path.name],
             cwd=work, env=env, capture_output=True, text=True, errors="replace",
         )
-    if result.returncode:
-        raise ValueError("Ada legality check failed\n" + result.stderr.rstrip())
+        if result.returncode:
+            raise ValueError("Ada legality check failed\n" + result.stderr.rstrip())
+        if backend == "ada":
+            driver = build_ada_driver(env)
+            compiled = subprocess.run(
+                [driver, snapshot], env=env, capture_output=True, text=True
+            )
+            if compiled.returncode:
+                raise ValueError(compiled.stderr.strip() or "Ada compiler failed")
+            return compiled.stdout
+
+    from frontend import parse
+    from uplc import render
+    function = parse(source)
+    if source_path.name != function.name + ".adb":
+        raise ValueError(f"expected GNAT source filename '{function.name}.adb'")
+    return render(function)
 
 
 def write_output(output, program):
@@ -58,17 +90,15 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("source", type=Path, help="standalone .adb function body")
     cli.add_argument("-o", "--output", type=Path, help="output file (default: stdout)")
+    cli.add_argument("--backend", choices=("ada", "python"), default="ada",
+                     help="compiler implementation (default: ada)")
     options = cli.parse_args()
     try:
         if options.output is not None and options.output.exists():
             if options.source.samefile(options.output):
                 raise ValueError("source and output must be different files")
         source = options.source.read_text(encoding="utf-8")
-        check_ada(options.source, source)
-        function = parse(source)
-        if options.source.name != function.name + ".adb":
-            raise ValueError(f"expected GNAT source filename '{function.name}.adb'")
-        program = render(function)
+        program = compile_source(options.source, source, options.backend)
         if options.output is None:
             sys.stdout.write(program)
         else:

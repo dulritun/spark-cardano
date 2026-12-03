@@ -1,0 +1,10 @@
+project Ada_Compiler is
+   for Source_Dirs use (".");
+   for Object_Dir use "../../obj/ada-compiler";
+   for Exec_Dir use "../../bin";
+   for Main use ("spark_cardano_ada.adb");
+
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato11");
+   end Compiler;
+end Ada_Compiler;

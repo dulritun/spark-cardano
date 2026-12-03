@@ -1,0 +1,198 @@
+with Ada.Containers.Vectors;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Addition_Lowering;
+
+package body M1_Lowering is
+   use M1_IR;
+
+   Choose      : constant String := "(force (builtin ifThenElse))";
+   Conditional : constant String := "(force [" & Choose & " ";
+   True_Term   : constant String := "(con bool True)";
+   False_Term  : constant String := "(con bool False)";
+   Negate_Bool : constant String :=
+     " (delay " & False_Term & ") (delay " & True_Term & ")])";
+
+   function Decimal (Value : Integer) return String is
+      Text : constant String := Integer'Image (Value);
+   begin
+      if Value < 0 then
+         return Text;
+      end if;
+      return Text (Text'First + 1 .. Text'Last);
+   end Decimal;
+
+   --  Bind the mathematical result once, then test both signed Integer bounds.
+   --  Both comparisons are total. Delay forcing the tagged error until failure.
+   Range_Check : constant String :=
+     "(lam n " & Conditional &
+     "[" & Choose & " [(builtin lessThanEqualsInteger) (con integer " & Decimal (Integer'First) & ") n] " &
+     "[(builtin lessThanEqualsInteger) n (con integer " & Decimal (Integer'Last) & ")] " & False_Term & "] " &
+     "(delay n) (delay (force [(force (builtin trace)) " &
+     "(con string ""spark-cardano:integer-overflow"") (delay (error))]))]))";
+
+   function Binder (Symbol : Positive) return String is
+     ("v" & Decimal (Symbol - 1));
+
+   type Piece_Kind is (Expression, Fragment);
+   type Piece (Kind : Piece_Kind := Expression) is record
+      case Kind is
+         when Expression => Id   : Positive;
+         when Fragment   => Text : Unbounded_String;
+      end case;
+   end record;
+   package Piece_Vectors is new Ada.Containers.Vectors (Positive, Piece);
+
+   function Render (P : Program) return String is
+      Output : Unbounded_String;
+      Stack  : Piece_Vectors.Vector;
+      Root   : constant Node := P.Nodes (P.Root);
+      Needs_Check : constant Boolean :=
+        (for some N of P.Nodes => N.Kind in Add_Op | Sub_Op | Neg_Op);
+
+      procedure Put (Text : String) is
+      begin
+         Append (Output, Text);
+      end Put;
+
+      procedure Push (Text : String) is
+      begin
+         Stack.Append (Piece'(Fragment, To_Unbounded_String (Text)));
+      end Push;
+
+      procedure Push (Id : Positive) is
+      begin
+         Stack.Append (Piece'(Expression, Id));
+      end Push;
+
+      --  Emit the prefix now. Visit operands and their delimiters in textual
+      --  order using an explicit stack, including for deeply left-nested sums.
+      procedure Unary (Prefix : String; A : Positive; Suffix : String) is
+      begin
+         Put (Prefix);
+         Push (Suffix);
+         Push (A);
+      end Unary;
+
+      procedure Binary
+        (Prefix : String; A : Positive; Between : String; B : Positive; Suffix : String)
+      is
+      begin
+         Push (Suffix);
+         Push (B);
+         Unary (Prefix, A, Between);
+      end Binary;
+
+      procedure Compare (N : Node) is
+         Left  : Positive := N.A;
+         Right : Positive := N.B;
+         Builtin : constant String :=
+           (case N.Kind is
+               when Eq_Op | Ne_Op => "equalsInteger",
+               when Lt_Op | Gt_Op => "lessThanInteger",
+               when Le_Op | Ge_Op => "lessThanEqualsInteger",
+               when others       => raise Program_Error);
+      begin
+         if N.Kind in Gt_Op | Ge_Op then
+            Left := N.B;
+            Right := N.A;
+         elsif N.Kind = Ne_Op then
+            Put (Conditional);
+            Push (Negate_Bool);
+         end if;
+         Put ("[(builtin " & Builtin & ") ");
+         if P.Nodes (Left).Typ = Bool_Type then
+            --  Both operands of equality are evaluated, even if the left is
+            --  False. The branches selecting Boolean positions are constants.
+            declare
+               Prefix : constant String := "[" & Choose & " ";
+               Suffix : constant String := " (con integer 1) (con integer 0)]";
+            begin
+               Binary (Prefix, Left, Suffix & " " & Prefix, Right, Suffix & "]");
+            end;
+         else
+            Binary ("", Left, " ", Right, "]");
+         end if;
+      end Compare;
+
+      procedure Visit (N : Node) is
+      begin
+         case N.Kind is
+            when Int_Literal =>
+               Put ("(con integer " & Decimal (N.Value) & ")");
+            when Bool_Literal =>
+               Put ((if N.Value = 1 then True_Term else False_Term));
+            when Variable =>
+               Put (Binder (N.Symbol));
+            when Add_Op =>
+               Binary ("[checked [(builtin addInteger) ", N.A, " ", N.B, "]]");
+            when Sub_Op =>
+               Binary ("[checked [(builtin subtractInteger) ", N.A, " ", N.B, "]]");
+            when Neg_Op =>
+               Unary ("[checked [(builtin subtractInteger) (con integer 0) ", N.A, "]]");
+            when Not_Op =>
+               Unary (Conditional, N.A, Negate_Bool);
+            when And_Then_Op =>
+               Binary (Conditional, N.A, " (delay ", N.B, ") (delay " & False_Term & ")])");
+            when Or_Else_Op =>
+               Binary (Conditional, N.A, " (delay " & True_Term & ") (delay ", N.B, ")])");
+            when Eq_Op | Ne_Op | Lt_Op | Le_Op | Gt_Op | Ge_Op =>
+               Compare (N);
+            when If_Op =>
+               Push (")])");
+               Push (N.C);
+               Binary (Conditional, N.A, " (delay ", N.B, ") (delay ");
+         end case;
+      end Visit;
+
+      procedure Emit_Expression (Id : Positive) is
+      begin
+         Push (Id);
+         while not Stack.Is_Empty loop
+            declare
+               Next : constant Piece := Stack.Last_Element;
+            begin
+               Stack.Delete_Last;
+               case Next.Kind is
+                  when Fragment   => Append (Output, Next.Text);
+                  when Expression => Visit (P.Nodes (Next.Id));
+               end case;
+            end;
+         end loop;
+      end Emit_Expression;
+   begin
+      --  Retain the proved single-threshold lowering for precisely x + k.
+      if P.Parameters = 1 and then P.Symbols.Last_Index = 1 and then Root.Kind = Add_Op
+        and then P.Nodes (Root.A).Kind = Variable and then P.Nodes (Root.A).Symbol = 1
+        and then P.Nodes (Root.B).Kind = Int_Literal and then P.Nodes (Root.B).Value >= 0
+      then
+         return Addition_Lowering.Render (P.Nodes (Root.B).Value);
+      end if;
+
+      Put ("(program 1.0.0 ");
+      if Needs_Check then
+         Put ("[(lam checked ");
+      end if;
+      for I in 1 .. P.Symbols.Last_Index loop
+         if I > P.Parameters then
+            Put ("[");
+         end if;
+         Put ("(lam " & Binder (I) & " ");
+      end loop;
+      Emit_Expression (P.Root);
+      for I in reverse 1 .. P.Symbols.Last_Index loop
+         Put (")");
+         if I > P.Parameters then
+            --  Strict lambda application evaluates each local once at its
+            --  declaration, including a local absent from the function result.
+            Put (" ");
+            Emit_Expression (P.Symbols (I).Initializer);
+            Put ("]");
+         end if;
+      end loop;
+      if Needs_Check then
+         Put (") " & Range_Check & "]");
+      end if;
+      Put (")");
+      return To_String (Output);
+   end Render;
+end M1_Lowering;

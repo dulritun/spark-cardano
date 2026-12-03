@@ -1,0 +1,16 @@
+with M1_IR.Validation;
+
+package body M1_IR is
+   function Valid (P : Program) return Boolean is
+      Nodes   : Validation.Node_Array (1 .. P.Nodes.Last_Index);
+      Symbols : Validation.Binding_Array (1 .. P.Symbols.Last_Index);
+   begin
+      for I in Nodes'Range loop
+         Nodes (I) := P.Nodes (I);
+      end loop;
+      for I in Symbols'Range loop
+         Symbols (I) := (Typ => P.Symbols (I).Typ, Initializer => P.Symbols (I).Initializer);
+      end loop;
+      return Validation.Well_Formed (Nodes, Symbols, P.Parameters, P.Root, P.Result_Type);
+   end Valid;
+end M1_IR;

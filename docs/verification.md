@@ -34,11 +34,11 @@ This is a textual UPLC `1.0.0` probe with no builtins. It does not select the M1
 
 Alire and GPRbuild are external build tools. GNAT compiles the native fixture, which uses the GNAT Ada runtime for normal execution. GNATprove and cvc5 are external proof tools. The Plutus evaluator is an external test oracle. No third-party tools, source, or fixtures are bundled. Review the GNAT runtime and any selected frontend or copied artifact before distribution. No project license is selected here.
 
-## M1 verification
+## M1 prototype baseline
 
-The M1 compiler uses a project-owned Python standard-library parser for the documented subset. The driver first checks the standalone source with GNAT. The parser resolves names and constructs typed, scoped expressions. Lowering erases types, emits checks for dynamic arithmetic and delays conditional alternatives. The supported source and target profiles are in the [README](../README.md#m1-source-and-target-profiles).
+The initial M1 prototype used a project-owned Python standard-library parser for the documented subset. The driver checked the standalone source with GNAT. The parser resolved names and constructed typed, scoped expressions. The emitter erased types, emitted checks for dynamic arithmetic and delayed conditional alternatives. The supported source and target profiles are in the [README](../README.md#m1-source-and-target-profiles).
 
-Run `alr -n exec -- scripts/m1-check` with the pinned GNAT toolchain and the external Plutus evaluator on `PATH`. The test builds the Ada fixtures with enabled assertions and strict overflow checks. It compiles the same bodies to UPLC, applies all arguments and compares the native and CEK outcomes against the expected result. An expected target overflow requires the compiler’s trace marker and the evaluator’s explicit error. The tests also exercise rejected input and output preservation.
+Run the Python prototype checks with `alr -n exec -- scripts/m1-check --backend python` and the external Plutus evaluator on `PATH`. Both backends share this test procedure. The test builds the Ada fixtures with enabled assertions and strict overflow checks. It compiles the same bodies to UPLC, applies all arguments and compares the native and CEK outcomes against the expected result. An expected target overflow requires the compiler’s trace marker and the evaluator’s explicit error. The tests also exercise rejected input and output preservation.
 
 The proof run uses the actual `Increment` body with a [proof-only specification](../tests/m1/proof/increment.ads). Under `Value < Integer'Last`, the named postcondition requires `Increment'Result = Value + 1`. The executable differential fixture has no precondition, so testing `Integer'Last` reaches the arithmetic operation. The proof covers this source body and specification. Agreement on the tested native and CEK inputs provides separate evidence about translation. General translation correctness and ledger behavior remain open.
 
@@ -48,3 +48,24 @@ The proof run uses the actual `Increment` body with a [proof-only specification]
 | Determinism and rejection | Compiling each fixture twice produced identical bytes. GNAT rejected an undefined name. The subset checker rejected multiplication and an out-of-range static intermediate. All three failures preserved the previous artifact. |
 | Source proof | GNATprove 16.1.0 with cvc5 discharged four obligations for `Increment` under its proof precondition, including termination, the postcondition, and overflow checks in the body and contract. |
 | Hosted Linux CI | Passed on Ubuntu 24.04 for M1 commit `e1661e1`. The M0 proof controls and the M1 differential and proof checks passed on both the [branch run](https://github.com/dulritun/spark-cardano/actions/runs/47001453970) and the [PR run](https://github.com/dulritun/spark-cardano/actions/runs/47001479515). |
+
+## First Ada/SPARK addition compiler
+
+At commit `898c157`, `alr -n exec -- scripts/m1-check --backend ada` tested the first Ada executable and proved its parser and lowering packages. The four fixtures add 0, 1, 12 and 2,147,483,647. They check results at the last safe input and tagged overflow where a larger input exists.
+
+The specialized emitter calculates `Integer'Last - Addend` and places that literal in the UPLC comparison. For every signed 32-bit input and nonnegative source addend, the [SPARK lowering contract](../compiler/ada/addition_lowering.adb) establishes that passing the comparison is equivalent to the mathematical sum fitting in the source range. The full M1 emitter retains this specialization.
+
+On Apple Silicon macOS the Ada backend passed all 15 differential cases, emitted identical bytes on repeated compilation and preserved the previous artifact for all three rejected inputs. GNATprove 16.1.0 discharged all 116 checks in the two compiler packages and all four checks for the separate increment source proof. The default Python backend passed its 46 cases in the same environment.
+
+## Full M1 Ada compiler
+
+The default compiler constructs typed expressions and bindings from GNAT-checked source. Its validator checks each operand's type and position, the result type of the function, and which bindings each local initializer can see. The emitter uses strict UPLC application for local initializers and delays alternatives for conditionals and short-circuit operators.
+
+| Check | Local evidence on Apple Silicon macOS |
+| --- | --- |
+| Ada execution | `alr -n exec -- scripts/m1-check` passed 67 native-versus-CEK cases across 14 functions, including integer extrema, overflowing intermediates, strict Boolean equality, eager locals and untaken branches. Default and explicit Ada compilation produced identical bytes for each fixture. |
+| Python reference | `alr -n exec -- scripts/m1-check --backend python` passed the same 67 cases. Both backends preserved the previous output for all five rejected sources. |
+| Intermediate code validation | The Ada check accepted valid intermediate code and rejected nine malformed examples, including missing bindings, self-referential initializers, cyclic and forward expression edges, and a type mismatch. |
+| Compiler and source proofs | GNATprove 16.1.0 with cvc5 discharged 102 checks for the lexer, literal folding, IR validator and specialized addition lowering. It separately discharged the four source obligations for the increment fixture. |
+
+The proof gate checks named contracts for token positions, signed decimal conversion, static arithmetic representability, the validated root type, and the specialized addition threshold. The recursive Ada parser, dynamic containers, general UPLC text emitter, and file I/O are outside those proofs. The native and CEK comparisons exercise the complete compilation path for the listed cases.
