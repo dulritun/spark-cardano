@@ -1,17 +1,11 @@
 with Compiler.Arithmetic;
 
 package Compiler.Lexer with SPARK_Mode, Pure is
-   ---------------------
-   -- Valid_Character --
-   ---------------------
    function Valid_Character (C : Character) return Boolean is
      (C in ' ' .. '~' or else C in ASCII.HT | ASCII.LF | ASCII.CR);
 
    --  Skip whitespace and comments. Cursor and the exclusive token end may
    --  point one byte past the source. At EOF First = After = Cursor.
-   ----------
-   -- Next --
-   ----------
    procedure Next (Source : String; Cursor : in out Positive;
                    First, After : out Positive)
      with Pre => Source'First = 1 and then Source'Last in 0 .. Positive'Last - 1
@@ -20,9 +14,6 @@ package Compiler.Lexer with SPARK_Mode, Pure is
                   and then First <= After and then After <= Source'Last + 1
                   and then (if First = After then After = Source'Last + 1);
 
-   -------------
-   -- Decimal --
-   -------------
    function Decimal (Text : String; Negative : Boolean)
      return Compiler.Arithmetic.Checked_Integer
      with Post => (if Decimal'Result.Valid then

@@ -17,9 +17,6 @@ package body Addition_Lowering with SPARK_Mode is
 
    --  The target compares x with this same threshold. Widening the sum lets
    --  the specification also describe inputs that overflow the source type.
-   --------------------------
-   -- Prove_Addition_Guard --
-   --------------------------
    procedure Prove_Addition_Guard (Value : Integer; Addend : Natural)
      with Ghost,
           Post =>

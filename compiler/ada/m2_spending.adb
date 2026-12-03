@@ -18,9 +18,6 @@ package body M2_Spending is
       " (delay " & Continuation & ") (delay (error))])");
 
    type Field_Names is array (Positive range <>) of Unbounded_String;
-   ---------
-   -- "+" --
-   ---------
    function "+" (Name : String) return Unbounded_String renames To_Unbounded_String;
 
    -----------------

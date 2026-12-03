@@ -6,9 +6,6 @@ package Compiler.Arithmetic with SPARK_Mode, Pure is
       Value : Integer;
    end record;
 
-   -------------------------
-   -- Mathematical_Result --
-   -------------------------
    function Mathematical_Result
      (Op : Operation; Left, Right : Integer) return Long_Long_Integer is
      (case Op is
@@ -17,9 +14,6 @@ package Compiler.Arithmetic with SPARK_Mode, Pure is
          when Multiply => Long_Long_Integer (Left) * Long_Long_Integer (Right),
          when Negation => -Long_Long_Integer (Left));
 
-   ----------
-   -- Fold --
-   ----------
    function Fold (Op : Operation; Left, Right : Integer) return Checked_Integer
      with Post =>
        Fold'Result.Valid =

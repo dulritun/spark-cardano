@@ -7,7 +7,7 @@ description: Apply spark-cardano's coding conventions when writing or reviewing 
 
 ## Ada subprogram name boxes
 
-Place a three-line comment box immediately above each function or procedure declaration or body. Align the box with the `function` or `procedure` keyword. On the middle line, put the subprogram name between `-- ` and ` --`, using the spelling from the declaration. Fill the top and bottom lines with dashes to the same width.
+Place a three-line comment box immediately above each function or procedure implementation in an Ada body file (`.adb`), including nested subprograms. Leave package specs (`.ads`), forward declarations, and renaming declarations unboxed. Align the box with the `function` or `procedure` keyword. On the middle line, put the subprogram name between `-- ` and ` --`, using the spelling from the implementation. Fill the top and bottom lines with dashes to the same width.
 
 ```ada
    ----------------------

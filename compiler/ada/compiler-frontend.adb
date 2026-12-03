@@ -256,9 +256,6 @@ package body Compiler.Frontend is
          return Append ((Kind => Op, Typ => Int_Type, A => Left, B => Right, others => <>));
       end Arithmetic;
 
-      ----------------
-      -- Expression --
-      ----------------
       function Expression return Positive;
 
       -------------
