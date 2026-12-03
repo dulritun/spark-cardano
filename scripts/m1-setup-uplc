@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+    printf 'Usage: %s TOOL_DIRECTORY\n' "$0" >&2
+    exit 2
+fi
+
+case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)
+        asset=uplc-aarch64-darwin-ghc96
+        digest=33315d00f80f8e2e4071ea26dfe7b54a93cbd4ff1a7d055028dd42f44347efd0
+        ;;
+    Linux-x86_64)
+        asset=uplc-x86_64-linux-ghc96
+        digest=4175001e16489346798546ec1039d2f420df429ccf320babf1f79ed9c8fb51e5
+        ;;
+    *)
+        printf 'M1 has pinned UPLC binaries for Apple Silicon and Linux x86_64\n' >&2
+        exit 1
+        ;;
+esac
+
+mkdir -p "$1"
+cd "$1"
+download=$(mktemp ./uplc.XXXXXXXX)
+trap 'rm -f "$download"' EXIT
+curl --fail --location --retry 3 --output "$download" \
+    "https://github.com/IntersectMBO/plutus/releases/download/1.73.0.0/$asset"
+printf '%s  %s\n' "$digest" "$download" | shasum -a 256 -c -
+chmod 755 "$download"
+mv "$download" uplc

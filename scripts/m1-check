@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Compare native GNAT execution with the independent Plutus CEK evaluator."""
+
+from pathlib import Path
+import operator
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPILER = ROOT / "scripts" / "spark-cardano"
+TESTS = ROOT / "tests" / "m1"
+FIXTURES = TESTS / "fixtures"
+UPLC_REVISION = "889179340895f53f3fbf00502d220fedfbb5b737"
+CEK_ERROR = (
+    "An error has occurred:\n"
+    "The machine terminated because of an error, either from a built-in "
+    "function or from an explicit use of 'error'.\nCaused by: error\n"
+)
+MIN, MAX = -(2**31), 2**31 - 1
+OVERFLOW = "overflow"
+CASES = {
+    "increment": [((6,), 7), ((MIN,), MIN + 1), ((MAX - 1,), MAX), ((MAX,), OVERFLOW)],
+    "compare": [
+        ((choice, left, right), relation(left, right))
+        for choice, relation in enumerate((operator.lt, operator.le, operator.eq,
+                                           operator.gt, operator.ge, operator.ne))
+        for left, right in ((2, 9), (7, 7), (9, 2))
+    ],
+    "difference": [
+        ((9, 2), 7), ((2, 9), -7), ((MIN, 0), MIN), ((MIN, 1), OVERFLOW),
+        ((MAX, -1), OVERFLOW),
+    ],
+    "intermediate": [((6,), 6), ((MAX,), OVERFLOW)],
+    "eager_local": [((6,), 6), ((MAX,), OVERFLOW)],
+    "negate": [((0,), 0), ((MAX,), -MAX), ((MIN,), OVERFLOW)],
+    "lazy_predicate": [
+        ((True, False, MAX), False), ((True, True, MAX), OVERFLOW),
+        ((False, True, MAX), True), ((False, False, MAX), OVERFLOW),
+        ((True, True, 6), True), ((False, False, 6), True),
+    ],
+    "matches": [
+        ((False, 2, 9), True), ((False, 7, 8), True),
+        ((True, 9, 2), True), ((True, 2, 9), False),
+        ((False, MAX, 3), OVERFLOW), ((True, MAX, 3), OVERFLOW),
+    ],
+}
+
+
+def run(cmd, work, source=None):
+    return subprocess.run(cmd, cwd=work, input=source, capture_output=True, text=True,
+                          env={**os.environ, "LC_ALL": "C"})
+
+
+def checked(cmd, work):
+    result = run(cmd, work)
+    if result.returncode:
+        raise RuntimeError(f"{cmd[0]} exited {result.returncode}\n{result.stdout}{result.stderr}")
+    return result
+
+
+def constant(value):
+    kind = "bool" if isinstance(value, bool) else "integer"
+    return f"(con {kind} {value})"
+
+
+def verify_case(work, name, program, args, expected):
+    native = run([work / "native_driver", name, *map(str, args)], work)
+    if expected == OVERFLOW:
+        native_ok = (native.returncode == 1 and not native.stdout and re.fullmatch(
+            rf"raised CONSTRAINT_ERROR : {re.escape(name)}\.adb:\d+ overflow check failed",
+            native.stderr.strip()))
+    else:
+        native_ok = (native.returncode == 0 and not native.stderr
+                     and native.stdout.strip() == str(expected).upper())
+    if not native_ok:
+        raise RuntimeError(f"GNAT {name}{args}: expected {expected}, got exit {native.returncode}\n"
+                           f"{native.stdout}{native.stderr}")
+
+    files = []
+    for position, value in enumerate(args):
+        path = work / f"arg{position}.uplc"
+        path.write_text(f"(program 1.0.0 {constant(value)})\n", encoding="ascii")
+        files.append(path)
+    applied = checked(["uplc", "apply", program, *files, "--output-format", "textual"], work)
+    cek = run(["uplc", "evaluate", "--input-format", "textual",
+               "--builtin-semantics-variant", "G", "--trace-mode", "Logs"], work, applied.stdout)
+    if expected == OVERFLOW:
+        cek_ok = (cek.returncode == 1 and cek.stdout == '"spark-cardano:integer-overflow"\n'
+                  and cek.stderr == CEK_ERROR)
+    else:
+        cek_ok = (cek.returncode == 0 and not cek.stderr
+                  and cek.stdout == constant(expected) + '\n""\n')
+    if not cek_ok:
+        raise RuntimeError(f"CEK {name}{args}: expected {expected}, got exit {cek.returncode}\n"
+                           f"{cek.stdout}{cek.stderr}")
+
+
+def verify_rejections(work, artifact):
+    previous = artifact.read_bytes()
+    for name, diagnostic in [("unsupported", "3:17: unsupported operator '*'"),
+                             ("static_intermediate", "3:23: static arithmetic outside signed 32-bit range"),
+                             ("illegal", "Ada legality check failed")]:
+        source = TESTS / "rejected" / (name + ".adb")
+        rejected = run([COMPILER, source, "-o", artifact], work)
+        if rejected.returncode == 0 or diagnostic not in rejected.stderr or rejected.stdout:
+            raise RuntimeError(f"{source.name}: expected rejection {diagnostic!r}\n"
+                               f"{rejected.stdout}{rejected.stderr}")
+        if artifact.read_bytes() != previous:
+            raise RuntimeError(f"{source.name}: rejection changed the existing output")
+
+
+def verify_proof(work):
+    proof = work / "proof"
+    shutil.copytree(TESTS / "proof", proof)
+    shutil.copy2(FIXTURES / "increment.adb", proof / "increment.adb")
+    result = checked(["gnatprove", "-P", "m1_proof.gpr", "-u", "increment.adb", "--mode=prove",
+                      "--level=1", "--prover=cvc5", "--report=all", "--output=brief",
+                      "--checks-as-errors=on", "-j1"], proof)
+    report = result.stdout + result.stderr
+    for unit, obligation in [("increment.ads", "postcondition"), ("increment.adb", "overflow check")]:
+        if not re.search(rf"{re.escape(unit)}:\d+:\d+: info: {obligation} proved", report):
+            raise RuntimeError(f"GNATprove did not discharge {unit} {obligation}\n{report}")
+    print(report.rstrip())
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="spark-cardano-m1-") as directory:
+        work = Path(directory)
+        version = checked(["uplc", "--version"], work).stdout.strip()
+        if version.split(" - ")[:2] != ["1.73.0.0", "git rev " + UPLC_REVISION]:
+            raise RuntimeError(f"M1 requires uplc 1.73.0.0 at {UPLC_REVISION}, found {version}")
+        print("Reference evaluator", version, flush=True)
+        checked(["gnatmake", "-q", "-gnat2022", "-gnata", "-gnato11", "-I" + str(FIXTURES),
+                 TESTS / "native_driver.adb"], work)
+        for name, cases in CASES.items():
+            source = FIXTURES / (name + ".adb")
+            program = work / (name + ".uplc")
+            checked([COMPILER, source, "-o", program], work)
+            second = checked([COMPILER, source], work)
+            if program.read_bytes() != second.stdout.encode("utf-8"):
+                raise RuntimeError(f"{name}: repeated compilation produced different output")
+            for args, expected in cases:
+                verify_case(work, name, program, args, expected)
+            print(f"{name}: {len(cases)} native and CEK outcomes matched", flush=True)
+        verify_rejections(work, work / "increment.uplc")
+        print("All rejected inputs preserved the existing UPLC artifact")
+        verify_proof(work)
+        print(f"M1 passed {sum(map(len, CASES.values()))} differential cases and the source proof")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError) as exc:
+        sys.exit(str(exc))
