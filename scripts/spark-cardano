@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile a standalone Ada function to textual Untyped Plutus Core."""
+"""Compile an Ada/SPARK function to textual Untyped Plutus Core."""
 
 import argparse
 import fcntl
@@ -29,12 +29,7 @@ def build_ada_driver(env):
     return ROOT / "bin" / "spark_cardano_ada"
 
 
-def compile_source(source_path, source, backend):
-    if source_path.suffix != ".adb":
-        raise ValueError("expected a standalone Ada function body in a .adb file")
-    if source_path.with_suffix(".ads").exists():
-        raise ValueError("M1 requires a standalone body without a separate specification")
-
+def compile_source(unit_filename, source, backend):
     env = dict(os.environ, LC_ALL="C")
     version = subprocess.run(
         ["gnatmake", "--version"], env=env, capture_output=True, text=True, check=True
@@ -47,11 +42,11 @@ def compile_source(source_path, source, backend):
     env.pop("ADA_INCLUDE_PATH", None)
     env.pop("ADA_OBJECTS_PATH", None)
     with tempfile.TemporaryDirectory() as work:
-        snapshot = Path(work) / source_path.name
+        snapshot = Path(work) / unit_filename
         snapshot.write_text(source, encoding="utf-8")
         result = subprocess.run(
             ["gnatmake", "-q", "-f", "-u", "-c", "-gnatc", "-gnat2022",
-             "-gnata", "-gnato11", "-gnatW8", "./" + source_path.name],
+             "-gnata", "-gnato11", "-gnatW8", "./" + unit_filename],
             cwd=work, env=env, capture_output=True, text=True, errors="replace",
         )
         if result.returncode:
@@ -68,7 +63,7 @@ def compile_source(source_path, source, backend):
     from frontend import parse
     from uplc import render
     function = parse(source)
-    if source_path.name != function.name + ".adb":
+    if unit_filename != function.name + ".adb":
         raise ValueError(f"expected GNAT source filename '{function.name}.adb'")
     return render(function)
 
@@ -87,27 +82,57 @@ def write_output(output, program):
 
 
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("source", type=Path, help="standalone .adb function body")
+    prog = Path(sys.argv[0]).name
+    project_mode = sys.argv[1:2] == ["build"]
+    if project_mode:
+        cli = argparse.ArgumentParser(prog=prog + " build",
+                                      description="Compile one Ada/SPARK entry from a GPR project.")
+        cli.add_argument("input", type=Path, metavar="PROJECT", help="GNAT project file (.gpr)")
+        cli.add_argument("--entry", required=True, metavar="NAME", help="standalone Ada function")
+    else:
+        cli = argparse.ArgumentParser(
+            prog=prog, description=__doc__,
+            usage="%(prog)s SOURCE [-o FILE] [--backend {ada,python}]\n"
+                  "       %(prog)s build PROJECT --entry NAME [-o FILE] [--backend {ada,python}]",
+            epilog=f"Use '{prog} build --help' for project compilation.",
+        )
+        cli.add_argument("input", type=Path, metavar="SOURCE", help="standalone .adb function body")
     cli.add_argument("-o", "--output", type=Path, help="output file (default: stdout)")
     cli.add_argument("--backend", choices=("ada", "python"), default="ada",
                      help="compiler implementation (default: ada)")
-    options = cli.parse_args()
+    options = cli.parse_args(sys.argv[2:] if project_mode else sys.argv[1:])
+    source_path = options.input
     try:
-        if options.output is not None and options.output.exists():
-            if options.source.samefile(options.output):
-                raise ValueError("source and output must be different files")
-        source = options.source.read_text(encoding="utf-8")
-        program = compile_source(options.source, source, options.backend)
+        if project_mode:
+            from gpr_project import resolve_entry
+            entry = resolve_entry(options.input, options.entry)
+            source_path = entry.source
+            unit_filename = entry.unit_name + ".adb"
+            inputs = entry.inputs
+        else:
+            if source_path.suffix != ".adb":
+                raise ValueError("expected a standalone Ada function body in a .adb file")
+            if source_path.with_suffix(".ads").exists():
+                raise ValueError("M1 requires a standalone body without a separate specification")
+            unit_filename = source_path.name
+            inputs = (source_path,)
+        if options.output is not None and options.output.exists() and any(
+            options.output.samefile(path) for path in inputs
+        ):
+            if project_mode:
+                raise ValueError("output would overwrite a project input")
+            raise ValueError("source and output must be different files")
+        source = source_path.read_text(encoding="utf-8")
+        program = compile_source(unit_filename, source, options.backend)
         if options.output is None:
             sys.stdout.write(program)
         else:
             write_output(options.output, program)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
-        print(f"{options.source}: error: {exc}", file=sys.stderr)
+        print(f"{source_path}: error: {exc}", file=sys.stderr)
         return 1
     except RecursionError:
-        print(f"{options.source}: error: expression exceeds compiler nesting limit", file=sys.stderr)
+        print(f"{source_path}: error: expression exceeds compiler nesting limit", file=sys.stderr)
         return 1
     return 0
 

@@ -1,0 +1,6 @@
+project Contracts is
+   for Externally_Built use "false";
+   for Source_Dirs use ("../m1/fixtures");
+   for Source_Files use ("increment.adb", "add_dozen.adb");
+   for Object_Dir use "obj";
+end Contracts;

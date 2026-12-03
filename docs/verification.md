@@ -69,3 +69,9 @@ The default compiler constructs typed expressions and bindings from GNAT-checked
 | Compiler and source proofs | GNATprove 16.1.0 with cvc5 discharged 102 checks for the lexer, literal folding, IR validator and specialized addition lowering. It separately discharged the four source obligations for the increment fixture. |
 
 The proof gate checks named contracts for token positions, signed decimal conversion, static arithmetic representability, the validated root type, and the specialized addition threshold. The recursive Ada parser, dynamic containers, general UPLC text emitter, and file I/O are outside those proofs. The native and CEK comparisons exercise the complete compilation path for the listed cases.
+
+## Project command
+
+Run `alr -n exec -- scripts/project-check` with the pinned Plutus evaluator on `PATH`. On Apple Silicon macOS, both `spc` and `spark-cardano` compiled project entries from a separate working directory. Project and single-file builds of `Increment` emitted identical UPLC. The CEK evaluator returned 7 for input 6 and reported the tagged overflow at `Integer'Last`.
+
+The integration check selected a second entry, honored the source-file filter and resolved an imported body with a custom filename. A missing entry, invalid project, separate specification, or output path pointing to a project input produced a diagnostic and preserved the existing file.
