@@ -3,8 +3,9 @@ with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Streams.Stream_IO;
 with Ada.Text_IO;
-with Addition_Frontend;
-with Addition_Lowering;
+with M1_Frontend;
+with M1_IR;
+with M1_Lowering;
 
 --  The public driver supplies the snapshot that passed its GNAT legality check.
 procedure Spark_Cardano_Ada is
@@ -38,19 +39,17 @@ begin
          return;
       end if;
       declare
-         Source   : String (1 .. Natural (Files.Size (Input)));
-         Accepted : Boolean;
-         Addend   : Natural;
+         Source : String (1 .. Natural (Files.Size (Input)));
+         Unit   : M1_IR.Program;
       begin
          String'Read (Files.Stream (Input), Source);
          Files.Close (Input);
-         Addition_Frontend.Parse
-           (Source, Name (Name'First .. Name'Last - 4), Accepted, Addend);
-         if Accepted then
-            Ada.Text_IO.Put_Line (Addition_Lowering.Render (Addend));
-         else
-            Fail ("unsupported by the Ada addition compiler");
+         M1_Frontend.Parse (Source, Name (Name'First .. Name'Last - 4), Unit);
+         if not M1_IR.Valid (Unit) then
+            Fail ("internal error: compiler generated invalid typed IR");
+            return;
          end if;
+         Ada.Text_IO.Put_Line (M1_Lowering.Render (Unit));
       end;
    end;
 exception

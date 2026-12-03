@@ -6,11 +6,14 @@ with Compare;
 with Credit_Limit;
 with Difference;
 with Eager_Local;
+with Guarded_Local;
 with Increment;
 with Intermediate;
 with Lazy_Predicate;
 with Matches;
 with Negate;
+with Static_Min;
+with Unequal;
 
 procedure Native_Driver is
    use Ada.Command_Line;
@@ -46,6 +49,12 @@ begin
       Put_Line (Boolean'Image (Lazy_Predicate (Flag (2), Flag (3), Number (4))));
    elsif Name = "matches" then
       Put_Line (Boolean'Image (Matches (Flag (2), Number (3), Number (4))));
+   elsif Name = "guarded_local" then
+      Put_Line (Integer'Image (Guarded_Local (Number (2), Number (3), Flag (4))));
+   elsif Name = "static_min" then
+      Put_Line (Integer'Image (Static_Min));
+   elsif Name = "unequal" then
+      Put_Line (Boolean'Image (Unequal (Flag (2), Number (3))));
    elsif Name = "negate" then
       Put_Line (Integer'Image (Negate (Number (2))));
    else

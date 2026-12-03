@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-`README.md` describes the Ada/SPARK subset and UPLC target. M0 exercises the native toolchain with a SPARK fixture in `src/`, a smoke test in `tests/`, and a negative proof control in `tests/proof_negative/`. The M1 compiler entry point is `scripts/spark-cardano`. Its frontend and lowering live in `compiler/`, with native and UPLC differential fixtures in `tests/m1/`.
+`README.md` describes the Ada/SPARK subset and UPLC target. M0 exercises the native toolchain with a SPARK fixture in `src/`, a smoke test in `tests/`, and a negative proof control in `tests/proof_negative/`. The M1 compiler entry point is `scripts/spark-cardano`. Its default Ada frontend, validator and lowering live in `compiler/ada/`, with native and UPLC differential fixtures in `tests/m1/`.
 
 ## Development and Verification
 
@@ -12,7 +12,7 @@ Follow the pinned toolchain setup in the README. Run `alr -n exec -- sh scripts/
 - `git diff --cached` shows the staged patch for review.
 - `git diff --cached --check` flags whitespace errors in staged changes.
 
-The Ada/SPARK compiler port lives in `compiler/ada/`. Run `alr -n exec -- scripts/m1-check --backend ada` to exercise its supported fixtures and check its SPARK units.
+The default M1 check also exercises malformed intermediate code and runs GNATprove on the selected Ada compiler units. Use `alr -n exec -- scripts/m1-check --backend python` for the same execution and rejection cases against the original Python compiler.
 
 Keep required toolchain versions and exact build, run, and test commands in the README. Verify changes to those commands from a clean checkout.
 

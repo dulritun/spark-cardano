@@ -1,5 +1,5 @@
 # spark-cardano
-This project aims to build a high-assurance Ada/SPARK toolchain targeting Cardano’s Untyped Plutus Core (UPLC). The M1 prototype compiles a small Ada/SPARK subset to a closed textual function for evaluation with Plutus’s CEK interpreter.
+This project aims to build a high-assurance Ada/SPARK toolchain targeting Cardano’s Untyped Plutus Core (UPLC). The M1 compiler is written in Ada with SPARK-checked components. It compiles the subset below to closed textual UPLC for evaluation with Plutus’s CEK interpreter.
 
 ## Toolchain setup
 
@@ -18,7 +18,7 @@ Use `build` instead of `all` to build only, `test` to build and run the smoke te
 
 ## Compile and run a function
 
-Use Python 3.9 or later with the GNAT environment above. This example compiles the [increment fixture](tests/m1/fixtures/increment.adb), applies it to six and evaluates the generated program. The installer verifies the digest of the Plutus 1.73.0.0 executable for Apple Silicon macOS or x86-64 Linux.
+Use Python 3.9 or later for the command-line wrapper and test harness, together with the GNAT environment above. The wrapper checks the input with GNAT and builds the Ada compiler incrementally. This example compiles the [increment fixture](tests/m1/fixtures/increment.adb), applies it to six and evaluates the generated program. The installer verifies the digest of the Plutus 1.73.0.0 executable for Apple Silicon macOS or x86-64 Linux.
 
 ```sh
 sh scripts/m1-setup-uplc "$m0_tools/uplc-bin"
@@ -36,17 +36,7 @@ The result is `(con integer 7)`. Omit `-o` to write UPLC to stdout. A rejected i
 alr -n exec -- scripts/m1-check
 ```
 
-## Ada/SPARK compiler port
-
-The first Ada implementation accepts a standalone unary `Integer` function with a single statement of the form `return Parameter + Literal;`. The decimal literal can range from zero through 2,147,483,647. For example, the [increment fixture](tests/m1/fixtures/increment.adb) contains `return Value + 1;`. Build the Ada compiler, select it with the same public CLI, and run its differential and proof checks.
-
-```sh
-alr -n exec -- gprbuild -p -P compiler/ada/ada_compiler.gpr
-alr -n exec -- scripts/spark-cardano --backend ada tests/m1/fixtures/increment.adb -o "$example_dir/increment.uplc"
-alr -n exec -- scripts/m1-check --backend ada
-```
-
-The Python command runs the pinned GNAT legality check and writes the output. With `--backend ada`, Ada code parses the checked source, resolves its parameter and emits the UPLC. The default Python implementation supports the full M1 subset described below.
+The default Ada backend parses the source, resolves names and builds typed intermediate code. Before emitting UPLC it validates operand types, expression order and the scope of each local initializer. The original Python compiler remains available for comparison using `--backend python` on either `scripts/spark-cardano` or `scripts/m1-check`.
 
 ## M1 source and target profiles
 
@@ -58,6 +48,8 @@ Supply one standalone function body in its GNAT filename, such as `increment.adb
 | Values and bindings | Decimal integer and Boolean literals, parameter references, and named local constants initialized in declaration order. |
 | Expressions | Unary signs, addition, subtraction, integer comparisons, Boolean equality and inequality, `not`, `and then`, `or else`, and parentheses. |
 | Control flow | A single `return`, or an `if … then … else … end if` whose branches each return. Branches may contain nested returning conditionals. |
+
+The Ada parser accepts up to 256 nested parenthesized expressions and returning conditionals in total along a single parse path. Left-associative arithmetic chains are parsed and emitted iteratively.
 
 The source profile uses signed 32-bit `Integer` and `Integer'Base`, Ada 2022, and strict overflow checking (`-gnato11`). An evaluated dynamic arithmetic operation checks its own result, including an intermediate whose final expression would fit. The frontend rejects static integer intermediates outside this range. Untaken branches and skipped Boolean operands remain unevaluated.
 

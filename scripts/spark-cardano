@@ -2,6 +2,7 @@
 """Compile a standalone Ada function to textual Untyped Plutus Core."""
 
 import argparse
+import fcntl
 import os
 from pathlib import Path
 import subprocess
@@ -10,6 +11,22 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "compiler"))
+
+
+def build_ada_driver(env):
+    # GPRbuild resolves timestamps and tool dependencies. Serialize builds so
+    # independent CLI invocations can safely start from the same clean tree.
+    build_dir = ROOT / "obj" / "ada-compiler"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    with (build_dir / "build.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        build = subprocess.run(
+            ["gprbuild", "-q", "-p", "-P", "compiler/ada/ada_compiler.gpr"],
+            cwd=ROOT, env=env, capture_output=True, text=True,
+        )
+        if build.returncode:
+            raise ValueError("Ada compiler build failed\n" + (build.stderr + build.stdout).rstrip())
+    return ROOT / "bin" / "spark_cardano_ada"
 
 
 def compile_source(source_path, source, backend):
@@ -40,9 +57,7 @@ def compile_source(source_path, source, backend):
         if result.returncode:
             raise ValueError("Ada legality check failed\n" + result.stderr.rstrip())
         if backend == "ada":
-            driver = ROOT / "bin" / "spark_cardano_ada"
-            if not driver.is_file():
-                raise ValueError("build the Ada compiler with gprbuild -p -P compiler/ada/ada_compiler.gpr")
+            driver = build_ada_driver(env)
             compiled = subprocess.run(
                 [driver, snapshot], env=env, capture_output=True, text=True
             )
@@ -75,8 +90,8 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("source", type=Path, help="standalone .adb function body")
     cli.add_argument("-o", "--output", type=Path, help="output file (default: stdout)")
-    cli.add_argument("--backend", choices=("python", "ada"), default="python",
-                     help="compiler implementation (default: python)")
+    cli.add_argument("--backend", choices=("ada", "python"), default="ada",
+                     help="compiler implementation (default: ada)")
     options = cli.parse_args()
     try:
         if options.output is not None and options.output.exists():
