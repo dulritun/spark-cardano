@@ -22,6 +22,8 @@ Keep required toolchain versions and exact build, run, and test commands in the 
 
 ## Style and Testing
 
+Use the [project coding standards](.agents/skills/spark-cardano-coding-standards/SKILL.md) when writing or reviewing Ada/SPARK code.
+
 Follow the README’s terminology and capitalization, including Ada/SPARK, Cardano, and UPLC. Use descriptive Markdown headings and backticks for commands and paths. No source indentation standard, formatter, test naming convention, or coverage threshold has been established.
 
 For a compiler change, include a small input program and its expected result. For a rejected input, specify the expected diagnostic so reviewers can verify the behavior.
