@@ -14,6 +14,8 @@ Follow the pinned toolchain setup in the README. Run `alr -n exec -- sh scripts/
 
 The default M1 check also exercises malformed intermediate code and runs GNATprove on the selected Ada compiler units. Use `alr -n exec -- scripts/m1-check --backend python` for the same execution and rejection cases against the original Python compiler.
 
+Both `spc` and `spark-cardano` are on the Alire environment’s `PATH`. Run `alr -n exec -- scripts/project-check` for project entry selection, public CLI compatibility and project output preservation.
+
 Keep required toolchain versions and exact build, run, and test commands in the README. Verify changes to those commands from a clean checkout.
 
 ## Style and Testing

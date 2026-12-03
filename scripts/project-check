@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Exercise GPR entry selection and both public compiler commands."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(work, args, *, input_text=None):
+    return subprocess.run(
+        args, cwd=work, input=input_text, capture_output=True, text=True,
+        env={**os.environ, "LC_ALL": "C"},
+    )
+
+
+def checked(work, args):
+    result = run(work, args)
+    if result.returncode:
+        raise RuntimeError(f"{args} exited with {result.returncode}\n{result.stderr}")
+    return result.stdout
+
+
+def check_rejection(work, args, destination, diagnostic):
+    previous = destination.read_bytes()
+    result = run(work, [*args, "-o", destination])
+    if result.returncode == 0 or result.stdout or diagnostic not in result.stderr:
+        raise RuntimeError(f"{args}: expected rejection containing {diagnostic!r}\n{result.stderr}")
+    if destination.read_bytes() != previous:
+        raise RuntimeError(f"{args}: rejection modified {destination}")
+
+
+def check_increment(work, program):
+    argument = work / "argument.uplc"
+    for value in [6, 2147483647]:
+        argument.write_text(f"(program 1.0.0 (con integer {value}))\n", encoding="ascii")
+        applied = checked(work, ["uplc", "apply", program, argument, "--output-format", "textual"])
+        result = run(work, ["uplc", "evaluate", "--input-format", "textual",
+                            "--builtin-semantics-variant", "G", "--trace-mode", "Logs"],
+                     input_text=applied)
+        if value == 6:
+            ok = result.returncode == 0 and result.stdout == '(con integer 7)\n""\n' and not result.stderr
+        else:
+            ok = (result.returncode == 1 and result.stdout == '"spark-cardano:integer-overflow"\n'
+                  and result.stderr.rstrip().endswith("Caused by: error"))
+        if not ok:
+            raise RuntimeError(f"unexpected CEK outcome for Increment({value})\n{result.stdout}{result.stderr}")
+
+
+def check_import(work, project_dir, unit, output):
+    # The imported project's Naming package maps the unit to a nonstandard body.
+    library = project_dir / "library"
+    body_dir = library / "bodies"
+    spec_dir = library / "specs"
+    body_dir.mkdir(parents=True)
+    spec_dir.mkdir()
+    shutil.copy2(unit, body_dir / "mapped.ada")
+    imported = library / "support.gpr"
+    object_dir = work / "external objects"
+    imported.write_text(
+        'project Support is\n'
+        '   for Source_Dirs use ("bodies", "specs");\n'
+        f'   for Object_Dir use "{object_dir}";\n'
+        '   package Naming is\n'
+        '      for Body ("Increment") use "mapped.ada";\n'
+        '   end Naming;\n'
+        'end Support;\n', encoding="ascii")
+    project = project_dir / "imported.gpr"
+    project.write_text(
+        'with "library/support.gpr";\n'
+        'project Imported is\n'
+        '   for Source_Dirs use ("../m1/fixtures");\n'
+        '   for Source_Files use ("add_dozen.adb");\n'
+        'end Imported;\n', encoding="ascii")
+    build = ["spc", "build", project, "--entry", "Increment"]
+    if checked(work, build) != output.read_text(encoding="ascii"):
+        raise RuntimeError("an imported custom-named body compiled to different UPLC")
+    if object_dir.exists():
+        raise RuntimeError("entry selection created the imported project's absolute object directory")
+    check_rejection(work, build, imported, "output")
+    (spec_dir / "increment.ads").write_text(
+        "function Increment (Value : Integer) return Integer\n"
+        "  with Pre => Value < Integer'Last;\n", encoding="ascii")
+    check_rejection(work, build, output, "separate specification")
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="spark-cardano-project-") as directory:
+        tree = Path(directory)
+        project_dir = tree / "contracts project"
+        shutil.copytree(ROOT / "tests/project", project_dir)
+        sources = tree / "m1" / "fixtures"
+        sources.mkdir(parents=True)
+        for name in ("increment", "add_dozen", "negate"):
+            filename = name + ".adb"
+            shutil.copy2(ROOT / "tests/m1/fixtures" / filename, sources / filename)
+
+        work = tree / "caller"
+        work.mkdir()
+        project = Path("../contracts project/contracts.gpr")
+        unit = sources / "increment.adb"
+        output = work / "increment.uplc"
+        build = ["spc", "build", project, "--entry", "iNcReMeNt"]
+        output.write_text("previous artifact\n", encoding="ascii")
+        checked(work, [*build, "-o", "increment.uplc"])
+        program = output.read_text(encoding="ascii")
+        for cmd in (["spark-cardano", *build[1:]], ["spark-cardano", unit], ["spc", unit]):
+            if checked(work, cmd) != program:
+                raise RuntimeError(f"{cmd}: generated output differs from spc build")
+        if checked(work, [*build, "--backend", "python"]) != checked(
+            work, ["spark-cardano", unit, "--backend", "python"]
+        ):
+            raise RuntimeError("Python project output differs from single-file compilation")
+        check_increment(work, output)
+
+        second = checked(work, ["spc", "build", project, "--entry", "Add_Dozen"])
+        if second == program or second != checked(work, ["spc", sources / "add_dozen.adb"]):
+            raise RuntimeError("project build did not select the requested second entry")
+        if (project_dir / "obj").exists():
+            raise RuntimeError("entry selection wrote native build artifacts into the project")
+        for name in ("Missing", "Negate"):
+            check_rejection(work, ["spc", "build", project, "--entry", name],
+                            output, "not found in project")
+        invalid = project_dir / "invalid.gpr"
+        invalid.write_text("project Broken is\n", encoding="ascii")
+        check_rejection(work, ["spc", "build", invalid, "--entry", "Increment"],
+                        output, "could not load GPR project")
+        alias = work / "project-alias.uplc"
+        os.link(project_dir / "contracts.gpr", alias)
+        for protected in (project_dir / "contracts.gpr", unit, sources / "add_dozen.adb", alias):
+            check_rejection(work, build, protected, "output")
+        check_import(work, project_dir, unit, output)
+        print("Project entry selection, both command names, CEK outcomes and output preservation passed")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError) as error:
+        sys.exit(str(error))

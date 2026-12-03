@@ -4,5 +4,8 @@ description = "Ada/SPARK to Untyped Plutus Core toolchain"
 project-files = ["spark_cardano.gpr"]
 executables = ["m0_smoke"]
 
+[environment]
+PATH.prepend = "${CRATE_ROOT}/scripts"
+
 [configuration]
 disabled = true

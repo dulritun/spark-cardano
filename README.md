@@ -16,6 +16,26 @@ alr -n exec -- sh scripts/m0-check all
 
 Use `build` instead of `all` to build only, `test` to build and run the smoke test, or `proof` and `proof-negative` to run the proof controls separately. To run the built test directly, use `./bin/m0_smoke`. See [the M0 verification record](docs/verification.md) for the expected results and current evidence.
 
+## Compile a project entry with `spc`
+
+`spc` is the short name for `spark-cardano`. The command requires Python 3.9 or later for its launcher and uses the Ada compiler by default. After the toolchain setup above, run this example from the compiler checkout to build the `Increment` entry from the included [contracts project](tests/project/contracts.gpr).
+
+```sh
+alr -n exec -- spc build tests/project/contracts.gpr --entry Increment -o increment.uplc
+```
+
+To use the compiler from your own project directory, activate the compiler checkout’s Alire environment once in your shell.
+
+```sh
+eval "$(alr -n -q printenv --unix)"
+cd /path/to/your/project
+spc build contracts.gpr --entry Increment -o increment.uplc
+```
+
+The project supplies the source list and unit naming rules, including those in imported projects. `--entry` names one standalone Ada function and ignores letter case. The compiler uses the M1 language and arithmetic settings below for every entry. The output is one textual UPLC function. Omit `-o` to write it to stdout. Run `spc build --help` for the options.
+
+Project lookup uses temporary build directories. If a project explicitly sets `Externally_Built` to `"false"` and names an absolute build directory, that directory must already exist.
+
 ## Compile and run a function
 
 Use Python 3.9 or later for the command-line wrapper and test harness, together with the GNAT environment above. The wrapper checks the input with GNAT and builds the Ada compiler incrementally. This example compiles the [increment fixture](tests/m1/fixtures/increment.adb), applies it to six and evaluates the generated program. The installer verifies the digest of the Plutus 1.73.0.0 executable for Apple Silicon macOS or x86-64 Linux.
@@ -24,7 +44,7 @@ Use Python 3.9 or later for the command-line wrapper and test harness, together 
 sh scripts/m1-setup-uplc "$m0_tools/uplc-bin"
 export PATH="$m0_tools/uplc-bin:$PATH"
 example_dir=$(mktemp -d)
-alr -n exec -- scripts/spark-cardano tests/m1/fixtures/increment.adb -o "$example_dir/increment.uplc"
+alr -n exec -- spc tests/m1/fixtures/increment.adb -o "$example_dir/increment.uplc"
 printf '%s\n' '(program 1.0.0 (con integer 6))' > "$example_dir/six.uplc"
 uplc apply "$example_dir/increment.uplc" "$example_dir/six.uplc" -o "$example_dir/run.uplc"
 uplc evaluate --input-format textual --builtin-semantics-variant G -i "$example_dir/run.uplc"
@@ -40,7 +60,7 @@ The default Ada backend parses the source, resolves names and builds typed inter
 
 ## M1 source and target profiles
 
-Supply one standalone function body in its GNAT filename, such as `increment.adb` for `Increment`, without a separate specification. Use printable ASCII, tabs and ordinary line endings. GNAT checks Ada legality before the project-owned frontend checks subset membership.
+Supply one standalone function body without a separate specification. Single-file compilation uses the GNAT filename, such as `increment.adb` for `Increment`. Project builds use the unit name declared by the GPR naming rules. Use printable ASCII, tabs and ordinary line endings. GNAT checks Ada legality before the project-owned frontend checks subset membership.
 
 | Construct | Supported form |
 | --- | --- |
