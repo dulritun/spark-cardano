@@ -1,4 +1,7 @@
-package body M1_IR.Validation with SPARK_Mode is
+package body Compiler.IR.Validation with SPARK_Mode is
+   -----------------
+   -- Well_Formed --
+   -----------------
    function Well_Formed
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
       Result_Type : Scalar_Type) return Boolean
@@ -107,4 +110,4 @@ package body M1_IR.Validation with SPARK_Mode is
       end loop;
       return True;
    end Well_Formed;
-end M1_IR.Validation;
+end Compiler.IR.Validation;

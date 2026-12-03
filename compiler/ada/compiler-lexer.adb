@@ -1,10 +1,19 @@
-package body M1_Lexer with SPARK_Mode is
+package body Compiler.Lexer with SPARK_Mode is
+   ------------
+   -- Letter --
+   ------------
    function Letter (C : Character) return Boolean is
      (C in 'a' .. 'z' or else C in 'A' .. 'Z');
 
+   -----------------
+   -- White_Space --
+   -----------------
    function White_Space (C : Character) return Boolean is
      (C in ' ' | ASCII.HT | ASCII.LF | ASCII.CR);
 
+   ----------
+   -- Next --
+   ----------
    procedure Next (Source : String; Cursor : in out Positive;
                    First, After : out Positive) is
       Last : constant Natural := Source'Last;
@@ -54,8 +63,11 @@ package body M1_Lexer with SPARK_Mode is
       Cursor := P;
    end Next;
 
+   -------------
+   -- Decimal --
+   -------------
    function Decimal (Text : String; Negative : Boolean)
-     return M1_Arithmetic.Checked_Integer
+     return Compiler.Arithmetic.Checked_Integer
    is
       Magnitude : Long_Long_Integer := 0;
       Limit : constant Long_Long_Integer :=
@@ -86,4 +98,4 @@ package body M1_Lexer with SPARK_Mode is
       end if;
       return (Valid => True, Value => Integer (if Negative then -Magnitude else Magnitude));
    end Decimal;
-end M1_Lexer;
+end Compiler.Lexer;

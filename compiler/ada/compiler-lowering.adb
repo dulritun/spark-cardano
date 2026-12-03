@@ -2,8 +2,8 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
 
-package body M1_Lowering is
-   use M1_IR;
+package body Compiler.Lowering is
+   use Compiler.IR;
 
    Choose      : constant String := "(force (builtin ifThenElse))";
    Conditional : constant String := "(force [" & Choose & " ";
@@ -12,6 +12,9 @@ package body M1_Lowering is
    Negate_Bool : constant String :=
      " (delay " & False_Term & ") (delay " & True_Term & ")])";
 
+   -------------
+   -- Decimal --
+   -------------
    function Decimal (Value : Integer) return String is
       Text : constant String := Integer'Image (Value);
    begin
@@ -30,6 +33,9 @@ package body M1_Lowering is
      "(delay n) (delay (force [(force (builtin trace)) " &
      "(con string ""spark-cardano:integer-overflow"") (delay (error))]))]))";
 
+   ------------
+   -- Binder --
+   ------------
    function Binder (Symbol : Positive) return String is
      ("v" & Decimal (Symbol - 1));
 
@@ -42,22 +48,34 @@ package body M1_Lowering is
    end record;
    package Piece_Vectors is new Ada.Containers.Vectors (Positive, Piece);
 
+   -----------------
+   -- Render_Term --
+   -----------------
    function Render_Term (P : Program) return String is
       Output : Unbounded_String;
       Stack  : Piece_Vectors.Vector;
       Needs_Check : constant Boolean :=
         (for some N of P.Nodes => N.Kind in Add_Op | Sub_Op | Mul_Op | Neg_Op);
 
+      ---------
+      -- Put --
+      ---------
       procedure Put (Text : String) is
       begin
          Append (Output, Text);
       end Put;
 
+      ----------
+      -- Push --
+      ----------
       procedure Push (Text : String) is
       begin
          Stack.Append (Piece'(Fragment, To_Unbounded_String (Text)));
       end Push;
 
+      ----------
+      -- Push --
+      ----------
       procedure Push (Id : Positive) is
       begin
          Stack.Append (Piece'(Expression, Id));
@@ -65,6 +83,9 @@ package body M1_Lowering is
 
       --  Emit the prefix now. Visit operands and their delimiters in textual
       --  order using an explicit stack, including for deeply left-nested sums.
+      -----------
+      -- Unary --
+      -----------
       procedure Unary (Prefix : String; A : Positive; Suffix : String) is
       begin
          Put (Prefix);
@@ -72,6 +93,9 @@ package body M1_Lowering is
          Push (A);
       end Unary;
 
+      ------------
+      -- Binary --
+      ------------
       procedure Binary
         (Prefix : String; A : Positive; Between : String; B : Positive; Suffix : String)
       is
@@ -81,6 +105,9 @@ package body M1_Lowering is
          Unary (Prefix, A, Between);
       end Binary;
 
+      -------------
+      -- Compare --
+      -------------
       procedure Compare (N : Node) is
          Left  : Positive := N.A;
          Right : Positive := N.B;
@@ -113,6 +140,9 @@ package body M1_Lowering is
          end if;
       end Compare;
 
+      -----------
+      -- Visit --
+      -----------
       procedure Visit (N : Node) is
       begin
          case N.Kind is
@@ -145,6 +175,9 @@ package body M1_Lowering is
          end case;
       end Visit;
 
+      ---------------------
+      -- Emit_Expression --
+      ---------------------
       procedure Emit_Expression (Id : Positive) is
       begin
          Push (Id);
@@ -187,6 +220,9 @@ package body M1_Lowering is
       return To_String (Output);
    end Render_Term;
 
+   ------------
+   -- Render --
+   ------------
    function Render (P : Program) return String is
       Root : constant Node := P.Nodes (P.Root);
    begin
@@ -199,4 +235,4 @@ package body M1_Lowering is
       end if;
       return "(program 1.0.0 " & Render_Term (P) & ")";
    end Render;
-end M1_Lowering;
+end Compiler.Lowering;

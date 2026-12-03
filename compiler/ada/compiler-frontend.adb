@@ -4,11 +4,11 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Fixed;
 with Ada.Strings.Hash;
 with Ada.Strings.Unbounded;
-with M1_Arithmetic;
-with M1_Lexer;
+with Compiler.Arithmetic;
+with Compiler.Lexer;
 
-package body M1_Frontend is
-   use M1_IR;
+package body Compiler.Frontend is
+   use Compiler.IR;
    use Ada.Strings.Unbounded;
 
    type Span is record
@@ -19,14 +19,23 @@ package body M1_Frontend is
      (Key_Type => String, Element_Type => Positive, Hash => Ada.Strings.Hash,
       Equivalent_Keys => "=");
 
+   ---------------
+   -- Type_Name --
+   ---------------
    function Type_Name (T : Scalar_Type) return String is
      (if T = Int_Type then "integer" else "boolean");
 
+   ----------------------
+   -- Valid_Separators --
+   ----------------------
    function Valid_Separators (Text : String) return Boolean is
      (for all I in Text'Range =>
         Text (I) /= '_' or else
           (I > Text'First and then I < Text'Last and then Text (I - 1) /= '_'));
 
+   -------------------
+   -- Is_Identifier --
+   -------------------
    function Is_Identifier (Text : String) return Boolean is
      (Text'Length > 0 and then Text (Text'First) in 'a' .. 'z'
       and then Valid_Separators (Text)
@@ -44,6 +53,9 @@ package body M1_Frontend is
         "synchronized" | "tagged" | "task" | "terminate" | "then" | "type" |
         "until" | "use" | "when" | "while" | "with" | "xor");
 
+   -----------
+   -- Parse --
+   -----------
    procedure Parse (Source, Unit_Name : String; P : out Program) is
       Cursor : Positive := 1;
       Current : Span := (1, 1);
@@ -52,13 +64,25 @@ package body M1_Frontend is
       Depth : Natural := 0;
       Max_Nesting : constant := 256;
 
+      ----------
+      -- Text --
+      ----------
       function Text (Item : Span) return String is
         (Ada.Characters.Handling.To_Lower (Source (Item.First .. Item.After - 1)));
 
+      -----------
+      -- Token --
+      -----------
       function Token return String is (Text (Current));
 
+      ----------
+      -- Fail --
+      ----------
       procedure Fail (Pos : Positive; Message : String) with No_Return is
          Line, Column : Positive := 1;
+         -----------
+         -- Image --
+         -----------
          function Image (Value : Positive) return String is
            (Ada.Strings.Fixed.Trim (Value'Image, Ada.Strings.Both));
       begin
@@ -78,6 +102,9 @@ package body M1_Frontend is
          raise Source_Error with Image (Line) & ":" & Image (Column) & ": " & Message;
       end Fail;
 
+      -------------------
+      -- Enter_Nesting --
+      -------------------
       procedure Enter_Nesting (Pos : Positive) is
       begin
          if Depth = Max_Nesting then
@@ -86,11 +113,17 @@ package body M1_Frontend is
          Depth := Depth + 1;
       end Enter_Nesting;
 
+      -------------
+      -- Advance --
+      -------------
       procedure Advance is
       begin
-         M1_Lexer.Next (Source, Cursor, Current.First, Current.After);
+         Compiler.Lexer.Next (Source, Cursor, Current.First, Current.After);
       end Advance;
 
+      ------------
+      -- Expect --
+      ------------
       procedure Expect (Word : String) is
       begin
          if Token /= Word then
@@ -100,6 +133,9 @@ package body M1_Frontend is
          Advance;
       end Expect;
 
+      --------------
+      -- New_Name --
+      --------------
       function New_Name return Span is
          Item : constant Span := Current;
          Name : constant String := Token;
@@ -115,6 +151,9 @@ package body M1_Frontend is
          return Item;
       end New_Name;
 
+      ---------------
+      -- Read_Type --
+      ---------------
       function Read_Type return Scalar_Type is
          T : Scalar_Type;
       begin
@@ -129,6 +168,9 @@ package body M1_Frontend is
          return T;
       end Read_Type;
 
+      ----------
+      -- Bind --
+      ----------
       procedure Bind (Item : Span; T : Scalar_Type; Initializer : Natural := 0) is
          Name : constant String := Text (Item);
       begin
@@ -139,12 +181,18 @@ package body M1_Frontend is
          Names.Insert (Name, P.Symbols.Last_Index);
       end Bind;
 
+      ------------
+      -- Append --
+      ------------
       function Append (Item : Node) return Positive is
       begin
          P.Nodes.Append (Item);
          return P.Nodes.Last_Index;
       end Append;
 
+      ------------------
+      -- Require_Type --
+      ------------------
       procedure Require_Type (Expr : Positive; T : Scalar_Type; Pos : Positive) is
          Actual : constant Scalar_Type := P.Nodes.Element (Expr).Typ;
       begin
@@ -153,8 +201,11 @@ package body M1_Frontend is
          end if;
       end Require_Type;
 
+      ---------------------
+      -- Integer_Literal --
+      ---------------------
       function Integer_Literal (Negative : Boolean := False) return Positive is
-         Parsed : constant M1_Arithmetic.Checked_Integer := M1_Lexer.Decimal (Token, Negative);
+         Parsed : constant Compiler.Arithmetic.Checked_Integer := Compiler.Lexer.Decimal (Token, Negative);
       begin
          if not Parsed.Valid then
             if not Valid_Separators (Token) then
@@ -167,12 +218,15 @@ package body M1_Frontend is
                          Value => Parsed.Value, others => <>));
       end Integer_Literal;
 
+      ----------------
+      -- Arithmetic --
+      ----------------
       function Arithmetic (Op : Op_Kind; Left : Positive; Right : Natural;
                            Pos : Positive) return Positive is
          L : constant Node := P.Nodes.Element (Left);
          Static : Boolean := L.Kind = Int_Literal;
          R_Value : Integer := 0;
-         Fold_Op : M1_Arithmetic.Operation;
+         Fold_Op : Compiler.Arithmetic.Operation;
       begin
          Require_Type (Left, Int_Type, Pos);
          if Right /= 0 then
@@ -182,15 +236,15 @@ package body M1_Frontend is
          end if;
          if Static then
             case Op is
-               when Add_Op => Fold_Op := M1_Arithmetic.Plus;
-               when Sub_Op => Fold_Op := M1_Arithmetic.Minus;
-               when Mul_Op => Fold_Op := M1_Arithmetic.Multiply;
-               when Neg_Op => Fold_Op := M1_Arithmetic.Negation;
+               when Add_Op => Fold_Op := Compiler.Arithmetic.Plus;
+               when Sub_Op => Fold_Op := Compiler.Arithmetic.Minus;
+               when Mul_Op => Fold_Op := Compiler.Arithmetic.Multiply;
+               when Neg_Op => Fold_Op := Compiler.Arithmetic.Negation;
                when others => raise Program_Error;
             end case;
             declare
-               Result : constant M1_Arithmetic.Checked_Integer :=
-                 M1_Arithmetic.Fold (Fold_Op, L.Value, R_Value);
+               Result : constant Compiler.Arithmetic.Checked_Integer :=
+                 Compiler.Arithmetic.Fold (Fold_Op, L.Value, R_Value);
             begin
                if not Result.Valid then
                   Fail (Pos, "static arithmetic outside signed 32-bit range");
@@ -204,6 +258,9 @@ package body M1_Frontend is
 
       function Expression return Positive;
 
+      -------------
+      -- Primary --
+      -------------
       function Primary return Positive is
          Word : constant String := Token;
          Pos : constant Positive := Current.First;
@@ -243,6 +300,9 @@ package body M1_Frontend is
          end if;
       end Primary;
 
+      ------------
+      -- Factor --
+      ------------
       function Factor return Positive is
          Pos : constant Positive := Current.First;
          Operand : Positive;
@@ -256,6 +316,9 @@ package body M1_Frontend is
          return Append ((Kind => Not_Op, Typ => Bool_Type, A => Operand, others => <>));
       end Factor;
 
+      ----------
+      -- Term --
+      ----------
       function Term return Positive is
          Left : Positive := Factor;
          Pos, Right : Positive;
@@ -269,14 +332,20 @@ package body M1_Frontend is
          return Left;
       end Term;
 
+      -------------------------
+      -- Followed_By_Product --
+      -------------------------
       function Followed_By_Product return Boolean is
          Lookahead : Positive := Cursor;
          Following : Span;
       begin
-         M1_Lexer.Next (Source, Lookahead, Following.First, Following.After);
+         Compiler.Lexer.Next (Source, Lookahead, Following.First, Following.After);
          return Text (Following) = "*";
       end Followed_By_Product;
 
+      ---------
+      -- Sum --
+      ---------
       function Sum return Positive is
          Pos : Positive;
          Left, Right : Positive;
@@ -316,6 +385,9 @@ package body M1_Frontend is
          return Left;
       end Sum;
 
+      --------------
+      -- Relation --
+      --------------
       function Relation return Positive is
          Left : constant Positive := Sum;
          Pos : constant Positive := Current.First;
@@ -347,6 +419,9 @@ package body M1_Frontend is
          return Append ((Kind => Op, Typ => Bool_Type, A => Left, B => Right, others => <>));
       end Relation;
 
+      ----------------
+      -- Expression --
+      ----------------
       function Expression return Positive is
          Left : Positive := Relation;
          Right, Pos : Positive;
@@ -383,6 +458,9 @@ package body M1_Frontend is
          return Left;
       end Expression;
 
+      -------------------------
+      -- Returning_Statement --
+      -------------------------
       function Returning_Statement return Positive is
          Pos, Expr, Taken, Alternative : Positive;
       begin
@@ -414,6 +492,9 @@ package body M1_Frontend is
          end if;
       end Returning_Statement;
 
+      ----------------
+      -- Parameters --
+      ----------------
       procedure Parameters is
          Group : Spans.Vector;
          T : Scalar_Type;
@@ -444,6 +525,9 @@ package body M1_Frontend is
          P.Parameters := Natural (P.Symbols.Length);
       end Parameters;
 
+      ------------------
+      -- Declarations --
+      ------------------
       procedure Declarations is
          Item : Span;
          T : Scalar_Type;
@@ -468,7 +552,7 @@ package body M1_Frontend is
          raise Source_Error with "source exceeds compiler indexing range";
       end if;
       for I in Source'Range loop
-         if not M1_Lexer.Valid_Character (Source (I)) then
+         if not Compiler.Lexer.Valid_Character (Source (I)) then
             Fail (I, "expected printable ASCII or a tab");
          end if;
       end loop;
@@ -502,4 +586,4 @@ package body M1_Frontend is
          Fail (Current.First, "unexpected text after function");
       end if;
    end Parse;
-end M1_Frontend;
+end Compiler.Frontend;

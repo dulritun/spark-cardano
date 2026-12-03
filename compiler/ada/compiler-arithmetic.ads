@@ -1,4 +1,4 @@
-package M1_Arithmetic with SPARK_Mode, Pure is
+package Compiler.Arithmetic with SPARK_Mode, Pure is
    type Operation is (Plus, Minus, Multiply, Negation);
 
    type Checked_Integer is record
@@ -23,4 +23,4 @@ package M1_Arithmetic with SPARK_Mode, Pure is
                    Long_Long_Integer (Fold'Result.Value) =
                      Mathematical_Result (Op, Left, Right)
                  else Fold'Result.Value = 0);
-end M1_Arithmetic;
+end Compiler.Arithmetic;

@@ -1,12 +1,18 @@
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
-with M1_Lowering;
+with Compiler.Lowering;
 
 package body M2_Spending is
+   ----------
+   -- Bind --
+   ----------
    function Bind (Name, Value, Continuation : String) return String is
      ("[(lam " & Name & " " & Continuation & ") " & Value & "]");
 
    --  UPLC application is strict. Delay both outcomes so a successful
    --  check never evaluates its error alternative.
+   -------------
+   -- Require --
+   -------------
    function Require (Test, Continuation : String) return String is
      ("(force [(force (builtin ifThenElse)) " & Test &
       " (delay " & Continuation & ") (delay (error))])");
@@ -14,6 +20,9 @@ package body M2_Spending is
    type Field_Names is array (Positive range <>) of Unbounded_String;
    function "+" (Name : String) return Unbounded_String renames To_Unbounded_String;
 
+   -----------------
+   -- Constructor --
+   -----------------
    function Constructor
      (Value, Tag : String; Fields : Field_Names; Continuation : String) return String
    is
@@ -37,6 +46,9 @@ package body M2_Spending is
                   Bind ("xs", "[(force (force (builtin sndPair))) pair]", To_String (Term))));
    end Constructor;
 
+   --------------------
+   -- Signed_Integer --
+   --------------------
    function Signed_Integer (Data, Name, Continuation : String) return String is
    begin
       return Bind
@@ -46,18 +58,21 @@ package body M2_Spending is
                            " (con integer 2147483647)]", Continuation)));
    end Signed_Integer;
 
-   function Render (P : M1_IR.Program) return String is
-      use type M1_IR.Scalar_Type;
+   ------------
+   -- Render --
+   ------------
+   function Render (P : Compiler.IR.Program) return String is
+      use type Compiler.IR.Scalar_Type;
    begin
-      if P.Parameters /= 2 or else P.Result_Type /= M1_IR.Bool_Type
-        or else P.Symbols (1).Typ /= M1_IR.Int_Type or else P.Symbols (2).Typ /= M1_IR.Int_Type
+      if P.Parameters /= 2 or else P.Result_Type /= Compiler.IR.Bool_Type
+        or else P.Symbols (1).Typ /= Compiler.IR.Int_Type or else P.Symbols (2).Typ /= Compiler.IR.Int_Type
       then
          raise Constraint_Error with
            "Plutus V3 spending entry must take two Integer parameters (datum, redeemer) and return Boolean";
       end if;
       declare
          Decision : constant String :=
-           Require ("[" & M1_Lowering.Render_Term (P) & " datum redeemer]", "(con unit ())");
+           Require ("[" & Compiler.Lowering.Render_Term (P) & " datum redeemer]", "(con unit ())");
          Scalars : constant String := Signed_Integer
            ("datumData", "datum", Signed_Integer ("redeemerData", "redeemer", Decision));
          --  Just datum, SpendingScript outRef maybeDatum, and
