@@ -10,6 +10,7 @@
 /bin/
 /build/
 /lib/
+__pycache__/
 
 # Alire generated files
 /alire/

@@ -1,0 +1,45 @@
+with Ada.Command_Line;
+with Ada.Text_IO;
+with Compare;
+with Difference;
+with Eager_Local;
+with Increment;
+with Intermediate;
+with Lazy_Predicate;
+with Matches;
+with Negate;
+
+procedure Native_Driver is
+   use Ada.Command_Line;
+   use Ada.Text_IO;
+
+   Name : constant String := Argument (1);
+   function Number (Index : Positive) return Integer is
+     (Integer'Value (Argument (Index)));
+   function Flag (Index : Positive) return Boolean is
+     (Boolean'Value (Argument (Index)));
+begin
+   pragma Assert (Integer'First = -(2 ** 31) and Integer'Last = 2 ** 31 - 1
+                  and Integer'Base'First = Integer'First
+                  and Integer'Base'Last = Integer'Last);
+
+   if Name = "increment" then
+      Put_Line (Integer'Image (Increment (Number (2))));
+   elsif Name = "compare" then
+      Put_Line (Boolean'Image (Compare (Number (2), Number (3), Number (4))));
+   elsif Name = "difference" then
+      Put_Line (Integer'Image (Difference (Number (2), Number (3))));
+   elsif Name = "intermediate" then
+      Put_Line (Integer'Image (Intermediate (Number (2))));
+   elsif Name = "eager_local" then
+      Put_Line (Integer'Image (Eager_Local (Number (2))));
+   elsif Name = "lazy_predicate" then
+      Put_Line (Boolean'Image (Lazy_Predicate (Flag (2), Flag (3), Number (4))));
+   elsif Name = "matches" then
+      Put_Line (Boolean'Image (Matches (Flag (2), Number (3), Number (4))));
+   elsif Name = "negate" then
+      Put_Line (Integer'Image (Negate (Number (2))));
+   else
+      raise Program_Error with "unknown differential fixture";
+   end if;
+end Native_Driver;

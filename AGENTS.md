@@ -2,11 +2,11 @@
 
 ## Project Structure
 
-`README.md` describes the project’s goal of an Ada/SPARK compiler and smart contract development toolchain targeting Cardano’s Untyped Plutus Core (UPLC). M0 exercises the native toolchain with a SPARK fixture in `src/`, a smoke test in `tests/`, and a negative proof control in `tests/proof_negative/`. When adding the compiler, document its entry point and tests in the README.
+`README.md` describes the Ada/SPARK subset and UPLC target. M0 exercises the native toolchain with a SPARK fixture in `src/`, a smoke test in `tests/`, and a negative proof control in `tests/proof_negative/`. The M1 compiler entry point is `scripts/spark-cardano`. Its frontend and lowering live in `compiler/`, with native and UPLC differential fixtures in `tests/m1/`.
 
 ## Development and Verification
 
-Follow the pinned toolchain setup in the README and run `alr -n exec -- sh scripts/m0-check all` for the build, smoke test, and proof controls. For documentation changes, use these checks from the repository root:
+Follow the pinned toolchain setup in the README. Run `alr -n exec -- sh scripts/m0-check all` for the native baseline and `alr -n exec -- scripts/m1-check` for the compiler fixtures, differential execution and source proof. For documentation changes, use these checks from the repository root:
 
 - `git status --short` lists edited and untracked files. Check that every intended file appears.
 - `git diff --cached` shows the staged patch for review.

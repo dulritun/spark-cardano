@@ -1,4 +1,4 @@
-name: M0 checks
+name: Ada and UPLC checks
 
 on: [push, pull_request, workflow_dispatch]
 
@@ -43,3 +43,9 @@ jobs:
           alr -n exec -- gprbuild --version
           gnatprove --version
           alr -n exec -- sh scripts/m0-check all
+      - name: Verify M1 translation against native Ada and UPLC
+        shell: bash
+        run: |
+          sh scripts/m1-setup-uplc "$RUNNER_TEMP/m1-tools"
+          export PATH="$RUNNER_TEMP/m1-tools:$PATH"
+          alr -n exec -- scripts/m1-check
