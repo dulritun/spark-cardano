@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+    printf 'Usage: %s TOOL_DIRECTORY\n' "$0" >&2
+    exit 2
+fi
+
+case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)
+        platform=macos-arm64
+        digest=655cc1baa4974c4e6766ae2e856fd398a8af0048215b54208daf37102e916373 ;;
+    Linux-x86_64)
+        platform=linux-amd64
+        digest=88276ed753f460ee876c03c305ad68de9e4a16945f7c741e08130bf296791174 ;;
+    *)
+        printf 'The local testnet setup supports Apple Silicon and Linux x86_64.\n' >&2
+        exit 1 ;;
+esac
+
+mkdir -p "$1"
+cd "$1"
+stage=$(mktemp -d ./spc-testnet.XXXXXXXX)
+trap 'rm -rf "$stage"' EXIT
+release=11.2.1
+archive=cardano-node-$release-$platform.tar.gz
+curl --fail --location --retry 3 --output "$stage/$archive" \
+    "https://github.com/IntersectMBO/cardano-node/releases/download/$release/$archive"
+printf '%s  %s\n' "$digest" "$stage/$archive" | shasum -a 256 -c -
+
+set -- ./bin/cardano-cli ./bin/cardano-node ./bin/cardano-testnet
+if [ "$platform" = macos-arm64 ]; then
+    set -- "$@" './bin/*.dylib'
+fi
+tar -xzf "$stage/$archive" -C "$stage" "$@"
+if [ "$platform" = macos-arm64 ]; then
+    # Some binaries in the verified archive have stale ad-hoc signatures.
+    for binary in "$stage"/bin/*; do
+        if ! codesign --verify "$binary" 2>/dev/null; then
+            codesign --force --sign - "$binary"
+        fi
+    done
+fi
+"$stage/bin/cardano-testnet" version
+"$stage/bin/cardano-node" --version
+"$stage/bin/cardano-cli" --version
+mv "$stage"/bin/* .

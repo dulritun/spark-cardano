@@ -97,4 +97,15 @@ Use the pinned compiler and Plutus tools from the README. `alr -n exec -- script
 | Translation and packaging | An asymmetric Ada predicate verified datum/redeemer argument order. An incompatible source signature preserved the previous envelope. The serialized bytes round-tripped through the pinned Plutus CLI, and the independent script hash matched the Cardano CLI. |
 | Context decoding | The CEK evaluator ran nine direct context cases, including malformed tags and missing or extra constructor fields. |
 
-These runs exercise script evaluation for synthetic, unsigned transactions. Full transaction validation and testnet deployment are later milestones. The M1 proof results above cover their named units and properties. The M2 adapter and serialization path have execution evidence.
+These offline runs exercise script evaluation for synthetic, unsigned transactions. The M1 proof results above cover their named units and properties. The M2 adapter and serialization path have execution evidence.
+
+## Signed transactions on a private Conway network
+
+On Apple Silicon macOS, `alr -n exec -- scripts/m2-testnet-check` compiled `Datum_Matches`, launched a fresh Cardano node 11.2.1 with Cardano CLI 11.7.0.0, and confirmed a signed lock of 10 test ada with inline datum `7`. The spending transactions used the same script input, collateral, fee, output and execution budget. Each was signed and declared the script valid so the node actually evaluated the submitted spend.
+
+| Submitted spend | Observed ledger result |
+| --- | --- |
+| Redeemer `6` | Submission failed with `ValidationTagMismatch` and `FailedUnexpectedly`. Querying the node showed the original script output and 5 test ada collateral were both intact. |
+| Redeemer `7` | The node accepted the spend. The confirmed transaction returned 9 test ada to the wallet after a 1 test ada fee. The original script output was consumed and the collateral remained available. |
+
+The launcher creates fresh genesis keys and transaction IDs on every run. The recorded evidence comes from a private network. [Reproduction instructions](../README.md#run-a-signed-lock-and-spend-on-a-local-cardano-network)

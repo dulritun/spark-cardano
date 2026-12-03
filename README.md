@@ -97,3 +97,14 @@ sh scripts/m2-setup-oracle "$m0_tools/m2-bin"
 export PATH="$m0_tools/m2-bin:$PATH"
 alr -n exec -- scripts/m2-check
 ```
+
+## Run a signed lock and spend on a local Cardano network
+
+With the compiler and `uplc` on the paths configured above, install the pinned Cardano node 11.2.1 bundle in its own directory. It includes `cardano-testnet` and Cardano CLI 11.7.0.0 for Apple Silicon macOS and x86-64 Linux.
+
+```sh
+sh scripts/m2-setup-testnet "$m0_tools/testnet-bin"
+PATH="$m0_tools/testnet-bin:$PATH" alr -n exec -- scripts/m2-testnet-check
+```
+
+The check compiles `Datum_Matches` with `spc`, starts a private one-node Conway network and signs transactions with a temporary funded wallet. It locks 10 test ada with inline datum `7`, submits a spend with redeemer `6` and checks that the node rejects it and preserves the locked output and collateral. It then spends the same output with redeemer `7` and checks the confirmed payout. The command prints the transaction IDs, stops the node and removes the temporary wallet and ledger files on exit. [Transaction example](tests/m2/testnet/spend.py)
