@@ -1,6 +1,9 @@
 with Compiler.IR.Validation;
 
 package body Compiler.IR is
+   -----------
+   -- Valid --
+   -----------
    function Valid (P : Program) return Boolean is
       Nodes   : Validation.Node_Array (1 .. P.Nodes.Last_Index);
       Symbols : Validation.Binding_Array (1 .. P.Symbols.Last_Index);

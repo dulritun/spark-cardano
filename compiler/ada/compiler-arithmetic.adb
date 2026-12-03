@@ -5,6 +5,9 @@ package body Compiler.Arithmetic with SPARK_Mode is
       or else Long_Long_Integer'Last < 2 ** 62,
       "M1 requires a signed 32-bit Integer and a wider arithmetic type");
 
+   ----------
+   -- Fold --
+   ----------
    function Fold (Op : Operation; Left, Right : Integer) return Checked_Integer is
       Result : constant Long_Long_Integer := Mathematical_Result (Op, Left, Right);
    begin

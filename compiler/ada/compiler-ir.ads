@@ -37,5 +37,8 @@ package Compiler.IR is
       Root        : Natural := 0;
    end record;
 
+   -----------
+   -- Valid --
+   -----------
    function Valid (P : Program) return Boolean;
 end Compiler.IR;

@@ -1,10 +1,19 @@
 package body Compiler.Lexer with SPARK_Mode is
+   ------------
+   -- Letter --
+   ------------
    function Letter (C : Character) return Boolean is
      (C in 'a' .. 'z' or else C in 'A' .. 'Z');
 
+   -----------------
+   -- White_Space --
+   -----------------
    function White_Space (C : Character) return Boolean is
      (C in ' ' | ASCII.HT | ASCII.LF | ASCII.CR);
 
+   ----------
+   -- Next --
+   ----------
    procedure Next (Source : String; Cursor : in out Positive;
                    First, After : out Positive) is
       Last : constant Natural := Source'Last;
@@ -54,6 +63,9 @@ package body Compiler.Lexer with SPARK_Mode is
       Cursor := P;
    end Next;
 
+   -------------
+   -- Decimal --
+   -------------
    function Decimal (Text : String; Negative : Boolean)
      return Compiler.Arithmetic.Checked_Integer
    is

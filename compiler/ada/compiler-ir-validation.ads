@@ -8,6 +8,9 @@ package Compiler.IR.Validation with SPARK_Mode is
 
    --  Every operand is typed and points strictly backwards. A local's
    --  initializer may only reference parameters and previously bound locals.
+   -----------------
+   -- Well_Formed --
+   -----------------
    function Well_Formed
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
       Result_Type : Scalar_Type) return Boolean

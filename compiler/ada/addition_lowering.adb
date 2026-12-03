@@ -6,6 +6,9 @@ package body Addition_Lowering with SPARK_Mode is
    subtype Source_Range is Long_Long_Integer
      range Long_Long_Integer (Integer'First) .. Long_Long_Integer (Integer'Last);
 
+   ---------------------
+   -- Last_Safe_Input --
+   ---------------------
    function Last_Safe_Input (Addend : Natural) return Natural is
      (Integer'Last - Addend)
    with Post =>
@@ -14,6 +17,9 @@ package body Addition_Lowering with SPARK_Mode is
 
    --  The target compares x with this same threshold. Widening the sum lets
    --  the specification also describe inputs that overflow the source type.
+   --------------------------
+   -- Prove_Addition_Guard --
+   --------------------------
    procedure Prove_Addition_Guard (Value : Integer; Addend : Natural)
      with Ghost,
           Post =>
@@ -21,8 +27,14 @@ package body Addition_Lowering with SPARK_Mode is
             (Long_Long_Integer (Value) + Long_Long_Integer (Addend)
                in Source_Range);
 
+   --------------------------
+   -- Prove_Addition_Guard --
+   --------------------------
    procedure Prove_Addition_Guard (Value : Integer; Addend : Natural) is null;
 
+   ------------
+   -- Render --
+   ------------
    function Render (Addend : Natural) return String is
       Limit : constant Natural := Last_Safe_Input (Addend);
    begin

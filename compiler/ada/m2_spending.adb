@@ -2,18 +2,30 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Compiler.Lowering;
 
 package body M2_Spending is
+   ----------
+   -- Bind --
+   ----------
    function Bind (Name, Value, Continuation : String) return String is
      ("[(lam " & Name & " " & Continuation & ") " & Value & "]");
 
    --  UPLC application is strict. Delay both outcomes so a successful
    --  check never evaluates its error alternative.
+   -------------
+   -- Require --
+   -------------
    function Require (Test, Continuation : String) return String is
      ("(force [(force (builtin ifThenElse)) " & Test &
       " (delay " & Continuation & ") (delay (error))])");
 
    type Field_Names is array (Positive range <>) of Unbounded_String;
+   ---------
+   -- "+" --
+   ---------
    function "+" (Name : String) return Unbounded_String renames To_Unbounded_String;
 
+   -----------------
+   -- Constructor --
+   -----------------
    function Constructor
      (Value, Tag : String; Fields : Field_Names; Continuation : String) return String
    is
@@ -37,6 +49,9 @@ package body M2_Spending is
                   Bind ("xs", "[(force (force (builtin sndPair))) pair]", To_String (Term))));
    end Constructor;
 
+   --------------------
+   -- Signed_Integer --
+   --------------------
    function Signed_Integer (Data, Name, Continuation : String) return String is
    begin
       return Bind
@@ -46,6 +61,9 @@ package body M2_Spending is
                            " (con integer 2147483647)]", Continuation)));
    end Signed_Integer;
 
+   ------------
+   -- Render --
+   ------------
    function Render (P : Compiler.IR.Program) return String is
       use type Compiler.IR.Scalar_Type;
    begin

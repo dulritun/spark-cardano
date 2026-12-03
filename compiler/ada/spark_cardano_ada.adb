@@ -9,11 +9,17 @@ with Compiler.Lowering;
 with M2_Spending;
 
 --  The public driver supplies the snapshot that passed its GNAT legality check.
+-----------------------
+-- Spark_Cardano_Ada --
+-----------------------
 procedure Spark_Cardano_Ada is
    package Files renames Ada.Streams.Stream_IO;
    use type Files.Count;
    Input : Files.File_Type;
 
+   ----------
+   -- Fail --
+   ----------
    procedure Fail (Message : String) is
    begin
       Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, Message);

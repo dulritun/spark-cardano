@@ -1,4 +1,7 @@
 package body Compiler.IR.Validation with SPARK_Mode is
+   -----------------
+   -- Well_Formed --
+   -----------------
    function Well_Formed
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
       Result_Type : Scalar_Type) return Boolean
