@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -18,7 +19,9 @@ HISTORY_SHA = "737240464c5a780b5c4b6b92775e178f0cca06afd281d38c05f060c97ef0c35a"
 
 
 def run(*args):
-    return subprocess.run(args, text=True, capture_output=True)
+    # Ledger diagnostics print Unicode, including infinity in a validity range.
+    return subprocess.run(args, encoding="utf-8", capture_output=True,
+                          env={**os.environ, "LC_ALL": "C.UTF-8"})
 
 
 def checked(*args):
