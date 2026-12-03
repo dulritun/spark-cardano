@@ -60,6 +60,7 @@ jobs:
       - name: Verify signed spends on a disposable Conway network
         shell: bash
         run: |
+          python3 tests/m2/testnet/cleanup.py
           sh scripts/m2-setup-testnet "$RUNNER_TEMP/testnet-bin"
           export PATH="$RUNNER_TEMP/m1-tools:$RUNNER_TEMP/testnet-bin:$PATH"
           alr -n exec -- scripts/m2-testnet-check

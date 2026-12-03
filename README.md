@@ -79,6 +79,8 @@ The compiler emits UPLC 1.0.0 using `addInteger`, `subtractInteger`, `multiplyIn
 
 The `plutus-v3-spending` target takes a function with two `Integer` parameters and a `Boolean` result. The Ada compiler passes the datum as the first argument and the redeemer as the second. The included `Datum_Matches` function accepts a spend when the two integers are equal. [Example source](tests/m2/fixtures/datum_matches.adb)
 
+**Use only test funds with these examples.** Neither `Datum_Matches` nor `Within_Budget` checks who signed the transaction or where the funds go. Anyone can match a public inline integer datum, and the spender chooses the unit price in `Within_Budget`. Both rules can be satisfied without the original wallet owner's signature.
+
 Run the build from the compiler checkout with the Alire environment configured and the pinned `uplc` binary on `PATH`.
 
 ```sh
@@ -107,4 +109,4 @@ sh scripts/m2-setup-testnet "$m0_tools/testnet-bin"
 PATH="$m0_tools/testnet-bin:$PATH" alr -n exec -- scripts/m2-testnet-check
 ```
 
-The check compiles `Datum_Matches` with `spc`, starts a private one-node Conway network and signs transactions with a temporary funded wallet. It locks 10 test ada with inline datum `7`, submits a spend with redeemer `6` and checks that the node rejects it and preserves the locked output and collateral. It then spends the same output with redeemer `7` and checks the confirmed payout. The command prints the transaction IDs, stops the node and removes the temporary wallet and ledger files on exit. [Transaction example](tests/m2/testnet/spend.py)
+The check compiles `Datum_Matches` with `spc`, starts a private one-node Conway network and signs transactions with a temporary funded wallet. The wallet signs for its own inputs and collateral. The validator accepts any spender whose redeemer matches the datum. The test locks 10 test ada with inline datum `7`, submits a spend with redeemer `6` and checks that the node rejects it and preserves the locked output and collateral. It then spends the same output with redeemer `7` and checks the confirmed payout. The command prints the transaction IDs, stops the node and removes the temporary wallet and ledger files on exit. [Transaction example](tests/m2/testnet/spend.py)
