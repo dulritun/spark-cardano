@@ -1,6 +1,6 @@
 ---
 name: spark-cardano-coding-standards
-description: Apply spark-cardano's coding conventions when writing or reviewing Ada/SPARK code, or when recording a new project coding standard.
+description: Apply spark-cardano's conventions when writing or reviewing Ada/SPARK code, generating Ada API documentation, or recording a new project coding standard.
 ---
 
 # spark-cardano coding standards
@@ -19,6 +19,14 @@ Place a three-line comment box immediately above each function or procedure impl
 ## Ada compiler package names
 
 Name shared compiler packages by their role under `Compiler`, as in `Compiler.Frontend`, `Compiler.IR`, and `Compiler.IR.Validation`. Keep milestone labels such as `M1` in test script names and verification reports. When renaming an Ada unit, update its GNAT filename, callers, and any proof checks that match its fully qualified name.
+
+## Ada API documentation
+
+Use GNATdoc when generating a reference for the compiler's Ada packages. Document public declarations with ordinary documentation comments in the package specs (`.ads`). From the repository root, run the following command with GNATdoc on `PATH`. [GNATdoc user guide](https://docs.adacore.com/live/wave/gnatdoc4/html/gnatdoc-doc/introduction.html)
+
+```sh
+gnatdoc -P compiler/ada/ada_compiler.gpr
+```
 
 ## Extending the standard
 
