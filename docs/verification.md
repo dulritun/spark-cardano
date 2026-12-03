@@ -48,3 +48,11 @@ The proof run uses the actual `Increment` body with a [proof-only specification]
 | Determinism and rejection | Compiling each fixture twice produced identical bytes. GNAT rejected an undefined name. The subset checker rejected multiplication and an out-of-range static intermediate. All three failures preserved the previous artifact. |
 | Source proof | GNATprove 16.1.0 with cvc5 discharged four obligations for `Increment` under its proof precondition, including termination, the postcondition, and overflow checks in the body and contract. |
 | Hosted Linux CI | Passed on Ubuntu 24.04 for M1 commit `e1661e1`. The M0 proof controls and the M1 differential and proof checks passed on both the [branch run](https://github.com/dulritun/spark-cardano/actions/runs/47001453970) and the [PR run](https://github.com/dulritun/spark-cardano/actions/runs/47001479515). |
+
+## Ada/SPARK addition compiler
+
+Run `alr -n exec -- scripts/m1-check --backend ada` to build the Ada executable, evaluate its generated UPLC, and run GNATprove on the parser and lowering packages. The four fixtures add 0, 1, 12 and 2,147,483,647. The suite checks results at the last safe input and tagged overflow where a larger input exists.
+
+The emitter calculates `Integer'Last - Addend` and places that literal in the UPLC comparison. For every signed 32-bit input and nonnegative source addend, the [SPARK lowering contract](../compiler/ada/addition_lowering.adb) establishes that passing the comparison is equivalent to the mathematical sum fitting in the source range. GNATprove also checks parser indexing, termination and literal accumulation. The external CEK tests exercise the emitted text. This proof scope excludes file I/O and the semantics of the textual UPLC serializer.
+
+On Apple Silicon macOS the Ada backend passed all 15 differential cases, emitted identical bytes on repeated compilation and preserved the previous artifact for all three rejected inputs. GNATprove 16.1.0 discharged all 116 checks in the two compiler packages and all four checks for the separate increment source proof. The default Python backend passed its 46 cases in the same environment.

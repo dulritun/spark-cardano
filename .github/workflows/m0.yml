@@ -49,3 +49,4 @@ jobs:
           sh scripts/m1-setup-uplc "$RUNNER_TEMP/m1-tools"
           export PATH="$RUNNER_TEMP/m1-tools:$PATH"
           alr -n exec -- scripts/m1-check
+          alr -n exec -- scripts/m1-check --backend ada

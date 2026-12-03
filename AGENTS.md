@@ -12,6 +12,8 @@ Follow the pinned toolchain setup in the README. Run `alr -n exec -- sh scripts/
 - `git diff --cached` shows the staged patch for review.
 - `git diff --cached --check` flags whitespace errors in staged changes.
 
+The Ada/SPARK compiler port lives in `compiler/ada/`. Run `alr -n exec -- scripts/m1-check --backend ada` to exercise its supported fixtures and check its SPARK units.
+
 Keep required toolchain versions and exact build, run, and test commands in the README. Verify changes to those commands from a clean checkout.
 
 ## Style and Testing

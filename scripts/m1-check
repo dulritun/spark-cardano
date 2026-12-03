@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compare native GNAT execution with the independent Plutus CEK evaluator."""
 
-from pathlib import Path
+import argparse
+import json
 import operator
 import os
 import re
@@ -9,11 +10,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPILER = ROOT / "scripts" / "spark-cardano"
 TESTS = ROOT / "tests" / "m1"
 FIXTURES = TESTS / "fixtures"
+ADA_PROJECT = ROOT / "compiler" / "ada" / "ada_compiler.gpr"
 UPLC_REVISION = "889179340895f53f3fbf00502d220fedfbb5b737"
 CEK_ERROR = (
     "An error has occurred:\n"
@@ -47,6 +50,14 @@ CASES = {
         ((True, 9, 2), True), ((True, 2, 9), False),
         ((False, MAX, 3), OVERFLOW), ((True, MAX, 3), OVERFLOW),
     ],
+}
+ADA_CASES = {
+    "increment": CASES["increment"],
+    "add_zero": [((MIN,), MIN), ((0,), 0), ((MAX,), MAX)],
+    "add_dozen": [
+        ((-12,), 0), ((MIN,), MIN + 12), ((MAX - 12,), MAX), ((MAX - 11,), OVERFLOW),
+    ],
+    "credit_limit": [((MIN,), -1), ((0,), MAX), ((1,), OVERFLOW), ((MAX,), OVERFLOW)],
 }
 
 
@@ -99,13 +110,21 @@ def verify_case(work, name, program, args, expected):
                            f"{cek.stdout}{cek.stderr}")
 
 
-def verify_rejections(work, artifact):
+def verify_rejections(work, artifact, compile_cmd, backend):
     previous = artifact.read_bytes()
-    for name, diagnostic in [("unsupported", "3:17: unsupported operator '*'"),
-                             ("static_intermediate", "3:23: static arithmetic outside signed 32-bit range"),
-                             ("illegal", "Ada legality check failed")]:
-        source = TESTS / "rejected" / (name + ".adb")
-        rejected = run([COMPILER, source, "-o", artifact], work)
+    test_cases = [(TESTS / "rejected/illegal.adb", "Ada legality check failed")]
+    if backend == "ada":
+        diagnostic = "unsupported by the Ada addition compiler"
+        test_cases.extend([(TESTS / "rejected/unsupported.adb", diagnostic),
+                           (FIXTURES / "negate.adb", diagnostic)])
+    else:
+        test_cases.extend([
+            (TESTS / "rejected/unsupported.adb", "3:17: unsupported operator '*'"),
+            (TESTS / "rejected/static_intermediate.adb",
+             "3:23: static arithmetic outside signed 32-bit range"),
+        ])
+    for source, diagnostic in test_cases:
+        rejected = run([*compile_cmd, source, "-o", artifact], work)
         if rejected.returncode == 0 or diagnostic not in rejected.stderr or rejected.stdout:
             raise RuntimeError(f"{source.name}: expected rejection {diagnostic!r}\n"
                                f"{rejected.stdout}{rejected.stderr}")
@@ -113,21 +132,54 @@ def verify_rejections(work, artifact):
             raise RuntimeError(f"{source.name}: rejection changed the existing output")
 
 
+def prove(work, project, *units, extra=()):
+    result = checked(["gnatprove", "-P", project, "-u", *units, "--mode=prove",
+                      "--level=1", "--prover=cvc5", "--report=all", "--output=brief",
+                      "--checks-as-errors=on", "-j1", *extra], work)
+    return result.stdout + result.stderr
+
+
 def verify_proof(work):
     proof = work / "proof"
     shutil.copytree(TESTS / "proof", proof)
     shutil.copy2(FIXTURES / "increment.adb", proof / "increment.adb")
-    result = checked(["gnatprove", "-P", "m1_proof.gpr", "-u", "increment.adb", "--mode=prove",
-                      "--level=1", "--prover=cvc5", "--report=all", "--output=brief",
-                      "--checks-as-errors=on", "-j1"], proof)
-    report = result.stdout + result.stderr
+    report = prove(proof, "m1_proof.gpr", "increment.adb")
     for unit, obligation in [("increment.ads", "postcondition"), ("increment.adb", "overflow check")]:
         if not re.search(rf"{re.escape(unit)}:\d+:\d+: info: {obligation} proved", report):
             raise RuntimeError(f"GNATprove did not discharge {unit} {obligation}\n{report}")
     print(report.rstrip())
 
 
+def verify_compiler_proof(work):
+    report = prove(work, ADA_PROJECT, "addition_frontend.adb", "addition_lowering.adb",
+                   extra=["--subdirs=m1-proof"])
+    sarif = ROOT / "obj/ada-compiler/m1-proof/gnatprove/gnatprove.sarif"
+    results = json.loads(sarif.read_text(encoding="utf-8"))["runs"][0]["results"]
+    proved_posts = {
+        entity["name"]
+        for check in results if check["ruleId"] == "VC_POSTCONDITION" and check["kind"] == "pass"
+        for location in check["locations"]
+        for entity in location.get("logicalLocations", [])
+    }
+    for name in ("Addition_Frontend.Parse", "Addition_Lowering.Last_Safe_Input",
+                 "Addition_Lowering.Prove_Addition_Guard"):
+        if name not in proved_posts:
+            raise RuntimeError(f"GNATprove did not discharge {name}'s postcondition\n{report}")
+        print(f"GNATprove proved the {name} postcondition")
+    print(f"Compiler proof report: {sarif}")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=["python", "ada"], default="python")
+    backend = parser.parse_args().backend
+    compile_cmd = [COMPILER]
+    suite = CASES
+    if backend == "ada":
+        checked(["gprbuild", "-p", "-P", ADA_PROJECT], ROOT)
+        compile_cmd.extend(["--backend", "ada"])
+        suite = ADA_CASES
+
     with tempfile.TemporaryDirectory(prefix="spark-cardano-m1-") as directory:
         work = Path(directory)
         version = checked(["uplc", "--version"], work).stdout.strip()
@@ -136,20 +188,22 @@ def main():
         print("Reference evaluator", version, flush=True)
         checked(["gnatmake", "-q", "-gnat2022", "-gnata", "-gnato11", "-I" + str(FIXTURES),
                  TESTS / "native_driver.adb"], work)
-        for name, cases in CASES.items():
+        for name, cases in suite.items():
             source = FIXTURES / (name + ".adb")
             program = work / (name + ".uplc")
-            checked([COMPILER, source, "-o", program], work)
-            second = checked([COMPILER, source], work)
+            checked([*compile_cmd, source, "-o", program], work)
+            second = checked([*compile_cmd, source], work)
             if program.read_bytes() != second.stdout.encode("utf-8"):
                 raise RuntimeError(f"{name}: repeated compilation produced different output")
             for args, expected in cases:
                 verify_case(work, name, program, args, expected)
             print(f"{name}: {len(cases)} native and CEK outcomes matched", flush=True)
-        verify_rejections(work, work / "increment.uplc")
+        verify_rejections(work, work / "increment.uplc", compile_cmd, backend)
         print("All rejected inputs preserved the existing UPLC artifact")
         verify_proof(work)
-        print(f"M1 passed {sum(map(len, CASES.values()))} differential cases and the source proof")
+        if backend == "ada":
+            verify_compiler_proof(work)
+        print(f"M1 {backend} passed {sum(map(len, suite.values()))} differential cases")
 
 
 if __name__ == "__main__":

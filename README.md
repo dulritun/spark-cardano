@@ -36,6 +36,18 @@ The result is `(con integer 7)`. Omit `-o` to write UPLC to stdout. A rejected i
 alr -n exec -- scripts/m1-check
 ```
 
+## Ada/SPARK compiler port
+
+The first Ada implementation accepts a standalone unary `Integer` function with a single statement of the form `return Parameter + Literal;`. The decimal literal can range from zero through 2,147,483,647. For example, the [increment fixture](tests/m1/fixtures/increment.adb) contains `return Value + 1;`. Build the Ada compiler, select it with the same public CLI, and run its differential and proof checks.
+
+```sh
+alr -n exec -- gprbuild -p -P compiler/ada/ada_compiler.gpr
+alr -n exec -- scripts/spark-cardano --backend ada tests/m1/fixtures/increment.adb -o "$example_dir/increment.uplc"
+alr -n exec -- scripts/m1-check --backend ada
+```
+
+The Python command runs the pinned GNAT legality check and writes the output. With `--backend ada`, Ada code parses the checked source, resolves its parameter and emits the UPLC. The default Python implementation supports the full M1 subset described below.
+
 ## M1 source and target profiles
 
 Supply one standalone function body in its GNAT filename, such as `increment.adb` for `Increment`, without a separate specification. Use printable ASCII, tabs and ordinary line endings. GNAT checks Ada legality before the project-owned frontend checks subset membership.

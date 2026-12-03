@@ -1,6 +1,9 @@
 with Ada.Command_Line;
 with Ada.Text_IO;
+with Add_Dozen;
+with Add_Zero;
 with Compare;
+with Credit_Limit;
 with Difference;
 with Eager_Local;
 with Increment;
@@ -25,6 +28,12 @@ begin
 
    if Name = "increment" then
       Put_Line (Integer'Image (Increment (Number (2))));
+   elsif Name = "add_dozen" then
+      Put_Line (Integer'Image (Add_Dozen (Number (2))));
+   elsif Name = "add_zero" then
+      Put_Line (Integer'Image (Add_Zero (Number (2))));
+   elsif Name = "credit_limit" then
+      Put_Line (Integer'Image (Credit_Limit (Number (2))));
    elsif Name = "compare" then
       Put_Line (Boolean'Image (Compare (Number (2), Number (3), Number (4))));
    elsif Name = "difference" then
