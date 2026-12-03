@@ -46,7 +46,7 @@ package body M1_Lowering is
       Output : Unbounded_String;
       Stack  : Piece_Vectors.Vector;
       Needs_Check : constant Boolean :=
-        (for some N of P.Nodes => N.Kind in Add_Op | Sub_Op | Neg_Op);
+        (for some N of P.Nodes => N.Kind in Add_Op | Sub_Op | Mul_Op | Neg_Op);
 
       procedure Put (Text : String) is
       begin
@@ -126,6 +126,8 @@ package body M1_Lowering is
                Binary ("[checked [(builtin addInteger) ", N.A, " ", N.B, "]]");
             when Sub_Op =>
                Binary ("[checked [(builtin subtractInteger) ", N.A, " ", N.B, "]]");
+            when Mul_Op =>
+               Binary ("[checked [(builtin multiplyInteger) ", N.A, " ", N.B, "]]");
             when Neg_Op =>
                Unary ("[checked [(builtin subtractInteger) (con integer 0) ", N.A, "]]");
             when Not_Op =>

@@ -70,6 +70,14 @@ The default compiler constructs typed expressions and bindings from GNAT-checked
 
 The proof gate checks named contracts for token positions, signed decimal conversion, static arithmetic representability, the validated root type, and the specialized addition threshold. The recursive Ada parser, dynamic containers, general UPLC text emitter, and file I/O are outside those proofs. The native and CEK comparisons exercise the complete compilation path for the listed cases.
 
+### Checked integer multiplication
+
+On Apple Silicon macOS, both the default Ada compiler and the Python comparison backend passed all 91 native-versus-CEK cases, including 24 for multiplication. The new cases cover signed endpoints, zero, operator precedence, left-to-right overflow in a chain and an overflowing product in an untaken branch. All seven rejected inputs preserved the output file. They include a static product that overflows before multiplication by zero.
+
+GNATprove discharged all 102 checks on the selected compiler units, including the static arithmetic folding contract extended to multiplication. It also discharged the four obligations on the separate `Increment` fixture. The product execution tests compare the generated UPLC with native GNAT.
+
+The offline Conway evaluator also ran the compiled `Within_Budget` spending validator. It accepted 4 × 25 at the limit of 100 and rejected both 4 × 26 and the overflowing 65,536 × 65,536. [Ada predicate](../tests/m2/fixtures/within_budget.adb)
+
 ## Project command
 
 Run `alr -n exec -- scripts/project-check` with the pinned Plutus evaluator on `PATH`. On Apple Silicon macOS, both `spc` and `spark-cardano` compiled project entries from a separate working directory. Project and single-file builds of `Increment` emitted identical UPLC. The CEK evaluator returned 7 for input 6 and reported the tagged overflow at `Integer'Last`.
@@ -89,4 +97,15 @@ Use the pinned compiler and Plutus tools from the README. `alr -n exec -- script
 | Translation and packaging | An asymmetric Ada predicate verified datum/redeemer argument order. An incompatible source signature preserved the previous envelope. The serialized bytes round-tripped through the pinned Plutus CLI, and the independent script hash matched the Cardano CLI. |
 | Context decoding | The CEK evaluator ran nine direct context cases, including malformed tags and missing or extra constructor fields. |
 
-These runs exercise script evaluation for synthetic, unsigned transactions. Full transaction validation and testnet deployment are later milestones. The M1 proof results above cover their named units and properties. The M2 adapter and serialization path have execution evidence.
+These offline runs exercise script evaluation for synthetic, unsigned transactions. The M1 proof results above cover their named units and properties. The M2 adapter and serialization path have execution evidence.
+
+## Signed transactions on a private Conway network
+
+On Apple Silicon macOS, `alr -n exec -- scripts/m2-testnet-check` compiled `Datum_Matches`, launched a fresh Cardano node 11.2.1 with Cardano CLI 11.7.0.0, and confirmed a signed lock of 10 test ada with inline datum `7`. The spending transactions used the same script input, collateral, fee, output and execution budget. Each was signed and declared the script valid so the node actually evaluated the submitted spend.
+
+| Submitted spend | Observed ledger result |
+| --- | --- |
+| Redeemer `6` | Submission failed with `ValidationTagMismatch` and `FailedUnexpectedly`. Querying the node showed the original script output and 5 test ada collateral were both intact. |
+| Redeemer `7` | The node accepted the spend. The confirmed transaction returned 9 test ada to the wallet after a 1 test ada fee. The original script output was consumed and the collateral remained available. |
+
+The launcher creates fresh genesis keys and transaction IDs on every run. The recorded evidence comes from a private network. [Reproduction instructions](../README.md#run-a-signed-lock-and-spend-on-a-local-cardano-network)

@@ -90,6 +90,11 @@ def check_compiler(work):
             or envelope.read_bytes() != previous):
         raise RuntimeError(f"wrong-signature entry did not preserve the existing output\n{result.stderr}")
 
+    build(work, TESTS / "contracts.gpr", "Within_Budget", envelope)
+    ledger(work, envelope, "product at spending limit", {"int": 4}, {"int": 25}, "accepted")
+    ledger(work, envelope, "product above spending limit", {"int": 4}, {"int": 26}, "evaluation")
+    ledger(work, envelope, "signed product overflow", {"int": 65536}, {"int": 65536}, "evaluation")
+
 
 def check_nonunit(work):
     # A CEK evaluation can terminate normally with True, but Plutus V3 requires unit.

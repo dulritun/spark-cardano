@@ -84,6 +84,8 @@ def _term(expr: Expr, bindings: dict[str, str]) -> str:
         return _checked(_builtin("addInteger", *args))
     if expr.op == "-":
         return _checked(_builtin("subtractInteger", *args))
+    if expr.op == "*":
+        return _checked(_builtin("multiplyInteger", *args))
     raise ValueError(f"unknown M1 expression {expr.op!r}")
 
 

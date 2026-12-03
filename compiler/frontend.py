@@ -219,23 +219,34 @@ class _Parser:
         return Expr(at.text, "boolean", (left, right))
 
     def sum(self):
-        if self.token.text in {"-", "+"}:
-            sign = self.take()
-            if self.token.text[0].isascii() and self.token.text[0].isdigit():
-                left = self.decimal(negative=sign.text == "-")
-            else:
-                left = self.factor()
-                self.require_type(left, "integer", sign)
-                if sign.text == "-":
-                    left = self.arithmetic("neg", (left,), sign)
-        else:
-            left = self.factor()
+        sign = self.take() if self.token.text in {"-", "+"} else None
+        left = self.term(sign)
         while self.token.text in {"+", "-"}:
             at = self.take()
-            right = self.factor()
-            left = self.arithmetic(at.text, (left, right), at)
-        if self.token.text in {"*", "/", "**", "mod", "rem"}:
+            left = self.arithmetic(at.text, (left, self.term()), at)
+        return left
+
+    def term(self, sign=None):
+        # Ada's leading sign applies after multiplication. Only an isolated
+        # signed decimal can spell Integer'First without a positive intermediate.
+        if sign and sign.text == "-" and self.token.text[0].isdigit():
+            token = self.take()
+            if self.token.text != "*":
+                left = self.decimal(token, negative=True)
+                sign = None
+            else:
+                left = self.decimal(token)
+        else:
+            left = self.factor()
+        while self.token.text == "*":
+            at = self.take()
+            left = self.arithmetic("*", (left, self.factor()), at)
+        if self.token.text in {"/", "**", "mod", "rem"}:
             raise SourceError(self.token, f"unsupported operator '{self.token.text}'")
+        if sign:
+            self.require_type(left, "integer", sign)
+            if sign.text == "-":
+                left = self.arithmetic("neg", (left,), sign)
         return left
 
     def arithmetic(self, op: str, args: tuple[Expr, ...], at: Token):
@@ -248,8 +259,10 @@ class _Parser:
                 value = -args[0].value
             elif op == "+":
                 value = args[0].value + args[1].value
-            else:
+            elif op == "-":
                 value = args[0].value - args[1].value
+            else:
+                value = args[0].value * args[1].value
             if not INTEGER_FIRST <= value <= INTEGER_LAST:
                 raise SourceError(at, "static arithmetic outside signed 32-bit range")
             return Expr("literal", "integer", value=value)
@@ -263,8 +276,8 @@ class _Parser:
             return Expr("not", "boolean", (operand,))
         return self.primary()
 
-    def decimal(self, negative=False):
-        token = self.take()
+    @staticmethod
+    def decimal(token, negative=False):
         if not _DECIMAL.fullmatch(token.text):
             raise SourceError(token, "invalid decimal integer literal")
         digits = token.text.replace("_", "").lstrip("0") or "0"
@@ -284,7 +297,7 @@ class _Parser:
             self.take()
             return Expr("literal", "boolean", value=tok.text == "true")
         if tok.text[0].isascii() and tok.text[0].isdigit():
-            return self.decimal()
+            return self.decimal(self.take())
         if _IDENTIFIER.fullmatch(tok.text) and tok.text not in _RESERVED:
             self.take()
             if tok.text not in self.bindings:

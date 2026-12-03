@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Build the example validator and exercise a signed spend on a fresh local node."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+TESTS = ROOT / "tests" / "m2"
+
+
+def wait_for_conway(process, env, log):
+    socket_path = Path(env["CARDANO_NODE_SOCKET_PATH"])
+    deadline = time.monotonic() + 180
+    while process.poll() is None and time.monotonic() < deadline:
+        if socket_path.exists():
+            tip = subprocess.run([env["CARDANO_CLI"], "conway", "query", "tip"],
+                                 capture_output=True, env=env, timeout=10)
+            if tip.returncode == 0 and json.loads(tip.stdout).get("era") == "Conway":
+                return
+        time.sleep(0.5)
+    raise RuntimeError(f"local node did not reach Conway\n{log.read_text(errors='replace')[-6000:]}")
+
+
+def stop_node(process, timeout=30):
+    # The node watches stdin via --shutdown-ipc. Only this parent owns the
+    # write end, so the node also sees EOF if the harness exits abruptly.
+    process.stdin.close()
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=10)
+
+
+def main():
+    testnet = shutil.which("cardano-testnet")
+    if not testnet:
+        sys.exit("Install the local node tools with scripts/m2-setup-testnet and add them to PATH.")
+    tools = Path(testnet).resolve().parent
+    env = {**os.environ, "CARDANO_NODE": str(tools / "cardano-node"),
+           "CARDANO_CLI": str(tools / "cardano-cli"), "PATH": str(tools) + os.pathsep + os.environ["PATH"]}
+
+    # A short directory keeps the Unix socket path within the macOS limit.
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="spc-net-") as directory:
+        work = Path(directory)
+        validator = work / "validator.plutus"
+        subprocess.run(["spc", "build", TESTS / "contracts.gpr", "--entry", "Datum_Matches",
+                        "--target", "plutus-v3-spending", "-o", validator], check=True)
+        network = work / "network"
+        magic = "42"
+        subprocess.run([testnet, "create-env", "--num-pool-nodes", "1", "--testnet-magic", magic,
+                        "--active-slots-coeff", "0.2", "--output", network],
+                       env=env, check=True, timeout=120)
+        env["CARDANO_NODE_SOCKET_PATH"] = str(work / "node.socket")
+        env["CARDANO_NODE_NETWORK_ID"] = magic
+        wallet = network / "utxo-keys" / "utxo1"
+        address = subprocess.check_output([env["CARDANO_CLI"], "address", "build",
+                                           "--payment-verification-key-file", wallet / "utxo.vkey"],
+                                          env=env, text=True).strip()
+
+        node_data = network / "node-data" / "node1"
+        pool_keys = network / "pools-keys" / "pool1"
+        log = work / "node.log"
+        with log.open("w") as output:
+            process = subprocess.Popen(
+                [env["CARDANO_NODE"], "run", "--config", network / "configuration.yaml",
+                 "--topology", node_data / "topology.json", "--database-path", work / "db",
+                 "--socket-path", env["CARDANO_NODE_SOCKET_PATH"], "--host-addr", "127.0.0.1",
+                 "--port", "0", "--byron-delegation-certificate", pool_keys / "byron-delegation.cert",
+                 "--byron-signing-key", pool_keys / "byron-delegate.key",
+                 "--shelley-operational-certificate", pool_keys / "opcert.cert",
+                 "--shelley-kes-key", pool_keys / "kes.skey", "--shelley-vrf-key", pool_keys / "vrf.skey",
+                 "--shutdown-ipc", "0"],
+                stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT, env=env,
+                start_new_session=True,
+            )
+            try:
+                wait_for_conway(process, env, log)
+                subprocess.run([sys.executable, TESTS / "testnet" / "spend.py", work, validator,
+                                address, wallet / "utxo.skey"], check=True, env=env)
+            finally:
+                stop_node(process)
+
+
+def terminate(signum, frame):
+    raise SystemExit(128 + signum)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        sys.exit(str(error))

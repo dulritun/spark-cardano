@@ -12,6 +12,9 @@ with Intermediate;
 with Lazy_Predicate;
 with Matches;
 with Negate;
+with Product;
+with Product_Chain;
+with Product_Expression;
 with Static_Min;
 with Unequal;
 
@@ -55,6 +58,12 @@ begin
       Put_Line (Integer'Image (Static_Min));
    elsif Name = "unequal" then
       Put_Line (Boolean'Image (Unequal (Flag (2), Number (3))));
+   elsif Name = "product" then
+      Put_Line (Integer'Image (Product (Number (2), Number (3))));
+   elsif Name = "product_chain" then
+      Put_Line (Integer'Image (Product_Chain (Number (2), Number (3), Number (4))));
+   elsif Name = "product_expression" then
+      Put_Line (Integer'Image (Product_Expression (Number (2), Number (3), Number (4))));
    elsif Name = "negate" then
       Put_Line (Integer'Image (Negate (Number (2))));
    else

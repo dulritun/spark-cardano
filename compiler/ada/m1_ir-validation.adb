@@ -66,7 +66,7 @@ package body M1_IR.Validation with SPARK_Mode is
                      return False;
                   end if;
                   case N.Kind is
-                     when Add_Op | Sub_Op =>
+                     when Add_Op | Sub_Op | Mul_Op =>
                         if N.Typ /= Int_Type or else Nodes (N.A).Typ /= Int_Type then
                            return False;
                         end if;
