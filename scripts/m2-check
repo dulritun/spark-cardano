@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# File: m2-check
+# Abstract: Test compiled spending scripts against the offline Conway ledger.
+
 """Exercise the serialized Plutus V3 spending entry at the ledger script boundary."""
 
 import hashlib

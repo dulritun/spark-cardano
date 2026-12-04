@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: M2_Spending (spec)
+--  Abstract: Declares Plutus V3 spending script generation for a two-Integer
+--    predicate.
+
 with Compiler.IR;
 
 package M2_Spending is

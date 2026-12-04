@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: uplc.py
+# Abstract: Translate a type-checked Ada function into textual UPLC.
+
 """Lower the checked M1 function to a closed textual UPLC 1.0.0 program."""
 
 from __future__ import annotations

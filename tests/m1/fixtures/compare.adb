@@ -1,3 +1,7 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compare (body)
+--  Abstract: Selects one of six integer comparisons through nested branches.
+
 function Compare (Choice : Integer; Left : Integer; Right : Integer)
   return Boolean with SPARK_Mode is
 begin

@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Lexer (spec)
+--  Abstract: Defines token scanning and checked decimal conversion for the Ada
+--    frontend.
+
 with Compiler.Arithmetic;
 
 package Compiler.Lexer with SPARK_Mode, Pure is

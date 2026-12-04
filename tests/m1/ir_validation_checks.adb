@@ -1,3 +1,7 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: IR_Validation_Checks (body)
+--  Abstract: Tests IR validation with valid and malformed nodes and bindings.
+
 with Compiler.IR; use Compiler.IR;
 with Compiler.IR.Validation; use Compiler.IR.Validation;
 

@@ -1,3 +1,7 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Native_Driver (body)
+--  Abstract: Runs fixtures under GNAT for comparison with UPLC results.
+
 with Ada.Command_Line;
 with Ada.Text_IO;
 with Add_Dozen;

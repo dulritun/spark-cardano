@@ -11,7 +11,7 @@ M0 establishes build, test, and proof checks. It does not implement Ada-to-UPLC 
 | Proof controls | Pass on Apple Silicon macOS 27.0 | GNATprove discharged four checks, including the `Increment` postcondition and both overflow checks. The separate valid SPARK `Negate` fixture reported `postcondition might fail` at `m0_negative.ads:3:19` and exited 1. The wrapper succeeded only after recognizing the expected diagnostic and exit status. |
 | Linux CI | Pass on Ubuntu 24.04 | The hosted runner installed the pinned toolchain and passed the build, smoke test and proof controls for M0 commit `f8af08d`. [Branch run](https://github.com/dulritun/spark-cardano/actions/runs/46896832863), [PR run](https://github.com/dulritun/spark-cardano/actions/runs/46897227144). |
 | External UPLC probe | Pass on Apple Silicon macOS 27.0 | The published executable from Plutus `1.73.0.0` (revision `889179340895f53f3fbf00502d220fedfbb5b737`) returned `(con integer 7)` for the probe below. |
-| Frontend and dependency decisions | Open | No frontend is selected or linked. Review the exact version, license terms, and dependency tree before adopting one. Project licensing remains undecided. |
+| External frontend and dependency decisions | Open | No external frontend was selected or linked at M0. Review the exact version, license terms, and dependency tree before adopting one. |
 
 ## Reproduce the native checks
 
@@ -32,7 +32,7 @@ printf '%s\n' '(program 1.0.0 [(lam x x) (con integer 7)])' |
 
 This is a textual UPLC `1.0.0` probe with no builtins. It does not select the M1 builtin allowlist or a ledger language or cost profile.
 
-Alire and GPRbuild are external build tools. GNAT compiles the native fixture, which uses the GNAT Ada runtime for normal execution. GNATprove and cvc5 are external proof tools. The Plutus evaluator is an external test oracle. No third-party tools, source, or fixtures are bundled. Review the GNAT runtime and any selected frontend or copied artifact before distribution. No project license is selected here.
+Alire and GPRbuild are external build tools. GNAT compiles the native fixture, which uses the GNAT Ada runtime for normal execution. GNATprove and cvc5 are external proof tools. The Plutus evaluator is an external test oracle. No third-party tools, source, or fixtures are bundled. Review the GNAT runtime and any selected frontend or copied artifact before distribution. The project has adopted Apache 2.0 with additional permission for project-owned code embedded in generated validators. [Project license and generated-validator permission](../README.md#license)
 
 ## M1 prototype baseline
 

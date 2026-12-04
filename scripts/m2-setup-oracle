@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# File: m2-setup-oracle
+# Abstract: Install the pinned Cardano CLI and fixtures for offline ledger tests.
+
 set -eu
 
 if [ "$#" -ne 1 ]; then

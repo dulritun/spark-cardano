@@ -1,3 +1,7 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Contracts
+--  Abstract: Exposes two named fixtures to test project entry selection.
+
 project Contracts is
    for Externally_Built use "false";
    for Source_Dirs use ("../m1/fixtures");

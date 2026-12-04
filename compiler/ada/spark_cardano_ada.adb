@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Spark_Cardano_Ada (body)
+--  Abstract: Reads GNAT-checked Ada source and writes UPLC for a function or a
+--    Plutus V3 spending validator.
+
 with Ada.Command_Line;
 with Ada.Directories;
 with Ada.Exceptions;

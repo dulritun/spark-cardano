@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: M2_Spending (body)
+--  Abstract: Emits a UPLC spending validator that decodes the datum and
+--    redeemer before applying the predicate.
+
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Compiler.Lowering;
 

@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: frontend.py
+# Abstract: Parse a supported Ada function into a typed expression tree.
+
 """Parse a stand-alone function in the M1 Ada subset into a typed expression tree."""
 
 import re

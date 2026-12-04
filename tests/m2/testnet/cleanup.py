@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: cleanup.py
+# Abstract: Test how the local testnet launcher shuts down its node process.
+
 """Exercise shutdown of the local testnet launcher's directly owned node."""
 
 from contextlib import contextmanager

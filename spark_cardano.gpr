@@ -1,3 +1,7 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Spark_Cardano
+--  Abstract: Builds the native SPARK increment test with overflow checks.
+
 project Spark_Cardano is
    for Source_Dirs use ("src", "tests");
    for Object_Dir use "obj/m0";

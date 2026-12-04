@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.IR (body)
+--  Abstract: Passes a program's expression nodes and bindings to the SPARK
+--    validator.
+
 with Compiler.IR.Validation;
 
 package body Compiler.IR is

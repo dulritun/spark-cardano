@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: plutus_envelope.py
+# Abstract: Encode a Plutus V3 spending script in a Cardano text envelope.
+
 """Serialize the Ada compiler's V3 program with the pinned Plutus CLI."""
 
 import json

@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Arithmetic (spec)
+--  Abstract: Defines checked integer operations for folding constant
+--    expressions.
+
 package Compiler.Arithmetic with SPARK_Mode, Pure is
    type Operation is (Plus, Minus, Multiply, Negation);
 

@@ -1,3 +1,7 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Lazy_Predicate (body)
+--  Abstract: Tests short-circuiting around an overflow-prone comparison.
+
 function Lazy_Predicate (Use_And : Boolean; Gate : Boolean; Value : Integer)
   return Boolean with SPARK_Mode is
 begin

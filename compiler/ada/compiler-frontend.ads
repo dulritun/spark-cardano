@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Frontend (spec)
+--  Abstract: Declares the parser for the supported Ada subset and its source
+--    diagnostics.
+
 with Compiler.IR;
 
 package Compiler.Frontend is

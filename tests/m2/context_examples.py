@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: context_examples.py
+# Abstract: Build valid and malformed V3 script contexts for spending tests.
+
 """Supplement the ledger-generated contexts with malformed Plutus Data arguments."""
 
 

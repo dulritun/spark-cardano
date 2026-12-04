@@ -1,3 +1,7 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Proof_Negative
+--  Abstract: Configures the intentionally failing SPARK proof control.
+
 project Proof_Negative is
    for Source_Dirs use (".");
    for Object_Dir use "../../obj/proof-negative";

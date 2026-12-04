@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Addition_Lowering (body)
+--  Abstract: Emits a signed 32-bit addition with an overflow guard derived
+--    from the addend.
+
 package body Addition_Lowering with SPARK_Mode is
    pragma Compile_Time_Error
      (Integer'First /= -2 ** 31 or else Integer'Last /= 2 ** 31 - 1,

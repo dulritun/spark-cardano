@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Frontend (body)
+--  Abstract: Parses supported Ada functions into typed IR and reports errors
+--    at their source locations.
+
 with Ada.Characters.Handling;
 with Ada.Containers.Indefinite_Hashed_Maps;
 with Ada.Containers.Vectors;

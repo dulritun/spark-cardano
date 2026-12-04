@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# File: m2-setup-testnet
+# Abstract: Install the pinned Cardano tools for a disposable local testnet.
+
 set -eu
 
 if [ "$#" -ne 1 ]; then
