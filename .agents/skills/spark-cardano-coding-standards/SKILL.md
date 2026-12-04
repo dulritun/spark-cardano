@@ -1,9 +1,9 @@
 ---
 name: spark-cardano-coding-standards
-description: Apply spark-cardano's source file header and licensing conventions, Ada/SPARK coding standards, and GNATdoc guidance when writing or reviewing project code.
+description: Apply the source file header and licensing conventions, Ada/SPARK coding standards, and GNATdoc guidance for SPARK for Cardano.
 ---
 
-# spark-cardano coding standards
+# SPARK for Cardano coding standards
 
 ## Source file headers
 
