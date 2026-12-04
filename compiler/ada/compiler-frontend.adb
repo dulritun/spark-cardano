@@ -250,14 +250,19 @@ package body Compiler.Frontend is
          return Text (Following);
       end Following_Token;
 
+      --------------------
+      -- Package_Prefix --
+      --------------------
+      function Package_Prefix (Name : String) return Boolean is
+        (Token = Name and then Following_Token = "." and then Datum_Name /= Name
+         and then Function_Name /= Name and then not Names.Contains (Name));
+
       ----------------------
       -- Qualified_Ledger --
       ----------------------
       function Qualified_Ledger return Boolean is
       begin
-         if With_Ledger and then Token = "ada" and then Datum_Name /= Token
-           and then Following_Token = "."
-         then
+         if With_Ledger and then Package_Prefix ("ada") then
             Ledger_Package;
             Expect (".");
             return True;
@@ -304,9 +309,7 @@ package body Compiler.Frontend is
       -- Schema_Prefix --
       -------------------
       function Schema_Prefix return Boolean is
-        (With_Schema and then Schema.Package_Name = Token and then Following_Token = "."
-         and then Datum_Name /= Token and then Function_Name /= Token
-         and then not Names.Contains (Token));
+        (With_Schema and then Package_Prefix (To_String (Schema.Package_Name)));
 
       ------------------------
       -- Read_Schema_Member --
@@ -325,7 +328,16 @@ package body Compiler.Frontend is
          Qualified : Boolean := False;
          T : Scalar_Type;
       begin
-         if not Already_Selected and then Selected then
+         if not Selected and then Package_Prefix ("standard") then
+            Advance;
+            Expect (".");
+            if Token = "integer" then
+               Advance;
+               return Int_Type;
+            end if;
+            Expect ("boolean");
+            return Bool_Type;
+         elsif not Already_Selected and then Selected then
             Read_Schema_Member;
          elsif not Selected then
             Qualified := Qualified_Ledger;
@@ -718,6 +730,15 @@ package body Compiler.Frontend is
             return Expr;
          elsif Word = "case" then
             return Case_Expression;
+         elsif Package_Prefix ("standard") then
+            Advance;
+            Expect (".");
+            if Token = "true" then
+               Advance;
+               return Append ((Kind => Bool_Literal, Typ => Bool_Type, Value => 1, others => <>));
+            end if;
+            Expect ("false");
+            return Append ((Kind => Bool_Literal, Typ => Bool_Type, Value => 0, others => <>));
          elsif Schema_Prefix or else
            (Use_Schema and then Schema.Positions.Contains (Word)
             and then Word not in "true" | "false" and then Datum_Name /= Word
@@ -730,6 +751,9 @@ package body Compiler.Frontend is
                                Value => Choice - 1, others => <>));
             end;
          elsif Word in "true" | "false" then
+            if Use_Schema and then Schema.Positions.Contains (Word) then
+               Fail (Pos, "qualify '" & Word & "' with Standard or the enumeration package");
+            end if;
             Advance;
             return Append ((Kind => Bool_Literal, Typ => Bool_Type,
                             Value => Boolean'Pos (Word = "true"), others => <>));

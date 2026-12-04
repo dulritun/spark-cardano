@@ -159,7 +159,7 @@ return (case Action is
            when Escrow_Types.Release => Datum = 7);
 ```
 
-The selector can be an enumeration parameter, local constant, or literal. Each possible action must have one matching alternative. Group names with `|` or use a final `when others` for the remaining values. Only the selected expression is evaluated. The compiler accepts one enumeration with identifier literals and an optional integer-field record in the same package. For raw UPLC, pass the action position as an integer constant. [Example predicate](tests/m2/fixtures/action_matches.adb)
+The selector can be an enumeration parameter, local constant, or literal. Each possible action must have one matching alternative. Group names with `|` or use a final `when others` for the remaining values. Only the selected expression is evaluated. The compiler accepts one enumeration with identifier literals and an optional integer-field record in the same package. If a package makes an enumeration literal named `True` or `False` visible with `use`, qualify it in expressions (for example, `Actions.True` or `Standard.True`). For raw UPLC, pass the action position as an integer constant. [Example predicate](tests/m2/fixtures/action_matches.adb)
 
 ```sh
 alr -n exec -- spc build tests/m2/contracts.gpr --entry Action_Matches \

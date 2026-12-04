@@ -120,8 +120,9 @@ def check_numeric_case(work):
 use Ada.Numerics.Big_Numbers.Big_Integers;
 with Escrow_Types; use Escrow_Types;
 function Action_Amount (A : Escrow_Action) return Big_Integer is
+   Selected : constant Escrow_Action := A;
 begin
-   return (case A is
+   return (case Selected is
               when Refund => 3_000_000_000,
               when Release => -3_000_000_000);
 end Action_Amount;
@@ -134,12 +135,73 @@ end Action_Amount;
             raise RuntimeError(f"wrong ledger integer result for action {ordinal}: {result}")
 
 
+def check_name_resolution(work):
+    # The enum deliberately uses built-in type, literal and conversion names.
+    spec = work / "actions.ads"
+    spec.write_text("""package Actions is
+   type Integer is (True, False, To_Integer, To_Big_Integer);
+   type Terms is record
+      Amount : Standard.Integer;
+   end record;
+end Actions;
+""", encoding="ascii")
+    source = work / "named.adb"
+    body = """with Actions; use Actions;
+with Ada.Numerics.Big_Numbers.Big_Integers; use Ada.Numerics.Big_Numbers.Big_Integers;
+function Named (D : Integer; A : Actions.Integer) return Boolean is
+begin
+   return (case A is
+              when True => D = 7 and then A = Actions.True,
+              when False => Standard.False,
+              when To_Integer => To_Integer (To_Big_Integer (D)) = 9,
+              when others => A = To_Big_Integer and then Standard.True);
+end Named;
+"""
+    source.write_text(body, encoding="ascii")
+    raw = work / "named.uplc"
+    run(work, "spc", source, "-o", raw)
+    for datum, ordinal, expected in ((7, 0, True), (7, 1, False), (7, 2, False),
+                                     (9, 2, True), (9, 3, True)):
+        cek = apply_constants(work, raw, f"integer {datum}", f"integer {ordinal}")
+        if cek.returncode or cek.stdout.strip() != f"(con bool {expected})":
+            raise RuntimeError(f"unexpected name resolution for ordinal {ordinal}: {cek}")
+
+    source.write_text(body.replace("Standard.False", "False"), encoding="ascii")
+    error = run(work, "spc", source, check=False)
+    if not error.returncode or "qualify 'false' with Standard or the enumeration package" not in error.stderr:
+        raise RuntimeError(f"missing Boolean name collision diagnostic: {error.stderr}")
+
+    source.write_text("""with Actions;
+function Named (False : Actions.Integer) return Boolean is
+begin
+   return (case False is when Actions.True => Standard.True, when others => Standard.False);
+end Named;
+""", encoding="ascii")
+    error = run(work, "spc", source, check=False)
+    if not error.returncode or "shadowing predefined name 'false' is unsupported" not in error.stderr:
+        raise RuntimeError(f"missing predefined-name shadowing diagnostic: {error.stderr}")
+
+    source.write_text(body, encoding="ascii")
+    schema = spec.read_text(encoding="ascii")
+    for declaration, diagnostic in (
+        (schema.replace("type Terms", "type Color is (Red, Blue); type Terms"),
+         "only one enumeration type is supported"),
+        (schema.replace("Amount : Standard.Integer", "Amount : Integer"),
+         "record fields must be Integer or Big_Integer"),
+    ):
+        spec.write_text(declaration, encoding="ascii")
+        error = run(work, "spc", source, check=False)
+        if not error.returncode or diagnostic not in error.stderr:
+            raise RuntimeError(f"expected rejection containing {diagnostic!r}: {error.stderr}")
+
+
 if __name__ == "__main__":
     try:
         with tempfile.TemporaryDirectory(prefix="spc-action-") as directory:
             work = Path(directory)
             check_dispatch(work)
             check_choices(work)
+            check_name_resolution(work)
             check_numeric_case(work)
         print("Typed action dispatch passed native Ada, raw UPLC, serialized ledger and rejection checks.")
     except (OSError, ValueError, RuntimeError) as error:
