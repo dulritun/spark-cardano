@@ -137,6 +137,20 @@ def check_nonunit(work):
         raise RuntimeError(f"unexpected ledger diagnostic for a Boolean return value: {result}")
 
 
+def check_mixed_record(work):
+    envelope = work / "mixed-record.plutus"
+    source = TESTS / "fixtures" / "mixed_record_matches.adb"
+    run(work, ["spc", source, "--target", "plutus-v3-spending", "-o", envelope])
+    amount = {"int": 2**100}
+    for unused_count, expected in [
+        ({"int": -(2**31)}, "accepted"), ({"int": 2**31 - 1}, "accepted"),
+        ({"int": -(2**31) - 1}, "evaluation"), ({"int": 2**31}, "evaluation"),
+        ({"bytes": "01"}, "evaluation"),
+    ]:
+        datum = {"constructor": 0, "fields": [unused_count, amount]}
+        ledger(work, envelope, "unused record field", datum, amount, expected)
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="spark-cardano-m2-") as temp:
         work = Path(temp)
@@ -171,6 +185,7 @@ def main():
         raw_cases = check_contexts(work, envelope, accepted["scriptHash"])
         check_compiler(work)
         check_ledger_integers(work)
+        check_mixed_record(work)
         check_nonunit(work)
         print(f"Plutus V3 spending evaluator accepted matching integers using "
               f"{accepted['steps']} steps and {accepted['memory']} memory units.")

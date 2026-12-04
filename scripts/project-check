@@ -92,6 +92,72 @@ def check_import(work, project_dir, unit, output):
     check_rejection(work, build, output, "separate specification")
 
 
+def check_record_specification(work, project_dir):
+    sources = project_dir / "payment"
+    sources.mkdir()
+    fixtures = ROOT / "tests/m2/fixtures"
+    body = sources / "payment_matches.adb"
+    spec = sources / "payment_types.ads"
+    shutil.copy2(fixtures / body.name, body)
+    shutil.copy2(fixtures / spec.name, spec)
+    target = ["--target", "plutus-v3-spending"]
+    direct = ["spc", body, *target]
+    output = work / "payment.plutus"
+    checked(work, [*direct, "-o", output])
+    check_rejection(work, direct, spec, "output")
+
+    # Keep the spec physically beside the body but exclude it from this view.
+    project = project_dir / "payment.gpr"
+    project_text = (
+        'project Payment is\n'
+        '   for Source_Dirs use ("payment");\n'
+        '   for Source_Files use ("payment_matches.adb");\n'
+        'end Payment;\n'
+    )
+    project.write_text(project_text, encoding="ascii")
+    build = ["spc", "build", project, "--entry", "payment_matches", *target]
+    check_rejection(work, build, output, "payment_types.ads")
+
+    # Now import a GPR view with a nonstandard physical filename for the spec.
+    # Direct compilation can no longer find it, while GPR compilation must
+    # present its contents to GNAT and the frontend under the canonical name.
+    declared = project_dir / "schemas"
+    declared.mkdir()
+    mapped_spec = spec.rename(declared / "published-schema.ada")
+    (declared / "schemas.gpr").write_text(
+        'project Schemas is\n'
+        '   package Naming is\n'
+        '      for Spec ("Payment_Types") use "published-schema.ada";\n'
+        '   end Naming;\n'
+        'end Schemas;\n', encoding="ascii")
+    project.write_text('with "schemas/schemas.gpr";\n' + project_text, encoding="ascii")
+    check_rejection(work, direct, output, "payment_types.ads")
+    if checked(work, build) != output.read_text(encoding="ascii"):
+        raise RuntimeError("GPR-mapped record specification changed the compiled validator")
+    check_rejection(work, build, mapped_spec, "output")
+
+
+def check_predefined_type_visibility(work):
+    # A use-visible record named Integer does not hide Standard.Integer.
+    imports = "with Ada.Numerics.Big_Numbers.Big_Integers; use Ada.Numerics.Big_Numbers.Big_Integers;\n"
+    schema = work / "terms.ads"
+    schema.write_text(imports + "package Terms is\n type Integer is record X : Big_Integer; end record;\n"
+                      "end Terms;\n", encoding="ascii")
+    body = work / "scalar_test.adb"
+    declaration = ("function Scalar_Test (Ignored : Integer; R : Big_Integer) return Boolean is\n"
+                   "begin return R = 7; end Scalar_Test;\n")
+    body.write_text(imports + declaration, encoding="ascii")
+    args = ["spc", body, "--target", "plutus-v3-spending"]
+    scalar = checked(work, args)
+    body.write_text(imports + "with Terms; use Terms;\n" + declaration, encoding="ascii")
+    if checked(work, args) != scalar:
+        raise RuntimeError("use-visible record changed the encoding of Standard.Integer")
+    body.write_text(imports + "with Terms;\n" + declaration.replace("Ignored : Integer", "Ignored : Terms.Integer"),
+                    encoding="ascii")
+    if checked(work, args) == scalar:
+        raise RuntimeError("qualified record parameter was encoded as a scalar")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="spark-cardano-project-") as directory:
         tree = Path(directory)
@@ -138,7 +204,9 @@ def main():
         for protected in (project_dir / "contracts.gpr", unit, sources / "add_dozen.adb", alias):
             check_rejection(work, build, protected, "output")
         check_import(work, project_dir, unit, output)
-        print("Project entry selection, both command names, CEK outcomes and output preservation passed")
+        check_record_specification(work, project_dir)
+        check_predefined_type_visibility(work)
+        print("Project entry and record resolution, both command names, CEK outcomes and output preservation passed")
 
 
 if __name__ == "__main__":

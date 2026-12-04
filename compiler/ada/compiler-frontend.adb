@@ -61,10 +61,19 @@ package body Compiler.Frontend is
         "synchronized" | "tagged" | "task" | "terminate" | "then" | "type" |
         "until" | "use" | "when" | "while" | "with" | "xor");
 
-   -----------
-   -- Parse --
-   -----------
-   procedure Parse (Source, Unit_Name : String; P : out Program) is
+   type Record_Schema is record
+      Package_Name : Unbounded_String;
+      Type_Name    : Unbounded_String;
+      Fields       : Binding_Vectors.Vector;
+   end record;
+
+   ----------------
+   -- Parse_Unit --
+   ----------------
+   procedure Parse_Unit
+     (Source, Unit_Name : String; Is_Spec : Boolean;
+      Schema : in out Record_Schema; P : out Program)
+   is
       Cursor : Positive := 1;
       Current : Span := (1, 1);
       Names : Name_Map.Map;
@@ -73,6 +82,9 @@ package body Compiler.Frontend is
       Max_Nesting : constant := 256;
       With_Ledger : Boolean := False;
       Use_Ledger  : Boolean := False;
+      With_Schema : Boolean := False;
+      Use_Schema  : Boolean := False;
+      Datum_Name  : Unbounded_String;
 
       --  A decimal literal may denote either numeric type. Retain the source
       --  span until an enclosing arithmetic operand, result, parameter or
@@ -120,7 +132,9 @@ package body Compiler.Frontend is
                Column := Column + 1;
             end if;
          end loop;
-         raise Source_Error with Image (Line) & ":" & Image (Column) & ": " & Message;
+         raise Source_Error with
+           (if Is_Spec then Unit_Name & ".ads:" else "") & Image (Line) &
+           ":" & Image (Column) & ": " & Message;
       end Fail;
 
       -------------------
@@ -182,15 +196,33 @@ package body Compiler.Frontend is
             if Is_Type then
                Advance;
             end if;
-            Ledger_Package;
-            if Is_With then
-               With_Ledger := True;
-            elsif Is_Type then
-               Expect (".");
-               Expect ("big_integer");
-            else
-               Use_Ledger := True;
-            end if;
+            loop
+               if not Is_Spec and then Schema.Package_Name = Token
+                 and then Length (Schema.Package_Name) > 0
+               then
+                  Advance;
+                  if Is_With then
+                     With_Schema := True;
+                  elsif Is_Type then
+                     Expect (".");
+                     Expect (To_String (Schema.Type_Name));
+                  else
+                     Use_Schema := True;
+                  end if;
+               else
+                  Ledger_Package;
+                  if Is_With then
+                     With_Ledger := True;
+                  elsif Is_Type then
+                     Expect (".");
+                     Expect ("big_integer");
+                  else
+                     Use_Ledger := True;
+                  end if;
+               end if;
+               exit when Token /= ",";
+               Advance;
+            end loop;
             Expect (";");
          end loop;
       end Read_Contexts;
@@ -211,7 +243,9 @@ package body Compiler.Frontend is
       ----------------------
       function Qualified_Ledger return Boolean is
       begin
-         if With_Ledger and then Token = "ada" and then Following_Token = "." then
+         if With_Ledger and then Token = "ada" and then Datum_Name /= Token
+           and then Following_Token = "."
+         then
             Ledger_Package;
             Expect (".");
             return True;
@@ -228,14 +262,31 @@ package body Compiler.Frontend is
       begin
          if not Is_Identifier (Name) then
             Fail (Item.First, "expected an Ada identifier");
-         elsif Name in "integer" | "boolean" | "true" | "false" then
+         elsif not Is_Spec and then Name in "integer" | "boolean" | "true" | "false" then
             Fail (Item.First, "shadowing predefined name '" & Name & "' is unsupported");
-         elsif Name = To_String (Function_Name) or else Names.Contains (Name) then
+         elsif Name = To_String (Function_Name) or else Datum_Name = Name
+           or else Names.Contains (Name)
+         then
             Fail (Item.First, "duplicate name '" & Name & "'");
          end if;
          Advance;
          return Item;
       end New_Name;
+
+      ----------------
+      -- Name_Group --
+      ----------------
+      function Name_Group return Spans.Vector is
+         Group : Spans.Vector;
+      begin
+         Group.Append (New_Name);
+         while Token = "," loop
+            Advance;
+            Group.Append (New_Name);
+         end loop;
+         Expect (":");
+         return Group;
+      end Name_Group;
 
       ---------------
       -- Read_Type --
@@ -260,8 +311,12 @@ package body Compiler.Frontend is
       ----------
       -- Bind --
       ----------
-      procedure Bind (Item : Span; T : Scalar_Type; Initializer : Natural := 0) is
-         Name : constant String := Text (Item);
+      procedure Bind
+        (Item : Span; T : Scalar_Type; Initializer : Natural := 0;
+         Selector : Unbounded_String := Null_Unbounded_String)
+      is
+         Name : constant String := Text (Item) &
+           (if Length (Selector) > 0 then "." & To_String (Selector) else "");
       begin
          if Names.Contains (Name) then
             Fail (Item.First, "duplicate name '" & Name & "'");
@@ -424,6 +479,27 @@ package body Compiler.Frontend is
 
       function Expression return Positive;
 
+      -------------------
+      -- Read_Variable --
+      -------------------
+      function Read_Variable (Word : String; Pos : Positive) return Positive is
+         Name : Unbounded_String := To_Unbounded_String (Word);
+      begin
+         Advance;
+         if Datum_Name = Word then
+            if Token /= "." then
+               Fail (Pos, "a record datum requires a field selection");
+            end if;
+            Advance;
+            Append (Name, "." & Token);
+            Advance;
+         end if;
+         if not Names.Contains (To_String (Name)) then
+            Fail (Pos, "unbound name '" & To_String (Name) & "'");
+         end if;
+         return Names.Element (To_String (Name));
+      end Read_Variable;
+
       -------------
       -- Primary --
       -------------
@@ -432,7 +508,8 @@ package body Compiler.Frontend is
          Word : constant String := Token;
          Pos : constant Positive := Current.First;
          Ledger_Name : constant Boolean := Qualified or else
-           (Use_Ledger and then Word /= To_String (Function_Name) and then not Names.Contains (Word));
+           (Use_Ledger and then Word /= To_String (Function_Name)
+            and then Datum_Name /= Word and then not Names.Contains (Word));
          Expr : Positive;
       begin
          if Ledger_Name and then Word = "big_integer" and then Following_Token = "'" then
@@ -478,12 +555,8 @@ package body Compiler.Frontend is
          elsif Word'Length > 0 and then Word (Word'First) in '0' .. '9' then
             return Integer_Literal;
          elsif Is_Identifier (Word) then
-            if not Names.Contains (Word) then
-               Fail (Pos, "unbound name '" & Word & "'");
-            end if;
-            Advance;
             declare
-               Id : constant Positive := Names.Element (Word);
+               Id : constant Positive := Read_Variable (Word, Pos);
                B : constant Binding := P.Symbols.Element (Id);
             begin
                if B.Initializer /= 0 and then
@@ -687,6 +760,58 @@ package body Compiler.Frontend is
          end if;
       end Returning_Statement;
 
+      -----------------------
+      -- Read_Record_Spec --
+      -----------------------
+      procedure Read_Record_Spec is
+         Group : Spans.Vector;
+         T     : Scalar_Type;
+      begin
+         Expect ("package");
+         Schema.Package_Name := To_Unbounded_String (Text (New_Name));
+         if Schema.Package_Name /= Unit_Name then
+            Fail (Current.First, "record package name does not match its GNAT filename");
+         end if;
+         if Token = "with" then
+            Advance;
+            Expect ("spark_mode");
+         end if;
+         Expect ("is");
+         Read_Contexts;
+         Expect ("type");
+         Schema.Type_Name := To_Unbounded_String (Text (New_Name));
+         Expect ("is");
+         Expect ("record");
+         while Token /= "end" loop
+            Group := Name_Group;
+            T := Read_Type;
+            if T = Bool_Type then
+               Fail (Group.First_Element.First, "record fields must be Integer or Big_Integer");
+            end if;
+            Expect (";");
+            for Item of Group loop
+               Bind (Item, T);
+            end loop;
+         end loop;
+         if P.Symbols.Is_Empty then
+            Fail (Current.First, "a record datum needs at least one integer field");
+         end if;
+         --  Formals follow component declaration order, including components
+         --  that the validator body never selects.
+         Binding_Vectors.Move (Schema.Fields, P.Symbols);
+         Expect ("end");
+         Expect ("record");
+         Expect (";");
+         Expect ("end");
+         if Token /= ";" then
+            Expect (Unit_Name);
+         end if;
+         Expect (";");
+         if Current.First /= Current.After then
+            Fail (Current.First, "unexpected text after record package");
+         end if;
+      end Read_Record_Spec;
+
       ----------------
       -- Parameters --
       ----------------
@@ -699,20 +824,36 @@ package body Compiler.Frontend is
          end if;
          Advance;
          loop
-            Group.Clear;
-            Group.Append (New_Name);
-            while Token = "," loop
-               Advance;
-               Group.Append (New_Name);
-            end loop;
-            Expect (":");
+            Group := Name_Group;
             if Token = "in" then
                Advance;
             end if;
-            T := Read_Type;
-            for Item of Group loop
-               Bind (Item, T);
-            end loop;
+            if With_Schema and then
+              ((Schema.Package_Name = Token and then Following_Token = ".")
+               --  Standard.Integer and Standard.Boolean take precedence over
+               --  a use-visible record with the same name.
+               or else (Use_Schema and then Token not in "integer" | "boolean"
+                         and then Schema.Type_Name = Token))
+            then
+               if not P.Symbols.Is_Empty or else Group.Last_Index /= 1 then
+                  Fail (Current.First, "a record datum must be the first parameter on its own");
+               end if;
+               if Schema.Package_Name = Token and then Following_Token = "." then
+                  Advance;
+                  Expect (".");
+               end if;
+               Expect (To_String (Schema.Type_Name));
+               Datum_Name := To_Unbounded_String (Text (Group.First_Element));
+               for Field of Schema.Fields loop
+                  Bind (Group.First_Element, Field.Typ, Selector => Field.Name);
+               end loop;
+               P.Datum_Fields := P.Symbols.Last_Index;
+            else
+               T := Read_Type;
+               for Item of Group loop
+                  Bind (Item, T);
+               end loop;
+            end if;
             exit when Token /= ";";
             Advance;
          end loop;
@@ -753,6 +894,10 @@ package body Compiler.Frontend is
       end loop;
       Advance;
       Read_Contexts;
+      if Is_Spec then
+         Read_Record_Spec;
+         return;
+      end if;
       Expect ("function");
       declare
          Item : constant Span := New_Name;
@@ -781,5 +926,20 @@ package body Compiler.Frontend is
       if Current.First /= Current.After then
          Fail (Current.First, "unexpected text after function");
       end if;
+   end Parse_Unit;
+
+   -----------
+   -- Parse --
+   -----------
+   procedure Parse
+     (Source, Unit_Name : String; P : out Program;
+      Spec_Source : String := ""; Spec_Unit : String := "")
+   is
+      Schema : Record_Schema;
+   begin
+      if Spec_Unit /= "" then
+         Parse_Unit (Spec_Source, Spec_Unit, True, Schema, P);
+      end if;
+      Parse_Unit (Source, Unit_Name, False, Schema, P);
    end Parse;
 end Compiler.Frontend;

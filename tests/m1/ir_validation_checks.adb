@@ -24,6 +24,18 @@ begin
    pragma Assert (Well_Formed (Nodes, Bindings, 1, 4, Int_Type));
    pragma Assert (not Well_Formed (Nodes, Bindings, 1, 0, Int_Type));
    pragma Assert (not Well_Formed (Nodes, Bindings, 1, 4, Bool_Type));
+   pragma Assert (Well_Formed (Nodes, Bindings, 1, 4, Int_Type, Datum_Fields => 1));
+   pragma Assert (not Well_Formed (Nodes, Bindings, 1, 4, Int_Type, Datum_Fields => 2));
+   declare
+      Constant_Result : constant Node_Array :=
+        (1 => (Kind => Bool_Literal, Typ => Bool_Type, Value => 1, others => <>));
+      Formals : Binding_Array := ((Ledger_Type, 0), (Int_Type, 0), (Bool_Type, 0));
+   begin
+      pragma Assert (Well_Formed (Constant_Result, Formals, 3, 1, Bool_Type, Datum_Fields => 2));
+      pragma Assert (not Well_Formed (Constant_Result, Formals, 3, 1, Bool_Type, Datum_Fields => 3));
+      Formals (1).Typ := Bool_Type;
+      pragma Assert (not Well_Formed (Constant_Result, Formals, 3, 1, Bool_Type, Datum_Fields => 2));
+   end;
 
    Nodes (1).Symbol := 2;  --  The local refers to itself through its initializer.
    pragma Assert (not Well_Formed (Nodes, Bindings, 1, 4, Int_Type));

@@ -48,7 +48,15 @@ def tx_id(signed):
     return cli("conway", "transaction", "txid", "--tx-file", signed, "--output-text").stdout.strip()
 
 
-def run(work, validator, wallet, key, datum=7):
+def run(work, validator, wallet, key, datum=7, matching_redeemer=None):
+    if matching_redeemer is None:
+        if not isinstance(datum, int):
+            raise ValueError("a record datum needs an explicit integer redeemer")
+        matching_redeemer = datum
+    if isinstance(datum, int):
+        datum = {"int": datum}
+    datum_file = work / "datum.json"
+    datum_file.write_text(json.dumps(datum), encoding="ascii")
     script_address = cli("address", "build", "--payment-script-file", validator).stdout.strip()
     locked_value = 10_000_000
     collateral_value = 5_000_000
@@ -62,7 +70,7 @@ def run(work, validator, wallet, key, datum=7):
 
     lock_body = work / "lock.body"
     cli("conway", "transaction", "build", "--tx-in", funding,
-        "--tx-out", f"{script_address}+{locked_value}", "--tx-out-inline-datum-value", str(datum),
+        "--tx-out", f"{script_address}+{locked_value}", "--tx-out-inline-datum-file", datum_file,
         "--tx-out", f"{wallet}+{collateral_value}", "--change-address", wallet,
         "--out-file", lock_body)
     lock = sign(lock_body, key)
@@ -71,7 +79,7 @@ def run(work, validator, wallet, key, datum=7):
     locked, collateral = f"{lock_id}#0", f"{lock_id}#1"
     output = wait_for_output(locked)
     if (output["address"] != script_address or output["value"] != {"lovelace": locked_value}
-            or output["inlineDatum"] != {"int": datum}):
+            or output["inlineDatum"] != datum):
         raise RuntimeError(f"unexpected confirmed script output {locked}: {output}")
     reserve = query_utxos("--tx-in", collateral)[collateral]
     if reserve["address"] != wallet or reserve["value"] != {"lovelace": collateral_value}:
@@ -92,17 +100,17 @@ def run(work, validator, wallet, key, datum=7):
             "--fee", str(fee), "--protocol-params-file", protocol, "--out-file", body)
         return sign(body, key)
 
-    mismatch = signed_spend(datum - 1)
+    mismatch = signed_spend(matching_redeemer - 1)
     rejected = cli("conway", "transaction", "submit", "--tx-file", mismatch, check=False)
     diagnostic = rejected.stdout + rejected.stderr
     if (rejected.returncode == 0 or "ValidationTagMismatch" not in diagnostic
             or "FailedUnexpectedly" not in diagnostic):
-        raise RuntimeError(f"expected the node to reject redeemer {datum - 1} for script failure\n{diagnostic}")
+        raise RuntimeError(f"expected the node to reject redeemer {matching_redeemer - 1} for script failure\n{diagnostic}")
     if query_utxos("--tx-in", locked, "--tx-in", collateral) != {locked: output, collateral: reserve}:
         raise RuntimeError("the rejected spend changed the script output or collateral")
-    print(f"Node rejected redeemer {datum - 1} for {locked} and preserved both inputs", flush=True)
+    print(f"Node rejected redeemer {matching_redeemer - 1} for {locked} and preserved both inputs", flush=True)
 
-    match = signed_spend(datum)
+    match = signed_spend(matching_redeemer)
     cli("conway", "transaction", "submit", "--tx-file", match)
     received = f"{tx_id(match)}#0"
     payout = wait_for_output(received)
@@ -110,15 +118,16 @@ def run(work, validator, wallet, key, datum=7):
         raise RuntimeError(f"unexpected confirmed spend output {received}: {payout}")
     if query_utxos("--tx-in", locked, "--tx-in", collateral) != {collateral: reserve}:
         raise RuntimeError("confirmed spend must consume the script output and preserve collateral")
-    print(f"Confirmed redeemer {datum} consumed {locked} and paid {received}", flush=True)
+    print(f"Confirmed redeemer {matching_redeemer} consumed {locked} and paid {received}", flush=True)
 
 
 if __name__ == "__main__":
     try:
-        if len(sys.argv) not in (5, 6):
-            sys.exit("usage: spend.py DIRECTORY SCRIPT ADDRESS SIGNING_KEY [INTEGER_DATUM]")
+        if len(sys.argv) not in (5, 6, 7):
+            sys.exit("usage: spend.py DIRECTORY SCRIPT ADDRESS SIGNING_KEY [DATUM_JSON [MATCHING_REDEEMER]]")
         directory, script, address, signing_key = sys.argv[1:5]
-        datum = int(sys.argv[5]) if len(sys.argv) == 6 else 7
-        run(Path(directory), Path(script), address, Path(signing_key), datum)
+        datum = json.loads(sys.argv[5]) if len(sys.argv) >= 6 else 7
+        redeemer = int(sys.argv[6]) if len(sys.argv) == 7 else None
+        run(Path(directory), Path(script), address, Path(signing_key), datum, redeemer)
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         sys.exit(str(error))

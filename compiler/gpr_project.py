@@ -19,6 +19,7 @@ class ProjectEntry:
     source: Path
     unit_name: str
     inputs: tuple[Path, ...]
+    specifications: dict[str, list[Path]]
 
 
 def _source_map(project, work, options, env):
@@ -134,13 +135,17 @@ def resolve_entry(project: Path, entry: str) -> ProjectEntry:
         raise ValueError("M1 entry must be an unqualified Ada function name")
     unit = entry.lower()
     bodies = []
+    specifications = {}
     env = dict(os.environ, LC_ALL="C")
     with tempfile.TemporaryDirectory(prefix="spc-project-") as directory:
         work = Path(directory)
         options, inputs = _map_options(project, work, env)
         for language, part, path, attrs in _source_map(project, work, options, env):
             inputs.add(path)
-            if language != "ada" or attrs.get("U", "").lower() != unit:
+            name = attrs.get("U", "").lower()
+            if language == "ada" and part == "SPEC" and name and "I" not in attrs:
+                specifications.setdefault(name, []).append(path)
+            if language != "ada" or name != unit:
                 continue
             if part == "SPEC":
                 raise ValueError(f"M1 entry '{entry}' has a separate specification: {path}")
@@ -151,4 +156,4 @@ def resolve_entry(project: Path, entry: str) -> ProjectEntry:
         raise ValueError(f"entry '{entry}' not found in project")
     if len(bodies) != 1:
         raise ValueError(f"ambiguous entry '{entry}' in project")
-    return ProjectEntry(bodies[0], unit, tuple(sorted(inputs)))
+    return ProjectEntry(bodies[0], unit, tuple(sorted(inputs)), specifications)

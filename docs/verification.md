@@ -119,3 +119,9 @@ GNATprove discharged the source-level postcondition `To_Integer (To_Big_Integer 
 `alr -n exec -- scripts/m2-check` exercises V3 spending arguments with independent widths for the datum and redeemer. Equal values at ±2¹⁰⁰ succeed with two ledger-integer parameters. A parameter declared as `Integer` rejects an out-of-range value even when the predicate ignores that parameter. [Offline ledger cases](../scripts/m2-check)
 
 `alr -n exec -- scripts/m2-testnet-check` also locks 10 test ada with inline datum `1800000000000`. The local node rejected redeemer `1799999999999` and preserved the locked output and collateral. It confirmed the matching spend, consumed the locked output and paid 9 test ada to the temporary wallet. [Signed transaction driver](../tests/m2/testnet/spend.py)
+
+## Integer-field record datums
+
+`alr -n exec -- python3 tests/m2/payment_record_check.py` compares seven native GNAT decisions with the raw UPLC function applied to one Plutus Data record and one integer. The serialized spending validator runs through 17 offline Conway cases. These cover the amount and deadline boundaries, swapped positions, wide integers, malformed tags, field counts and types, an absent datum, and a malformed redeemer. Direct-source and project builds must emit identical envelopes. [Cases](../tests/m2/payment_cases.py) · [Differential runner](../tests/m2/payment_record_check.py)
+
+The compiler proof run discharged 113 checks, including the intermediate representation invariant that each record field occupies a leading integer binding. The offline ledger suite checks both bounds of an unused `Integer` field while its `Big_Integer` peer exceeds 64 bits. The local signed-spend check uses the same generated decoder with an inline amount of `3000000000` and deadline of `1800000000000`. [IR validation contract](../compiler/ada/compiler-ir-validation.ads) · [Offline ledger checks](../scripts/m2-check) · [Local signed spends](../scripts/m2-testnet-check)

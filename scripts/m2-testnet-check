@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # File: m2-testnet-check
-# Abstract: Test signed spends on a local Conway node with 32-bit and unbounded datums.
+# Abstract: Test signed spends on a local Conway node with integer and record datums.
 
-"""Compile both example validators and exercise signed spends on a fresh local node."""
+"""Compile the example validators and exercise signed spends on a fresh local node."""
 
 import json
 import os
@@ -54,8 +54,11 @@ def main():
     # A short directory keeps the Unix socket path within the macOS limit.
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="spc-net-") as directory:
         work = Path(directory)
-        cases = (("Datum_Matches", 7), ("Ledger_Matches", 1_800_000_000_000))
-        for entry, _ in cases:
+        payment_terms = {"constructor": 0, "fields": [{"int": 3_000_000_000}, {"int": 1_800_000_000_000}]}
+        cases = (("Datum_Matches", 7, 7),
+                 ("Ledger_Matches", 1_800_000_000_000, 1_800_000_000_000),
+                 ("Payment_Matches", payment_terms, 3_000_000_000))
+        for entry, _, _ in cases:
             subprocess.run(["spc", "build", TESTS / "contracts.gpr", "--entry", entry,
                             "--target", "plutus-v3-spending", "-o", work / f"{entry}.plutus"], check=True)
         network = work / "network"
@@ -88,12 +91,12 @@ def main():
             )
             try:
                 wait_for_conway(process, env, log)
-                for entry, datum in cases:
+                for entry, datum, redeemer in cases:
                     case_dir = work / entry
                     case_dir.mkdir()
                     subprocess.run([sys.executable, TESTS / "testnet" / "spend.py", case_dir,
                                     work / f"{entry}.plutus", address, wallet / "utxo.skey",
-                                    str(datum)], check=True, env=env)
+                                    json.dumps(datum), str(redeemer)], check=True, env=env)
             finally:
                 stop_node(process)
 

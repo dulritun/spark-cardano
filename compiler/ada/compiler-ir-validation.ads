@@ -20,11 +20,14 @@ package Compiler.IR.Validation with SPARK_Mode is
 
    --  Every operand is typed and points strictly backwards. A local's
    --  initializer may only reference parameters and previously bound locals.
+   --  Each record field occupies a leading integer parameter binding.
    function Well_Formed
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
-      Result_Type : Scalar_Type; Literal_Count : Natural := 0) return Boolean
+      Result_Type : Scalar_Type; Literal_Count, Datum_Fields : Natural := 0) return Boolean
      with Pre => Nodes'First = 1 and then Symbols'First = 1,
           Post => (if Well_Formed'Result then
                      Root in Nodes'Range and then Nodes (Root).Typ = Result_Type
-                     and then Parameters <= Symbols'Length);
+                     and then Parameters <= Symbols'Length and then Datum_Fields <= Parameters
+                     and then (for all I in 1 .. Datum_Fields =>
+                        Symbols (I).Typ in Int_Type | Ledger_Type));
 end Compiler.IR.Validation;

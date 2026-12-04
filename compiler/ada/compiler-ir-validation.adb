@@ -29,14 +29,16 @@ package body Compiler.IR.Validation with SPARK_Mode is
    -----------------
    function Well_Formed
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
-      Result_Type : Scalar_Type; Literal_Count : Natural := 0) return Boolean
+      Result_Type : Scalar_Type; Literal_Count, Datum_Fields : Natural := 0) return Boolean
    is
       --  Highest binding referenced anywhere in a node's expression.
       type Scope_Array is array (Positive range <>) of Natural;
       Scope : Scope_Array (Nodes'Range) := (others => 0);
    begin
       if Root not in Nodes'Range or else Nodes (Root).Typ /= Result_Type
-        or else Parameters > Symbols'Length
+        or else Parameters > Symbols'Length or else Datum_Fields > Parameters
+        or else (for some I in 1 .. Datum_Fields =>
+                   Symbols (I).Typ not in Int_Type | Ledger_Type)
       then
          return False;
       end if;

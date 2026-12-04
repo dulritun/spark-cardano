@@ -25,6 +25,7 @@ package body Compiler.IR is
          Symbols (I) := (Typ => P.Symbols (I).Typ, Initializer => P.Symbols (I).Initializer);
       end loop;
       return Validation.Well_Formed
-        (Nodes, Symbols, P.Parameters, P.Root, P.Result_Type, P.Literals.Last_Index);
+        (Nodes, Symbols, P.Parameters, P.Root, P.Result_Type, P.Literals.Last_Index,
+         P.Datum_Fields);
    end Valid;
 end Compiler.IR;
