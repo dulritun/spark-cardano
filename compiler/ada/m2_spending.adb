@@ -52,16 +52,22 @@ package body M2_Spending is
    end Constructor;
 
    --------------------
-   -- Signed_Integer --
+   -- Decode_Integer --
    --------------------
-   function Signed_Integer (Data, Name, Continuation : String) return String is
+   function Decode_Integer
+     (Data, Name, Continuation : String; Typ : Compiler.IR.Scalar_Type) return String
+   is
+      use type Compiler.IR.Scalar_Type;
    begin
+      if Typ = Compiler.IR.Ledger_Type then
+         return Bind (Name, "[(builtin unIData) " & Data & "]", Continuation);
+      end if;
       return Bind
         (Name, "[(builtin unIData) " & Data & "]",
          Require ("[(builtin lessThanEqualsInteger) (con integer -2147483648) " & Name & "]",
                   Require ("[(builtin lessThanEqualsInteger) " & Name &
                            " (con integer 2147483647)]", Continuation)));
-   end Signed_Integer;
+   end Decode_Integer;
 
    ------------
    -- Render --
@@ -70,16 +76,19 @@ package body M2_Spending is
       use type Compiler.IR.Scalar_Type;
    begin
       if P.Parameters /= 2 or else P.Result_Type /= Compiler.IR.Bool_Type
-        or else P.Symbols (1).Typ /= Compiler.IR.Int_Type or else P.Symbols (2).Typ /= Compiler.IR.Int_Type
+        or else P.Symbols (1).Typ not in Compiler.IR.Int_Type | Compiler.IR.Ledger_Type
+        or else P.Symbols (2).Typ not in Compiler.IR.Int_Type | Compiler.IR.Ledger_Type
       then
          raise Constraint_Error with
-           "Plutus V3 spending entry must take two Integer parameters (datum, redeemer) and return Boolean";
+           "Plutus V3 spending entry must take two integer parameters (Integer or Big_Integer) and return Boolean";
       end if;
       declare
          Decision : constant String :=
            Require ("[" & Compiler.Lowering.Render_Term (P) & " datum redeemer]", "(con unit ())");
-         Scalars : constant String := Signed_Integer
-           ("datumData", "datum", Signed_Integer ("redeemerData", "redeemer", Decision));
+         Scalars : constant String := Decode_Integer
+           ("datumData", "datum",
+            Decode_Integer ("redeemerData", "redeemer", Decision, P.Symbols (2).Typ),
+            P.Symbols (1).Typ);
          --  Just datum, SpendingScript outRef maybeDatum, and
          --  ScriptContext txInfo redeemer scriptInfo, respectively. The
          --  ledger supplies txInfo and outRef; this scalar entry uses neither.

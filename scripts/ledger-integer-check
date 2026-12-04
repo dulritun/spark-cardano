@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# File: ledger-integer-check
+# Abstract: Compare checked native Ada ledger-integer semantics with compiled
+#   UPLC and prove the source-level widening and narrowing round trip.
+
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TESTS = ROOT / "tests" / "ledger-integers"
+FIXTURES = TESTS / "fixtures"
+sys.path.insert(0, str(ROOT / "compiler"))
+from plutus_envelope import pinned_uplc_version
+
+MIN, MAX = -2**31, 2**31 - 1
+WIDE = 2**160 + 17
+QUOTIENT_ZERO = "quotient by zero"
+REMAINDER_ZERO = "remainder by zero"
+NARROW_RANGE = "narrowing range"
+INT_OVERFLOW = "bounded overflow"
+CASES = {
+    "ledger_quotient": [
+        ((7, 3), 2), ((-7, 3), -2), ((7, -3), -2), ((-7, -3), 2),
+        ((-2, 7), 0), ((0, 7), 0), ((MIN, -1), 2**31),
+        ((3 * WIDE + 1, -3), -WIDE), ((1, 0), QUOTIENT_ZERO),
+    ],
+    "ledger_remainder": [
+        ((7, 3), 1), ((-7, 3), -1), ((7, -3), 1), ((-7, -3), -1),
+        ((-2, 7), -2), ((0, 7), 0), ((MIN, -1), 0),
+        ((-3 * WIDE - 1, -3), -1), ((1, 0), REMAINDER_ZERO),
+    ],
+    "ledger_guarded_quotient": [
+        ((False, 7, 0), False), ((True, 7, 0), QUOTIENT_ZERO), ((True, 7, 3), True),
+    ],
+    "ledger_total": [
+        ((0, 0), 2**64), ((3_000_000_000, -1), 2**64 - 30_000_000_000 + 1),
+        ((WIDE, MIN), 2**64 - 10 * WIDE - MIN),
+        ((-WIDE, MAX), 2**64 + 10 * WIDE - MAX),
+    ],
+    "ledger_due": [
+        ((1_800_000_000_000, 3_000_000_000), True),
+        ((1_799_999_999_999, 3_000_000_000), False),
+        ((1_800_000_000_000, 2_999_999_999), False),
+        ((WIDE, WIDE), True),
+    ],
+    "ledger_narrow": [
+        ((MIN, True), MIN), ((MAX, True), MAX), ((0, True), 0),
+        ((MIN - 1, True), NARROW_RANGE), ((MAX + 1, True), NARROW_RANGE),
+        ((WIDE, True), NARROW_RANGE), ((-WIDE, True), NARROW_RANGE),
+        ((WIDE, False), 0),
+    ],
+    "ledger_round_trip": [((MIN,), MIN), ((MAX,), MAX), ((0,), 0)],
+    "ledger_increment": [((MIN,), MIN + 1), ((MAX - 1,), MAX), ((MAX,), INT_OVERFLOW)],
+}
+
+
+def run(work, args, *, source=None, check=True):
+    result = subprocess.run(args, cwd=work, input=source, text=True, capture_output=True,
+                            env={**os.environ, "LC_ALL": "C"})
+    if check and result.returncode:
+        raise RuntimeError(f"{args} exited {result.returncode}\n{result.stdout}{result.stderr}")
+    return result
+
+
+def build_native(work):
+    # The shipped GNAT runtime can have checks suppressed. Compile its own
+    # Big_Integers body with assertions enabled so To_Integer's declared
+    # range precondition is part of the native oracle on both supported hosts.
+    body = Path(run(work, ["gnatls", "-a", "-s", "a-nbnbin"]).stdout.strip())
+    if not body.is_file() or body.name != "a-nbnbin.adb":
+        raise RuntimeError(f"cannot locate GNAT's Big_Integers body: {body}")
+    flags = ["-gnat2022", "-gnata", "-gnato11"]
+    run(work, ["gcc", "-c", "-gnatg", "-gnatws", "-gnatyN", *flags, body])
+    run(work, ["gnatmake", "-q", *flags, "-I" + str(FIXTURES), TESTS / "native_ledger_driver.adb"])
+
+
+def constant(value):
+    kind = "bool" if isinstance(value, bool) else "integer"
+    return f"(con {kind} {value})"
+
+
+def evaluate(work, program, values):
+    arguments = []
+    for index, value in enumerate(values):
+        argument = work / f"arg{index}.uplc"
+        argument.write_text(f"(program 1.0.0 {constant(value)})\n", encoding="ascii")
+        arguments.append(argument)
+    applied = run(work, ["uplc", "apply", program, *arguments, "--of", "textual"])
+    return run(work, ["uplc", "evaluate", "--if", "textual", "--builtin-semantics-variant",
+                      "G", "--trace-mode", "Logs"], source=applied.stdout, check=False)
+
+
+def verify_case(work, name, program, values, expected):
+    native = run(work, [work / "native_ledger_driver", name, *map(str, values)], check=False)
+    cek = evaluate(work, program, values)
+    if isinstance(expected, str):
+        native_diagnostic, trace, cause = {
+            QUOTIENT_ZERO: ("division by zero", "Cannot divide by zero", "quotientInteger"),
+            REMAINDER_ZERO: ("division by zero", "Cannot divide by zero", "remainderInteger"),
+            NARROW_RANGE: ("a-nbnbin.ads:", "spark-cardano:integer-overflow", "error"),
+            INT_OVERFLOW: ("overflow check failed", "spark-cardano:integer-overflow", "error"),
+        }[expected]
+        native_ok = (native.returncode == 1 and not native.stdout
+                     and "raised CONSTRAINT_ERROR" in native.stderr and native_diagnostic in native.stderr)
+        cek_ok = (cek.returncode == 1 and cek.stdout.strip() == f'"{trace}"'
+                  and cek.stderr.rstrip().endswith(f"Caused by: {cause}"))
+    else:
+        native_ok = (native.returncode == 0 and not native.stderr
+                     and native.stdout.strip() == str(expected).upper())
+        cek_ok = (cek.returncode == 0 and not cek.stderr
+                  and cek.stdout == constant(expected) + '\n""\n')
+    if not (native_ok and cek_ok):
+        raise RuntimeError(f"{name}{values}: expected {expected}\n"
+                           f"GNAT ({native.returncode}): {native.stdout}{native.stderr}\n"
+                           f"CEK ({cek.returncode}): {cek.stdout}{cek.stderr}")
+
+
+def prove_round_trip(work):
+    proof = work / "proof"
+    shutil.copytree(TESTS / "proof", proof)
+    shutil.copy2(FIXTURES / "ledger_round_trip.adb", proof)
+    result = run(proof, ["gnatprove", "-P", "ledger_proof.gpr", "-u", "ledger_round_trip.adb",
+                         "--mode=prove", "--level=1", "--prover=cvc5", "--checks-as-errors=on",
+                         "--report=all", "--output=brief", "-j1"])
+    report = result.stdout + result.stderr
+    for unit, obligation in [("ads", "postcondition"), ("adb", "range check")]:
+        if not re.search(rf"ledger_round_trip\.{unit}:\d+:\d+: info: {obligation} proved", report):
+            raise RuntimeError(f"missing ledger round-trip {obligation} proof\n{report}")
+    print(report.rstrip())
+
+
+def check_rejection(work):
+    program = work / "ledger_remainder.uplc"
+    previous = program.read_bytes()
+    result = run(work, [ROOT / "scripts" / "spc", TESTS / "rejected" / "unsupported_mod.adb",
+                        "-o", program], check=False)
+    if (result.returncode != 1 or "unsupported operator 'mod'" not in result.stderr
+            or program.read_bytes() != previous):
+        raise RuntimeError(f"unsupported ledger operator changed output or diagnostics: {result.stderr}")
+    print("Unsupported ledger modulus preserved the previous UPLC artifact.")
+
+
+def main():
+    pinned_uplc_version()
+    with tempfile.TemporaryDirectory(prefix="spc-ledger-integer-") as directory:
+        work = Path(directory)
+        build_native(work)
+        for name, cases in CASES.items():
+            program = work / f"{name}.uplc"
+            run(work, [ROOT / "scripts" / "spc", FIXTURES / f"{name}.adb", "-o", program])
+            for values, expected in cases:
+                verify_case(work, name, program, values, expected)
+            print(f"{name}: {len(cases)} native and CEK outcomes matched")
+        check_rejection(work)
+        prove_round_trip(work)
+    print(f"Ledger integers passed {sum(map(len, CASES.values()))} differential cases.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError) as error:
+        sys.exit(str(error))

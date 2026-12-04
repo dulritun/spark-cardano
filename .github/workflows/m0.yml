@@ -54,6 +54,7 @@ jobs:
           export PATH="$RUNNER_TEMP/m1-tools:$PATH"
           alr -n exec -- scripts/m1-check
           alr -n exec -- scripts/m1-check --backend python
+          alr -n exec -- scripts/ledger-integer-check
           alr -n exec -- scripts/project-check
       - name: Evaluate serialized Plutus V3 spending scripts offline
         shell: bash

@@ -1,0 +1,11 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Ledger_Proof
+--  Abstract: Check the source contract for widening and narrowing a signed Integer.
+
+project Ledger_Proof is
+   for Source_Dirs use (".");
+   for Object_Dir use "obj";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato11");
+   end Compiler;
+end Ledger_Proof;

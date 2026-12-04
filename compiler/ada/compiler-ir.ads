@@ -7,14 +7,16 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
 
 package Compiler.IR is
-   type Scalar_Type is (Int_Type, Bool_Type);
+   type Scalar_Type is (Int_Type, Bool_Type, Ledger_Type);
    type Op_Kind is
-     (Int_Literal, Bool_Literal, Variable, Add_Op, Sub_Op, Mul_Op, Neg_Op, Not_Op,
+     (Int_Literal, Bool_Literal, Big_Literal, Variable,
+      Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
       If_Op);
 
    --  Operands refer to earlier nodes. Zero denotes an absent operand.
-   --  Bool_Literal uses Value 0 or 1. Variable refers to a one-based binding.
+   --  Bool_Literal uses Value 0 or 1. Symbol indexes the bindings for
+   --  Variable, or the canonical decimal literal pool for Big_Literal.
    type Node is record
       Kind    : Op_Kind;
       Typ     : Scalar_Type;
@@ -33,10 +35,13 @@ package Compiler.IR is
 
    package Node_Vectors is new Ada.Containers.Vectors (Positive, Node);
    package Binding_Vectors is new Ada.Containers.Vectors (Positive, Binding);
+   package Literal_Vectors is new Ada.Containers.Vectors
+     (Positive, Ada.Strings.Unbounded.Unbounded_String, Ada.Strings.Unbounded."=");
 
    type Program is record
       Nodes       : Node_Vectors.Vector;
       Symbols     : Binding_Vectors.Vector;
+      Literals    : Literal_Vectors.Vector;
       Parameters  : Natural := 0;
       Result_Type : Scalar_Type := Int_Type;
       Root        : Natural := 0;
