@@ -24,7 +24,7 @@ Keep required toolchain versions and exact build, run, and test commands in the 
 
 Use the [project coding standards](.agents/skills/spark-cardano-coding-standards/SKILL.md) for source file headers across the repository and for Ada/SPARK conventions.
 
-Follow the README’s terminology and capitalization, including Ada/SPARK, Cardano, and UPLC. Use descriptive Markdown headings and backticks for commands and paths. No source indentation standard, formatter, test naming convention, or coverage threshold has been established.
+Use **SPARK for Cardano** for the project name in prose, **Ada** and **SPARK** for the languages, and `spc` for the compiler command. The GitHub repository and the long command name are both `spark-cardano`. Follow the README’s capitalization for Cardano and UPLC. Use descriptive Markdown headings and backticks for commands and paths. No source indentation standard, formatter, test naming convention, or coverage threshold has been established.
 
 For a compiler change, include a small input program and its expected result. For a rejected input, specify the expected diagnostic so reviewers can verify the behavior.
 
