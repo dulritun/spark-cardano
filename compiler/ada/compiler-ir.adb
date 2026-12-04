@@ -26,6 +26,6 @@ package body Compiler.IR is
       end loop;
       return Validation.Well_Formed
         (Nodes, Symbols, P.Parameters, P.Root, P.Result_Type, P.Literals.Last_Index,
-         P.Datum_Fields);
+         P.Datum_Fields, P.Enum_Count);
    end Valid;
 end Compiler.IR;

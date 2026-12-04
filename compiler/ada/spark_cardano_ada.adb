@@ -74,13 +74,14 @@ begin
       while I <= Ada.Command_Line.Argument_Count loop
          if Ada.Command_Line.Argument (I) = "--plutus-v3-spending" and then not Spending then
             Spending := True;
-         elsif Ada.Command_Line.Argument (I) = "--record-spec" and then Length (Spec_Path) = 0
+         elsif Ada.Command_Line.Argument (I) in "--schema-spec" | "--record-spec"
+           and then Length (Spec_Path) = 0
            and then I < Ada.Command_Line.Argument_Count
          then
             I := I + 1;
             Spec_Path := To_Unbounded_String (Ada.Command_Line.Argument (I));
          else
-            Fail ("expected [--record-spec PACKAGE.ads] [--plutus-v3-spending]");
+            Fail ("expected [--schema-spec PACKAGE.ads] [--plutus-v3-spending]");
             return;
          end if;
          I := I + 1;

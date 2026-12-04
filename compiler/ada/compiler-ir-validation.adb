@@ -29,7 +29,8 @@ package body Compiler.IR.Validation with SPARK_Mode is
    -----------------
    function Well_Formed
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
-      Result_Type : Scalar_Type; Literal_Count, Datum_Fields : Natural := 0) return Boolean
+      Result_Type : Scalar_Type; Literal_Count, Datum_Fields, Enum_Count : Natural := 0)
+      return Boolean
    is
       --  Highest binding referenced anywhere in a node's expression.
       type Scope_Array is array (Positive range <>) of Natural;
@@ -39,6 +40,9 @@ package body Compiler.IR.Validation with SPARK_Mode is
         or else Parameters > Symbols'Length or else Datum_Fields > Parameters
         or else (for some I in 1 .. Datum_Fields =>
                    Symbols (I).Typ not in Int_Type | Ledger_Type)
+        or else (for some N of Nodes =>
+                   N.Kind = Enum_Literal and then
+                     (N.Typ /= Enum_Type or else N.Value < 0 or else N.Value >= Enum_Count))
       then
          return False;
       end if;
@@ -48,12 +52,13 @@ package body Compiler.IR.Validation with SPARK_Mode is
             N : constant Node := Nodes (I);
          begin
             if (N.Kind not in Variable | Big_Literal and then N.Symbol /= 0)
-              or else (N.Kind not in Int_Literal | Bool_Literal and then N.Value /= 0)
+              or else (N.Kind not in Int_Literal | Bool_Literal | Enum_Literal and then N.Value /= 0)
+              or else (N.Typ = Enum_Type and then Enum_Count = 0)
             then
                return False;
             end if;
             case N.Kind is
-               when Int_Literal | Bool_Literal | Big_Literal | Variable =>
+               when Int_Literal | Bool_Literal | Big_Literal | Enum_Literal | Variable =>
                   if N.A /= 0 or else N.B /= 0 or else N.C /= 0 then
                      return False;
                   end if;
@@ -143,7 +148,9 @@ package body Compiler.IR.Validation with SPARK_Mode is
          declare
             B : constant Binding_Shape := Symbols (I);
          begin
-            if I <= Parameters then
+            if B.Typ = Enum_Type and then Enum_Count = 0 then
+               return False;
+            elsif I <= Parameters then
                if B.Initializer /= 0 then
                   return False;
                end if;

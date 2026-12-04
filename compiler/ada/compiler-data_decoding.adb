@@ -57,7 +57,7 @@ package body Compiler.Data_Decoding is
    is
       use type IR.Scalar_Type;
    begin
-      if Typ = IR.Ledger_Type then
+      if Typ in IR.Ledger_Type | IR.Enum_Type then
          return Bind (Name, "[(builtin unIData) " & Data & "]", Continuation);
       end if;
       return Bind

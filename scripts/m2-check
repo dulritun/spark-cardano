@@ -90,7 +90,7 @@ def check_compiler(work):
     ledger(work, envelope, "datum below Integer'First", {"int": -(2**31)-1}, {"int": 0}, "evaluation")
     previous = envelope.read_bytes()
     result = build(work, ROOT / "tests/project/contracts.gpr", "Increment", envelope, check=False)
-    if (result.returncode == 0 or "must take two integer parameters" not in result.stderr
+    if (result.returncode == 0 or "must take an integer or record datum" not in result.stderr
             or envelope.read_bytes() != previous):
         raise RuntimeError(f"wrong-signature entry did not preserve the existing output\n{result.stderr}")
 
