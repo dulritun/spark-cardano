@@ -6,6 +6,7 @@
 with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
+with Compiler.Data_Decoding; use Compiler.Data_Decoding;
 
 package body Compiler.Lowering is
    use Compiler.IR;
@@ -43,6 +44,24 @@ package body Compiler.Lowering is
    ------------
    function Binder (Symbol : Positive) return String is
      ("v" & Decimal (Symbol - 1));
+
+   ------------------
+   -- Record_Datum --
+   ------------------
+   function Record_Datum (P : Program; Body_Term : String) return String is
+      Fields : Field_Names (1 .. P.Datum_Fields);
+      Term   : Unbounded_String := To_Unbounded_String (Body_Term);
+   begin
+      --  Bind decoded integers to the same numbered names as scalar formals.
+      --  Strict application checks unused fields as well as referenced fields.
+      for I in reverse Fields'Range loop
+         Fields (I) := To_Unbounded_String ("field" & Decimal (I));
+         Term := To_Unbounded_String
+           (Decode_Integer (To_String (Fields (I)), Binder (I), To_String (Term),
+                            P.Symbols (I).Typ));
+      end loop;
+      return "(lam datum " & Constructor ("datum", "0", Fields, To_String (Term)) & ")";
+   end Record_Datum;
 
    type Piece_Kind is (Expression, Fragment);
    type Piece (Kind : Piece_Kind := Expression) is record
@@ -223,14 +242,14 @@ package body Compiler.Lowering is
       if Needs_Check then
          Put ("[(lam checked ");
       end if;
-      for I in 1 .. P.Symbols.Last_Index loop
+      for I in 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
          if I > P.Parameters then
             Put ("[");
          end if;
          Put ("(lam " & Binder (I) & " ");
       end loop;
       Emit_Expression (P.Root);
-      for I in reverse 1 .. P.Symbols.Last_Index loop
+      for I in reverse 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
          Put (")");
          if I > P.Parameters then
             --  Strict lambda application evaluates each local once at its
@@ -243,6 +262,9 @@ package body Compiler.Lowering is
       if Needs_Check then
          Put (") " & Range_Check & "]");
       end if;
+      if P.Datum_Fields > 0 then
+         return Record_Datum (P, To_String (Output));
+      end if;
       return To_String (Output);
    end Render_Term;
 
@@ -253,7 +275,8 @@ package body Compiler.Lowering is
       Root : constant Node := P.Nodes (P.Root);
    begin
       --  Retain the proved single-threshold lowering for precisely x + k.
-      if P.Parameters = 1 and then P.Symbols.Last_Index = 1 and then Root.Kind = Add_Op
+      if P.Datum_Fields = 0 and then P.Parameters = 1
+        and then P.Symbols.Last_Index = 1 and then Root.Kind = Add_Op
         and then Root.Typ = Int_Type
         and then P.Nodes (Root.A).Kind = Variable and then P.Nodes (Root.A).Symbol = 1
         and then P.Nodes (Root.B).Kind = Int_Literal and then P.Nodes (Root.B).Value >= 0

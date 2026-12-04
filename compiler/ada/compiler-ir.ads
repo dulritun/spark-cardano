@@ -43,6 +43,9 @@ package Compiler.IR is
       Symbols     : Binding_Vectors.Vector;
       Literals    : Literal_Vectors.Vector;
       Parameters  : Natural := 0;
+      --  A record datum occupies the first Datum_Fields parameter bindings
+      --  in declaration order. Zero denotes an ordinary scalar signature.
+      Datum_Fields : Natural := 0;
       Result_Type : Scalar_Type := Int_Type;
       Root        : Natural := 0;
    end record;

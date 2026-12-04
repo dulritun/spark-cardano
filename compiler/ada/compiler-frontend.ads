@@ -8,7 +8,9 @@ with Compiler.IR;
 package Compiler.Frontend is
    Source_Error : exception;
 
-   --  GNAT checks the Ada legality of this same source snapshot before Parse.
-   --  Source_Error reports its source location and the rejected subset feature.
-   procedure Parse (Source, Unit_Name : String; P : out Compiler.IR.Program);
+   --  GNAT checks these source snapshots before Parse. An optional library
+   --  package declares the type and component order of the first record formal.
+   procedure Parse
+     (Source, Unit_Name : String; P : out Compiler.IR.Program;
+      Spec_Source : String := ""; Spec_Unit : String := "");
 end Compiler.Frontend;

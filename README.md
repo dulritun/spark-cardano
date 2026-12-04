@@ -1,6 +1,6 @@
 # SPARK for Cardano
 
-SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a two-integer predicate as a Plutus V3 spending validator.
+SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a predicate over an integer or record datum and an integer redeemer as a Plutus V3 spending validator.
 
 ## License
 
@@ -41,7 +41,7 @@ cd /path/to/your/project
 spc build contracts.gpr --entry Increment -o increment.uplc
 ```
 
-The project supplies the source list and unit naming rules, including those in imported projects. `--entry` names one standalone Ada function and ignores letter case. The default Ada backend supports the M1 scalar profile and the ledger integers described below. The default output is one textual UPLC function. Omit `-o` to write it to stdout. Run `spc build --help` for the options.
+The project supplies the source list and unit naming rules, including those in imported projects. `--entry` names one standalone Ada function and ignores letter case. The default Ada backend supports the M1 scalar profile, ledger integers and record datums described below. The default output is one textual UPLC function. Omit `-o` to write it to stdout. Run `spc build --help` for the options.
 
 Project lookup uses temporary build directories. If a project explicitly sets `Externally_Built` to `"false"` and names an absolute build directory, that directory must already exist.
 
@@ -117,7 +117,7 @@ alr -n exec -- spc build tests/m2/contracts.gpr --entry Ledger_Matches \
 
 ## Compile a Plutus V3 spending validator
 
-The `plutus-v3-spending` target takes a function with two integer parameters and a `Boolean` result. Each parameter may be `Integer` or `Big_Integer`. The Ada compiler passes the datum as the first argument and the redeemer as the second. The included `Datum_Matches` function accepts a spend when the two signed 32-bit integers are equal. [Example source](tests/m2/fixtures/datum_matches.adb)
+The `plutus-v3-spending` target takes two parameters and returns `Boolean`. The first parameter is the datum and may be `Integer`, `Big_Integer`, or an integer-field record. The second is an `Integer` or `Big_Integer` redeemer. The included `Datum_Matches` function accepts a spend when the two signed 32-bit integers are equal. [Example source](tests/m2/fixtures/datum_matches.adb)
 
 **Use only test funds with these examples.** Neither `Datum_Matches` nor `Within_Budget` checks who signed the transaction or where the funds go. Anyone can match a public inline integer datum, and the spender chooses the unit price in `Within_Budget`. Both rules can be satisfied without the original wallet owner's signature.
 
@@ -130,7 +130,24 @@ alr -n exec -- spc build tests/m2/contracts.gpr --entry Datum_Matches \
 
 Use `--entry Within_Budget` with the same project to compile a spending validator that reads quantity from the datum and unit price from the redeemer. It accepts nonnegative values whose signed 32-bit product is at most 100. Quantity 4 and unit price 25 pass. A unit price of 26 exceeds the limit, and multiplying 65,536 by itself raises overflow and rejects the spend. [Example source](tests/m2/fixtures/within_budget.adb)
 
-The compiler emits UPLC 1.1.0. The script checks the spending purpose, requires a present integer datum and integer redeemer, and checks the signed 32-bit bounds on each parameter declared as `Integer`. Both declarations use Cardano's integer data encoding. A true result returns unit. A false result or failed check raises a script error. The predicate has access to these two values. The pinned Plutus tool serializes the program, and the launcher writes the bytes as `cborHex` in a `PlutusScriptV3` text envelope. [V3 context definition](https://github.com/IntersectMBO/plutus/blob/889179340895f53f3fbf00502d220fedfbb5b737/plutus-ledger-api/src/PlutusLedgerApi/V3/Contexts.hs)
+The compiler emits UPLC 1.1.0. The script checks the spending purpose, requires a present datum matching its declared type, and decodes the integer redeemer. Every parameter or component declared as `Integer` must fit in the signed 32-bit range. A true result returns unit. A false result or failed check raises a script error. The predicate has access to the datum and redeemer. The pinned Plutus tool serializes the program, and the launcher writes the bytes as `cborHex` in a `PlutusScriptV3` text envelope. [V3 context definition](https://github.com/IntersectMBO/plutus/blob/889179340895f53f3fbf00502d220fedfbb5b737/plutus-ledger-api/src/PlutusLedgerApi/V3/Contexts.hs)
+
+### Record datums
+
+Define one nonempty record in an ordinary package specification. Its fields may be `Integer` or `Big_Integer`. Import the package in a standalone function, declare the first parameter using the record type, and read components with Ada's `Datum.Field_Name` syntax. A direct source build looks for the specification next to the function under its GNAT filename. A project build uses the package specification and naming rules selected by the GPR project. [Example package](tests/m2/fixtures/payment_types.ads) · [Payment predicate](tests/m2/fixtures/payment_matches.adb)
+
+```sh
+alr -n exec -- spc build tests/m2/contracts.gpr --entry Payment_Matches \
+  --target plutus-v3-spending -o payment_matches.plutus
+```
+
+Encode the datum as Plutus Data constructor `0` with exactly one integer per field in Ada declaration order. Field names are part of the source interface. The serialized data carries the positions. This example represents `Amount_Lovelace = 3_000_000_000` and `Deadline_Ms = 1_800_000_000_000`.
+
+```json
+{"constructor": 0, "fields": [{"int": 3000000000}, {"int": 1800000000000}]}
+```
+
+`Payment_Matches` accepts a redeemer equal to the declared amount when the stored deadline is at least `1800000000000`. The predicate reads these declared values only. It does not authenticate the spender, enforce a payout, or read network time. The decoder checks the tag, field count, integer kinds and declared ranges even for fields the predicate ignores. With the textual UPLC target, pass the entire constructor as one `data` argument, followed by the scalar arguments.
 
 To run the local ledger checks, install the pinned Cardano CLI and protocol fixtures into the tool directory from setup. The tests evaluate synthetic Conway transactions offline under protocol 10.0.
 
@@ -138,6 +155,7 @@ To run the local ledger checks, install the pinned Cardano CLI and protocol fixt
 sh scripts/m2-setup-oracle "$m0_tools/m2-bin"
 export PATH="$m0_tools/m2-bin:$PATH"
 alr -n exec -- scripts/m2-check
+alr -n exec -- python3 tests/m2/payment_record_check.py
 ```
 
 ## Run a signed lock and spend on a local Cardano network
@@ -149,4 +167,4 @@ sh scripts/m2-setup-testnet "$m0_tools/testnet-bin"
 PATH="$m0_tools/testnet-bin:$PATH" alr -n exec -- scripts/m2-testnet-check
 ```
 
-The check compiles `Datum_Matches` and `Ledger_Matches`, starts a private one-node Conway network, and signs transactions with a temporary funded wallet. Each validator accepts any spender whose redeemer matches the datum. The test locks 10 test ada with inline datum `7`, submits a spend with redeemer `6`, checks that the locked output and collateral survive rejection, and confirms the matching spend. It repeats the sequence on a fresh output with the ledger integer datum `1800000000000`. The command prints transaction IDs, stops the node, and removes the temporary wallet and ledger files on exit. [Transaction example](tests/m2/testnet/spend.py)
+The check starts a private one-node Conway network and signs transactions with a temporary funded wallet. It locks 10 test ada under each of `Datum_Matches`, `Ledger_Matches`, and `Payment_Matches`. Each time it submits a mismatched spend, checks that the original output and collateral survive rejection, and confirms the matching spend. The inline datums are `7`, `1800000000000`, and the two-field payment record shown above. The command prints transaction IDs, stops the node, and removes the temporary wallet and ledger files on exit. [Transaction example](tests/m2/testnet/spend.py)

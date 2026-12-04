@@ -62,6 +62,7 @@ jobs:
           sh scripts/m2-setup-oracle "$RUNNER_TEMP/m2-tools"
           export PATH="$RUNNER_TEMP/m1-tools:$RUNNER_TEMP/m2-tools:$PATH"
           alr -n exec -- scripts/m2-check
+          alr -n exec -- python3 tests/m2/payment_record_check.py
       - name: Verify signed spends on a disposable Conway network
         shell: bash
         run: |
