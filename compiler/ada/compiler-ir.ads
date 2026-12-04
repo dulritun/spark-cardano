@@ -1,7 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Compiler.IR (spec)
---  Abstract: Defines the typed expression nodes and bindings in a compiled
---    function.
+--  Abstract: Defines the compiler's intermediate representation (IR), the
+--    typed form of an Ada function used to generate Untyped Plutus Core (UPLC).
 
 with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
