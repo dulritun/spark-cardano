@@ -28,7 +28,10 @@ package body Compiler.Frontend is
    -- Type_Name --
    ---------------
    function Type_Name (T : Scalar_Type) return String is
-     (if T = Int_Type then "integer" else "boolean");
+     (case T is
+         when Int_Type    => "integer",
+         when Ledger_Type => "Big_Integer",
+         when Bool_Type   => "boolean");
 
    ----------------------
    -- Valid_Separators --
@@ -68,6 +71,19 @@ package body Compiler.Frontend is
       Function_Name : Unbounded_String;
       Depth : Natural := 0;
       Max_Nesting : constant := 256;
+      With_Ledger : Boolean := False;
+      Use_Ledger  : Boolean := False;
+
+      --  A decimal literal may denote either numeric type. Retain the source
+      --  span until an enclosing arithmetic operand, result, parameter or
+      --  declaration supplies its type. Nodes are in operand-first order.
+      type Numeric_Context is record
+         Origin   : Span;
+         First    : Natural;
+         Negative : Boolean;
+      end record;
+      package Context_Vectors is new Ada.Containers.Vectors (Positive, Numeric_Context);
+      Contexts : Context_Vectors.Vector;
 
       ----------
       -- Text --
@@ -138,6 +154,71 @@ package body Compiler.Frontend is
          Advance;
       end Expect;
 
+      --------------------
+      -- Ledger_Package --
+      --------------------
+      procedure Ledger_Package is
+      begin
+         Expect ("ada");
+         Expect (".");
+         Expect ("numerics");
+         Expect (".");
+         Expect ("big_numbers");
+         Expect (".");
+         Expect ("big_integers");
+      end Ledger_Package;
+
+      -------------------
+      -- Read_Contexts --
+      -------------------
+      procedure Read_Contexts is
+         Is_With : Boolean;
+         Is_Type : Boolean;
+      begin
+         while Token in "with" | "use" loop
+            Is_With := Token = "with";
+            Advance;
+            Is_Type := not Is_With and then Token = "type";
+            if Is_Type then
+               Advance;
+            end if;
+            Ledger_Package;
+            if Is_With then
+               With_Ledger := True;
+            elsif Is_Type then
+               Expect (".");
+               Expect ("big_integer");
+            else
+               Use_Ledger := True;
+            end if;
+            Expect (";");
+         end loop;
+      end Read_Contexts;
+
+      ---------------------
+      -- Following_Token --
+      ---------------------
+      function Following_Token return String is
+         Lookahead : Positive := Cursor;
+         Following : Span;
+      begin
+         Compiler.Lexer.Next (Source, Lookahead, Following.First, Following.After);
+         return Text (Following);
+      end Following_Token;
+
+      ----------------------
+      -- Qualified_Ledger --
+      ----------------------
+      function Qualified_Ledger return Boolean is
+      begin
+         if With_Ledger and then Token = "ada" and then Following_Token = "." then
+            Ledger_Package;
+            Expect (".");
+            return True;
+         end if;
+         return False;
+      end Qualified_Ledger;
+
       --------------
       -- New_Name --
       --------------
@@ -160,14 +241,17 @@ package body Compiler.Frontend is
       -- Read_Type --
       ---------------
       function Read_Type return Scalar_Type is
+         Qualified : constant Boolean := Qualified_Ledger;
          T : Scalar_Type;
       begin
-         if Token = "integer" then
+         if (Use_Ledger or else Qualified) and then Token = "big_integer" then
+            T := Ledger_Type;
+         elsif not Qualified and then Token = "integer" then
             T := Int_Type;
-         elsif Token = "boolean" then
+         elsif not Qualified and then Token = "boolean" then
             T := Bool_Type;
          else
-            Fail (Current.First, "expected type Integer or Boolean");
+            Fail (Current.First, "expected type Integer, Boolean, or imported Big_Integer");
          end if;
          Advance;
          return T;
@@ -189,20 +273,116 @@ package body Compiler.Frontend is
       ------------
       -- Append --
       ------------
-      function Append (Item : Node) return Positive is
+      function Append
+        (Item : Node; Origin : Span := (1, 1); First : Natural := 0;
+         Negative : Boolean := False) return Positive is
       begin
          P.Nodes.Append (Item);
+         Contexts.Append (Numeric_Context'(Origin, First, Negative));
          return P.Nodes.Last_Index;
       end Append;
+
+      -------------------
+      -- Typed_Literal --
+      -------------------
+      function Typed_Literal (Info : Numeric_Context; T : Scalar_Type) return Node is
+         Digits_Text : constant String := Text (Info.Origin);
+         Decimal     : Unbounded_String;
+         Parsed      : Compiler.Arithmetic.Checked_Integer;
+      begin
+         if not Valid_Separators (Digits_Text) then
+            Fail (Info.Origin.First, "invalid decimal integer literal");
+         end if;
+         if T = Int_Type then
+            Parsed := Compiler.Lexer.Decimal (Digits_Text, Info.Negative);
+            if not Parsed.Valid then
+               Fail (Info.Origin.First, "integer literal outside signed 32-bit range");
+            end if;
+            return (Kind => Int_Literal, Typ => T, Value => Parsed.Value, others => <>);
+         end if;
+         for C of Digits_Text loop
+            if C /= '_' and then (C /= '0' or else Length (Decimal) /= 0) then
+               Append (Decimal, C);
+            end if;
+         end loop;
+         if Length (Decimal) = 0 then
+            Decimal := To_Unbounded_String ("0");
+         elsif Info.Negative then
+            Insert (Decimal, 1, "-");
+         end if;
+         P.Literals.Append (Decimal);
+         return (Kind => Big_Literal, Typ => T, Symbol => P.Literals.Last_Index,
+                 others => <>);
+      end Typed_Literal;
+
+      ----------------------
+      -- Typed_Arithmetic --
+      ----------------------
+      function Typed_Arithmetic (N : Node; Pos : Positive) return Node is
+         L : constant Node := P.Nodes.Element (N.A);
+         R_Value : Integer := 0;
+         Operation : Compiler.Arithmetic.Operation;
+         Folded : Compiler.Arithmetic.Checked_Integer;
+      begin
+         if N.Typ = Ledger_Type then
+            return N;
+         elsif N.Kind = Div_Op then
+            Fail (Pos, "unsupported operator '/' for Integer");
+         elsif N.Kind = Rem_Op then
+            Fail (Pos, "unsupported operator 'rem' for Integer");
+         end if;
+         if L.Kind /= Int_Literal or else
+           (N.B /= 0 and then P.Nodes.Element (N.B).Kind /= Int_Literal)
+         then
+            return N;
+         end if;
+         if N.B /= 0 then
+            R_Value := P.Nodes.Element (N.B).Value;
+         end if;
+         case N.Kind is
+            when Add_Op => Operation := Compiler.Arithmetic.Plus;
+            when Sub_Op => Operation := Compiler.Arithmetic.Minus;
+            when Mul_Op => Operation := Compiler.Arithmetic.Multiply;
+            when Neg_Op => Operation := Compiler.Arithmetic.Negation;
+            when others => raise Program_Error;
+         end case;
+         Folded := Compiler.Arithmetic.Fold (Operation, L.Value, R_Value);
+         if not Folded.Valid then
+            Fail (Pos, "static arithmetic outside signed 32-bit range");
+         end if;
+         return (Kind => Int_Literal, Typ => Int_Type, Value => Folded.Value, others => <>);
+      end Typed_Arithmetic;
 
       ------------------
       -- Require_Type --
       ------------------
       procedure Require_Type (Expr : Positive; T : Scalar_Type; Pos : Positive) is
-         Actual : constant Scalar_Type := P.Nodes.Element (Expr).Typ;
+         First : constant Natural := Contexts.Element (Expr).First;
+         N     : Node;
+         Info  : Numeric_Context;
       begin
-         if Actual /= T then
-            Fail (Pos, "expected " & Type_Name (T) & ", found " & Type_Name (Actual));
+         if First /= 0 and then T /= Bool_Type then
+            --  Resolve each still-untyped node once, bottom up. A flat source
+            --  arithmetic chain therefore never recurses to resolve literals.
+            for I in First .. Expr loop
+               Info := Contexts.Element (I);
+               if Info.First /= 0 then
+                  N := P.Nodes.Element (I);
+                  N.Typ := T;
+                  if N.Kind = Int_Literal then
+                     N := Typed_Literal (Info, T);
+                  else
+                     N := Typed_Arithmetic (N, Info.Origin.First);
+                  end if;
+                  P.Nodes.Replace_Element (I, N);
+                  Info.First := 0;
+                  Contexts.Replace_Element (I, Info);
+               end if;
+            end loop;
+         end if;
+         if P.Nodes.Element (Expr).Typ /= T then
+            Fail (Pos, "expected " & Type_Name (T) & ", found " &
+                  Type_Name (P.Nodes.Element (Expr).Typ));
          end if;
       end Require_Type;
 
@@ -210,17 +390,11 @@ package body Compiler.Frontend is
       -- Integer_Literal --
       ---------------------
       function Integer_Literal (Negative : Boolean := False) return Positive is
-         Parsed : constant Compiler.Arithmetic.Checked_Integer := Compiler.Lexer.Decimal (Token, Negative);
+         Origin : constant Span := Current;
       begin
-         if not Parsed.Valid then
-            if not Valid_Separators (Token) then
-               Fail (Current.First, "invalid decimal integer literal");
-            end if;
-            Fail (Current.First, "integer literal outside signed 32-bit range");
-         end if;
          Advance;
-         return Append ((Kind => Int_Literal, Typ => Int_Type,
-                         Value => Parsed.Value, others => <>));
+         return Append ((Kind => Int_Literal, Typ => Int_Type, others => <>),
+                        Origin, P.Nodes.Last_Index + 1, Negative);
       end Integer_Literal;
 
       ----------------
@@ -228,37 +402,24 @@ package body Compiler.Frontend is
       ----------------
       function Arithmetic (Op : Op_Kind; Left : Positive; Right : Natural;
                            Pos : Positive) return Positive is
-         L : constant Node := P.Nodes.Element (Left);
-         Static : Boolean := L.Kind = Int_Literal;
-         R_Value : Integer := 0;
-         Fold_Op : Compiler.Arithmetic.Operation;
+         First : constant Natural := Contexts.Element (Left).First;
+         Typ   : Scalar_Type := P.Nodes.Element (Left).Typ;
+         N     : Node := (Kind => Op, Typ => Typ, A => Left, B => Right, others => <>);
       begin
-         Require_Type (Left, Int_Type, Pos);
-         if Right /= 0 then
-            Require_Type (Right, Int_Type, Pos);
-            Static := Static and then P.Nodes.Element (Right).Kind = Int_Literal;
-            R_Value := P.Nodes.Element (Right).Value;
+         if First /= 0 and then (Right = 0 or else Contexts.Element (Right).First /= 0) then
+            return Append (N, (Pos, Pos), First);
          end if;
-         if Static then
-            case Op is
-               when Add_Op => Fold_Op := Compiler.Arithmetic.Plus;
-               when Sub_Op => Fold_Op := Compiler.Arithmetic.Minus;
-               when Mul_Op => Fold_Op := Compiler.Arithmetic.Multiply;
-               when Neg_Op => Fold_Op := Compiler.Arithmetic.Negation;
-               when others => raise Program_Error;
-            end case;
-            declare
-               Result : constant Compiler.Arithmetic.Checked_Integer :=
-                 Compiler.Arithmetic.Fold (Fold_Op, L.Value, R_Value);
-            begin
-               if not Result.Valid then
-                  Fail (Pos, "static arithmetic outside signed 32-bit range");
-               end if;
-               return Append ((Kind => Int_Literal, Typ => Int_Type,
-                               Value => Result.Value, others => <>));
-            end;
+         if First /= 0 then
+            Typ := P.Nodes.Element (Right).Typ;
+            Require_Type (Left, Typ, Pos);
+            N.Typ := Typ;
          end if;
-         return Append ((Kind => Op, Typ => Int_Type, A => Left, B => Right, others => <>));
+         if Typ = Bool_Type then
+            Fail (Pos, "arithmetic requires Integer or Big_Integer");
+         elsif Right /= 0 then
+            Require_Type (Right, Typ, Pos);
+         end if;
+         return Append (Typed_Arithmetic (N, Pos));
       end Arithmetic;
 
       function Expression return Positive;
@@ -267,11 +428,43 @@ package body Compiler.Frontend is
       -- Primary --
       -------------
       function Primary return Positive is
+         Qualified : constant Boolean := Qualified_Ledger;
          Word : constant String := Token;
          Pos : constant Positive := Current.First;
+         Ledger_Name : constant Boolean := Qualified or else
+           (Use_Ledger and then Word /= To_String (Function_Name) and then not Names.Contains (Word));
          Expr : Positive;
       begin
-         if Word = "(" then
+         if Ledger_Name and then Word = "big_integer" and then Following_Token = "'" then
+            Enter_Nesting (Pos);
+            Advance;
+            Expect ("'");
+            Expect ("(");
+            Expr := Expression;
+            Require_Type (Expr, Ledger_Type, Pos);
+            Expect (")");
+            Depth := Depth - 1;
+            return Expr;
+         elsif Ledger_Name and then Word in "to_big_integer" | "to_integer"
+         then
+            declare
+               Widen : constant Boolean := Word = "to_big_integer";
+            begin
+               Enter_Nesting (Pos);
+               Advance;
+               Expect ("(");
+               Expr := Expression;
+               Require_Type (Expr, (if Widen then Int_Type else Ledger_Type), Pos);
+               Expect (")");
+               Depth := Depth - 1;
+               return Append
+                 ((Kind => (if Widen then Widen_Op else Narrow_Op),
+                   Typ => (if Widen then Ledger_Type else Int_Type),
+                   A => Expr, others => <>));
+            end;
+         elsif Qualified then
+            Fail (Pos, "unsupported member of Ada.Numerics.Big_Numbers.Big_Integers");
+         elsif Word = "(" then
             Enter_Nesting (Pos);
             Advance;
             Expr := Expression;
@@ -327,26 +520,17 @@ package body Compiler.Frontend is
       function Term return Positive is
          Left : Positive := Factor;
          Pos, Right : Positive;
+         Op : Op_Kind;
       begin
-         while Token = "*" loop
+         while Token in "*" | "/" | "rem" loop
             Pos := Current.First;
+            Op := (if Token = "*" then Mul_Op elsif Token = "/" then Div_Op else Rem_Op);
             Advance;
             Right := Factor;
-            Left := Arithmetic (Mul_Op, Left, Right, Pos);
+            Left := Arithmetic (Op, Left, Right, Pos);
          end loop;
          return Left;
       end Term;
-
-      -------------------------
-      -- Followed_By_Product --
-      -------------------------
-      function Followed_By_Product return Boolean is
-         Lookahead : Positive := Cursor;
-         Following : Span;
-      begin
-         Compiler.Lexer.Next (Source, Lookahead, Following.First, Following.After);
-         return Text (Following) = "*";
-      end Followed_By_Product;
 
       ---------
       -- Sum --
@@ -364,12 +548,15 @@ package body Compiler.Frontend is
             --  An isolated signed literal can represent Integer'First. When
             --  a product follows, Ada applies the sign to the entire term.
             if Negative and then Current.First < Current.After
-              and then Source (Current.First) in '0' .. '9' and then not Followed_By_Product
+              and then Source (Current.First) in '0' .. '9'
+              and then Following_Token not in "*" | "/" | "rem"
             then
                Left := Integer_Literal (Negative => True);
             else
                Left := Term;
-               Require_Type (Left, Int_Type, Pos);
+               if P.Nodes.Element (Left).Typ = Bool_Type then
+                  Fail (Pos, "a unary sign requires Integer or Big_Integer");
+               end if;
                if Negative then
                   Left := Arithmetic (Neg_Op, Left, 0, Pos);
                end if;
@@ -384,7 +571,7 @@ package body Compiler.Frontend is
             Right := Term;
             Left := Arithmetic (Op, Left, Right, Pos);
          end loop;
-         if Token in "/" | "**" | "mod" | "rem" then
+         if Token in "**" | "mod" then
             Fail (Current.First, "unsupported operator '" & Token & "'");
          end if;
          return Left;
@@ -417,8 +604,11 @@ package body Compiler.Frontend is
          end if;
          Advance;
          Right := Sum;
+         if Contexts.Element (Left).First /= 0 then
+            Require_Type (Left, P.Nodes.Element (Right).Typ, Pos);
+         end if;
          Require_Type (Right, P.Nodes.Element (Left).Typ, Pos);
-         if Op not in Eq_Op | Ne_Op then
+         if Op not in Eq_Op | Ne_Op and then P.Nodes.Element (Left).Typ = Bool_Type then
             Require_Type (Left, Int_Type, Pos);
          end if;
          return Append ((Kind => Op, Typ => Bool_Type, A => Left, B => Right, others => <>));
@@ -562,6 +752,7 @@ package body Compiler.Frontend is
          end if;
       end loop;
       Advance;
+      Read_Contexts;
       Expect ("function");
       declare
          Item : constant Span := New_Name;

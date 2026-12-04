@@ -60,7 +60,8 @@ package body Compiler.Lowering is
       Output : Unbounded_String;
       Stack  : Piece_Vectors.Vector;
       Needs_Check : constant Boolean :=
-        (for some N of P.Nodes => N.Kind in Add_Op | Sub_Op | Mul_Op | Neg_Op);
+        (for some N of P.Nodes =>
+           N.Typ = Int_Type and then N.Kind in Add_Op | Sub_Op | Mul_Op | Neg_Op | Narrow_Op);
 
       ---------
       -- Put --
@@ -153,18 +154,38 @@ package body Compiler.Lowering is
          case N.Kind is
             when Int_Literal =>
                Put ("(con integer " & Decimal (N.Value) & ")");
+            when Big_Literal =>
+               Put ("(con integer " & To_String (P.Literals (N.Symbol)) & ")");
             when Bool_Literal =>
                Put ((if N.Value = 1 then True_Term else False_Term));
             when Variable =>
                Put (Binder (N.Symbol));
-            when Add_Op =>
-               Binary ("[checked [(builtin addInteger) ", N.A, " ", N.B, "]]");
-            when Sub_Op =>
-               Binary ("[checked [(builtin subtractInteger) ", N.A, " ", N.B, "]]");
-            when Mul_Op =>
-               Binary ("[checked [(builtin multiplyInteger) ", N.A, " ", N.B, "]]");
-            when Neg_Op =>
-               Unary ("[checked [(builtin subtractInteger) (con integer 0) ", N.A, "]]");
+            when Add_Op | Sub_Op | Mul_Op | Div_Op | Rem_Op | Neg_Op =>
+               declare
+                  Builtin : constant String :=
+                    (case N.Kind is
+                        when Add_Op => "addInteger",
+                        when Sub_Op | Neg_Op => "subtractInteger",
+                        when Mul_Op => "multiplyInteger",
+                        --  Ada rounds division towards zero and gives rem
+                        --  the dividend's sign. Both builtins fail on zero.
+                        when Div_Op => "quotientInteger",
+                        when Rem_Op => "remainderInteger",
+                        when others => raise Program_Error);
+                  Prefix : constant String := (if N.Typ = Int_Type then "[checked " else "")
+                    & "[(builtin " & Builtin & ") ";
+                  Suffix : constant String := (if N.Typ = Int_Type then "]]" else "]");
+               begin
+                  if N.Kind = Neg_Op then
+                     Unary (Prefix & "(con integer 0) ", N.A, Suffix);
+                  else
+                     Binary (Prefix, N.A, " ", N.B, Suffix);
+                  end if;
+               end;
+            when Widen_Op =>
+               Push (N.A);
+            when Narrow_Op =>
+               Unary ("[checked ", N.A, "]");
             when Not_Op =>
                Unary (Conditional, N.A, Negate_Bool);
             when And_Then_Op =>
@@ -233,6 +254,7 @@ package body Compiler.Lowering is
    begin
       --  Retain the proved single-threshold lowering for precisely x + k.
       if P.Parameters = 1 and then P.Symbols.Last_Index = 1 and then Root.Kind = Add_Op
+        and then Root.Typ = Int_Type
         and then P.Nodes (Root.A).Kind = Variable and then P.Nodes (Root.A).Symbol = 1
         and then P.Nodes (Root.B).Kind = Int_Literal and then P.Nodes (Root.B).Value >= 0
       then

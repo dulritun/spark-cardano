@@ -4,12 +4,32 @@
 --    result type.
 
 package body Compiler.IR.Validation with SPARK_Mode is
+   -----------------------
+   -- Canonical_Decimal --
+   -----------------------
+   function Canonical_Decimal (Text : String) return Boolean is
+      First_Digit : Integer := Text'First;
+   begin
+      if Text = "0" then
+         return True;
+      elsif Text'Length = 0 then
+         return False;
+      elsif Text (First_Digit) = '-' then
+         if First_Digit = Text'Last then
+            return False;
+         end if;
+         First_Digit := First_Digit + 1;
+      end if;
+      return Text (First_Digit) in '1' .. '9' and then
+        (for all I in First_Digit .. Text'Last => Text (I) in '0' .. '9');
+   end Canonical_Decimal;
+
    -----------------
    -- Well_Formed --
    -----------------
    function Well_Formed
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
-      Result_Type : Scalar_Type) return Boolean
+      Result_Type : Scalar_Type; Literal_Count : Natural := 0) return Boolean
    is
       --  Highest binding referenced anywhere in a node's expression.
       type Scope_Array is array (Positive range <>) of Natural;
@@ -25,13 +45,13 @@ package body Compiler.IR.Validation with SPARK_Mode is
          declare
             N : constant Node := Nodes (I);
          begin
-            if (N.Kind /= Variable and then N.Symbol /= 0)
+            if (N.Kind not in Variable | Big_Literal and then N.Symbol /= 0)
               or else (N.Kind not in Int_Literal | Bool_Literal and then N.Value /= 0)
             then
                return False;
             end if;
             case N.Kind is
-               when Int_Literal | Bool_Literal | Variable =>
+               when Int_Literal | Bool_Literal | Big_Literal | Variable =>
                   if N.A /= 0 or else N.B /= 0 or else N.C /= 0 then
                      return False;
                   end if;
@@ -44,6 +64,10 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         if N.Typ /= Bool_Type or else N.Value not in 0 .. 1 then
                            return False;
                         end if;
+                     when Big_Literal =>
+                        if N.Typ /= Ledger_Type or else N.Symbol not in 1 .. Literal_Count then
+                           return False;
+                        end if;
                      when Variable =>
                         if N.Symbol not in Symbols'Range or else Symbols (N.Symbol).Typ /= N.Typ then
                            return False;
@@ -51,13 +75,25 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         Scope (I) := N.Symbol;
                      when others => null;
                   end case;
-               when Neg_Op | Not_Op =>
+               when Neg_Op | Not_Op | Widen_Op | Narrow_Op =>
                   if N.A not in 1 .. I - 1 or else N.B /= 0 or else N.C /= 0
-                    or else Nodes (N.A).Typ /= N.Typ
-                    or else N.Typ /= (if N.Kind = Neg_Op then Int_Type else Bool_Type)
                   then
                      return False;
                   end if;
+                  declare
+                     Operand : constant Scalar_Type := Nodes (N.A).Typ;
+                     Typed : constant Boolean :=
+                       (case N.Kind is
+                           when Neg_Op => N.Typ = Operand and then N.Typ in Int_Type | Ledger_Type,
+                           when Not_Op => N.Typ = Bool_Type and then Operand = Bool_Type,
+                           when Widen_Op => N.Typ = Ledger_Type and then Operand = Int_Type,
+                           when Narrow_Op => N.Typ = Int_Type and then Operand = Ledger_Type,
+                           when others => False);
+                  begin
+                     if not Typed then
+                        return False;
+                     end if;
+                  end;
                   Scope (I) := Scope (N.A);
                when If_Op =>
                   if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C not in 1 .. I - 1
@@ -75,7 +111,11 @@ package body Compiler.IR.Validation with SPARK_Mode is
                   end if;
                   case N.Kind is
                      when Add_Op | Sub_Op | Mul_Op =>
-                        if N.Typ /= Int_Type or else Nodes (N.A).Typ /= Int_Type then
+                        if N.Typ not in Int_Type | Ledger_Type or else Nodes (N.A).Typ /= N.Typ then
+                           return False;
+                        end if;
+                     when Div_Op | Rem_Op =>
+                        if N.Typ /= Ledger_Type or else Nodes (N.A).Typ /= Ledger_Type then
                            return False;
                         end if;
                      when And_Then_Op | Or_Else_Op =>
@@ -87,7 +127,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                            return False;
                         end if;
                      when Lt_Op | Le_Op | Gt_Op | Ge_Op =>
-                        if N.Typ /= Bool_Type or else Nodes (N.A).Typ /= Int_Type then
+                        if N.Typ /= Bool_Type or else Nodes (N.A).Typ not in Int_Type | Ledger_Type then
                            return False;
                         end if;
                      when others => null;

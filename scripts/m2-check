@@ -90,7 +90,7 @@ def check_compiler(work):
     ledger(work, envelope, "datum below Integer'First", {"int": -(2**31)-1}, {"int": 0}, "evaluation")
     previous = envelope.read_bytes()
     result = build(work, ROOT / "tests/project/contracts.gpr", "Increment", envelope, check=False)
-    if (result.returncode == 0 or "must take two Integer parameters" not in result.stderr
+    if (result.returncode == 0 or "must take two integer parameters" not in result.stderr
             or envelope.read_bytes() != previous):
         raise RuntimeError(f"wrong-signature entry did not preserve the existing output\n{result.stderr}")
 
@@ -98,6 +98,31 @@ def check_compiler(work):
     ledger(work, envelope, "product at spending limit", {"int": 4}, {"int": 25}, "accepted")
     ledger(work, envelope, "product above spending limit", {"int": 4}, {"int": 26}, "evaluation")
     ledger(work, envelope, "signed product overflow", {"int": 65536}, {"int": 65536}, "evaluation")
+
+
+def check_ledger_integers(work):
+    envelope = work / "ledger-matches.plutus"
+    build(work, TESTS / "contracts.gpr", "Ledger_Matches", envelope)
+    for value in (3_000_000_000, 1_800_000_000_000, -(2**100), 2**100):
+        ledger(work, envelope, "matching ledger integers", {"int": value}, {"int": value}, "accepted")
+    ledger(work, envelope, "distinct ledger integers", {"int": 2**100}, {"int": 2**100 + 1}, "evaluation")
+    ledger(work, envelope, "wrong datum kind", {"bytes": "00"}, {"int": 0}, "evaluation")
+    ledger(work, envelope, "wrong redeemer kind", {"int": 0}, {"list": []}, "evaluation")
+    ledger(work, envelope, "absent ledger datum", None, {"int": 0}, "evaluation")
+    ledger(work, envelope, "wrong purpose", None, {"int": 0}, "evaluation", "--purpose", "mint")
+
+    # An unused Integer argument must still be range-checked at the boundary.
+    source = work / "mixed.adb"
+    for datum_type, redeemer_type in (("Integer", "Big_Integer"), ("Big_Integer", "Integer")):
+        source.write_text(
+            "with Ada.Numerics.Big_Numbers.Big_Integers; use Ada.Numerics.Big_Numbers.Big_Integers;\n"
+            f"function Mixed (Datum : {datum_type}; Redeemer : {redeemer_type}) return Boolean is\n"
+            "begin return True; end Mixed;\n", encoding="ascii")
+        run(work, ["spc", source, "--target", "plutus-v3-spending", "-o", envelope])
+        datum = 2**80 if datum_type == "Big_Integer" else 7
+        redeemer = 2**80 if redeemer_type == "Big_Integer" else 7
+        ledger(work, envelope, "mixed-width input", {"int": datum}, {"int": redeemer}, "accepted")
+        ledger(work, envelope, "out-of-range Integer input", {"int": 2**80}, {"int": 2**80}, "evaluation")
 
 
 def check_nonunit(work):
@@ -145,6 +170,7 @@ def main():
                    "--steps", str(step_limit), "--memory", str(memory_limit))
         raw_cases = check_contexts(work, envelope, accepted["scriptHash"])
         check_compiler(work)
+        check_ledger_integers(work)
         check_nonunit(work)
         print(f"Plutus V3 spending evaluator accepted matching integers using "
               f"{accepted['steps']} steps and {accepted['memory']} memory units.")

@@ -109,3 +109,13 @@ On Apple Silicon macOS, `alr -n exec -- scripts/m2-testnet-check` compiled `Datu
 | Redeemer `7` | The node accepted the spend. The confirmed transaction returned 9 test ada to the wallet after a 1 test ada fee. The original script output was consumed and the collateral remained available. |
 
 The launcher creates fresh genesis keys and transaction IDs on every run. The recorded evidence comes from a private network. [Reproduction instructions](../README.md#run-a-signed-lock-and-spend-on-a-local-cardano-network)
+
+## Arbitrary-precision ledger integers
+
+`alr -n exec -- scripts/ledger-integer-check` compared 43 cases across eight Ada functions using native GNAT and the UPLC CEK evaluator. Cases cover 3,000,000,000 lovelace, a deadline of 1,800,000,000,000 milliseconds, operands wider than 64 bits, signed division and remainder, evaluated and skipped zero divisors, and narrowing at and beyond the signed 32-bit limits. The native harness builds GNAT's installed big-integer runtime with its range precondition enabled. The UPLC lowering emits an explicit narrowing check. [Differential suite](../scripts/ledger-integer-check)
+
+GNATprove discharged the source-level postcondition `To_Integer (To_Big_Integer (X)) = X` for every input of type `Integer`. The compiler proof run discharged 111 checks, including the postcondition for validating decimal literals in the intermediate representation. Arithmetic lowering and decoding have differential and ledger execution evidence. [Round-trip specification](../tests/ledger-integers/proof/ledger_round_trip.ads) · [Compiler proof checks](../scripts/m1-check)
+
+`alr -n exec -- scripts/m2-check` exercises V3 spending arguments with independent widths for the datum and redeemer. Equal values at ±2¹⁰⁰ succeed with two ledger-integer parameters. A parameter declared as `Integer` rejects an out-of-range value even when the predicate ignores that parameter. [Offline ledger cases](../scripts/m2-check)
+
+`alr -n exec -- scripts/m2-testnet-check` also locks 10 test ada with inline datum `1800000000000`. The local node rejected redeemer `1799999999999` and preserved the locked output and collateral. It confirmed the matching spend, consumed the locked output and paid 9 test ada to the temporary wallet. [Signed transaction driver](../tests/m2/testnet/spend.py)
