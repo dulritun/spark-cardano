@@ -39,3 +39,12 @@ Track `AGENTS.md`, `.gitignore`, the Alire manifest (`alire.toml`), `*.gpr` proj
 ## Commits and Pull Requests
 
 Use a short, descriptive commit subject such as `Document compiler prerequisites`. In the pull request, explain what changed, why it matters, and how you verified it. Link a related issue when one exists.
+
+### Cardano network tests before merge
+
+Every pull request must pass the required GitHub `verify` check and both Cardano network stages below, in order, before merging into `main`. Exercise the behavior changed by the PR. For a documentation-only change, use the existing signed lock-and-spend test.
+
+1. **Local Cardano network.** Build from the candidate commit and run `alr -n exec -- scripts/m2-testnet-check` on a disposable Conway node. Confirm the expected ledger outcomes locally before starting the public test.
+2. **Public Cardano Preview testnet.** Run the same ledger scenarios with the same compiled scripts on the live Preview network (network magic `2`) using test ADA. Confirm successful transactions on-chain. For an expected rejection, record the Preview evaluation or submission result.
+
+Record the tested commit, local results, and public Preview evidence in the PR, including transaction IDs for confirmed transactions. Keep the PR open until both stages pass for the code being merged.
