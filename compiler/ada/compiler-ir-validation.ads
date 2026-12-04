@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.IR.Validation (spec)
+--  Abstract: Specifies the well-formedness check for typed IR nodes and
+--    bindings.
+
 package Compiler.IR.Validation with SPARK_Mode is
    type Node_Array is array (Positive range <>) of Node;
    type Binding_Shape is record

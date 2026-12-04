@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# File: m2-testnet-check
+# Abstract: Start a local Conway node and test signed spends with a compiled validator.
+
 """Build the example validator and exercise a signed spend on a fresh local node."""
 
 import json

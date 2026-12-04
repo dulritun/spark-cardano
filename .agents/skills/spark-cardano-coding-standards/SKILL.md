@@ -1,9 +1,24 @@
 ---
 name: spark-cardano-coding-standards
-description: Apply spark-cardano's conventions when writing or reviewing Ada/SPARK code, generating Ada API documentation, or recording a new project coding standard.
+description: Apply spark-cardano's source file header and licensing conventions, Ada/SPARK coding standards, and GNATdoc guidance when writing or reviewing project code.
 ---
 
 # spark-cardano coding standards
+
+## Source file headers
+
+Begin each project-owned source file, including tests, examples, scripts, GPR projects, build manifests, and CI workflows, with an unboxed comment header. Put `SPDX-License-Identifier: Apache-2.0` first, then identify the unit, project, or file and give a one- or two-sentence abstract describing its purpose. Leave a blank line after the header. In Ada specs, describe the interface. In bodies, describe the implementation.
+
+```ada
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Lowering (body)
+--  Abstract: Lowers typed IR to UPLC while preserving checked arithmetic and
+--    Ada evaluation order.
+```
+
+Use `Unit: Name (spec)` for `.ads`, `Unit: Name (body)` for `.adb`, and `Project: Name` for `.gpr`. Place Ada and GPR headers before context clauses. For Python, shell, TOML, and YAML, use `#` comments and `File: basename`. Keep the shebang first and any required encoding declaration in its original position.
+
+Preserve upstream license notices on third-party files. The compiler's additional permission for code embedded in generated validators is recorded in the [project README](../../../README.md#permission-for-generated-validators). Generated artifacts keep their target format.
 
 ## Ada subprogram name boxes
 

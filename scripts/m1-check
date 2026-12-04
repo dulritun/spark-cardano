@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# File: m1-check
+# Abstract: Test compiler diagnostics, proof checks, and native versus UPLC results.
+
 """Compare native GNAT execution with the independent Plutus CEK evaluator."""
 
 import argparse
@@ -142,12 +146,12 @@ def verify_rejections(work, artifact, compile_cmd):
     previous = artifact.read_bytes()
     test_cases = [
         ("illegal.adb", "Ada legality check failed"),
-        ("unsupported.adb", "3:17: unsupported operator '/'"),
-        ("static_product.adb", "3:18: static arithmetic outside signed 32-bit range"),
-        ("product_literal.adb", "3:12: integer literal outside signed 32-bit range"),
-        ("static_intermediate.adb", "3:23: static arithmetic outside signed 32-bit range"),
-        ("named_static.adb", "4:17: static arithmetic outside signed 32-bit range"),
-        ("shadow_name.adb", "2:4: shadowing predefined name 'true' is unsupported"),
+        ("unsupported.adb", "7:17: unsupported operator '/'"),
+        ("static_product.adb", "7:18: static arithmetic outside signed 32-bit range"),
+        ("product_literal.adb", "7:12: integer literal outside signed 32-bit range"),
+        ("static_intermediate.adb", "7:23: static arithmetic outside signed 32-bit range"),
+        ("named_static.adb", "8:17: static arithmetic outside signed 32-bit range"),
+        ("shadow_name.adb", "6:4: shadowing predefined name 'true' is unsupported"),
     ]
     for name, diagnostic in test_cases:
         source = TESTS / "rejected" / name

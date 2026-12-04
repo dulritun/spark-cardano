@@ -1,6 +1,14 @@
 # spark-cardano
 This project aims to build a high-assurance Ada/SPARK toolchain targeting Cardano’s Untyped Plutus Core (UPLC). The compiler is written in Ada with SPARK-checked components. It emits closed textual UPLC by default and can package a two-integer predicate as a Plutus V3 spending validator.
 
+## License
+
+The compiler and other project-owned source files are licensed under the [Apache License, Version 2.0](LICENSE).
+
+### Permission for generated validators
+
+The spark-cardano copyright holders grant you additional permission to use, copy, modify, sublicense, and distribute project-owned code that the compiler embeds in a generated validator, including its spending wrapper and arithmetic checks. You may distribute that code as part of the validator under terms of your choice, in textual or serialized form, without including the compiler's license or notices. You choose the license for your own validator source. Third-party material remains subject to its own license.
+
 ## Toolchain setup
 
 Install [Alire 2.1.1](https://github.com/alire-project/alire/releases/tag/v2.1.1) and put `alr` on `PATH`. From the Git checkout, set up an isolated toolchain and run the checks. The setup pins GNAT 16.1.0, the Alire package `gprbuild` 26.0.1, and GNATprove 16.1.0. On macOS, the native build also requires Xcode Command Line Tools.

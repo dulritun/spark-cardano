@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Lowering (spec)
+--  Abstract: Declares UPLC term and program emission for validated compiler
+--    IR.
+
 with Compiler.IR;
 
 package Compiler.Lowering is

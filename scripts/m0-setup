@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# File: m0-setup
+# Abstract: Install the pinned Ada build and proof tools in an isolated directory.
+
 set -eu
 
 if [ "$#" -ne 1 ]; then

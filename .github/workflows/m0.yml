@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: m0.yml
+# Abstract: Run compiler, proof, ledger, and signed-spend checks on Ubuntu.
+
 name: Ada and UPLC checks
 
 on: [push, pull_request, workflow_dispatch]

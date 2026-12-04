@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# File: evaluate.py
+# Abstract: Evaluate a serialized V3 spending script with the offline Conway ledger.
+
 """Evaluate a serialized Plutus V3 script with the offline Conway ledger API."""
 
 import argparse

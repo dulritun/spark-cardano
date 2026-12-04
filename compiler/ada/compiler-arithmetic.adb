@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Arithmetic (body)
+--  Abstract: Evaluates static integer arithmetic and detects results outside
+--    the Integer range.
+
 package body Compiler.Arithmetic with SPARK_Mode is
    pragma Compile_Time_Error
      (Integer'First /= -(2 ** 31) or else Integer'Last /= 2 ** 31 - 1

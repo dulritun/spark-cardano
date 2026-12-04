@@ -1,3 +1,7 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Contracts
+--  Abstract: Selects the two spending predicates for Plutus V3 compilation.
+
 project Contracts is
    for Source_Dirs use ("fixtures");
    for Source_Files use ("datum_matches.adb", "within_budget.adb");

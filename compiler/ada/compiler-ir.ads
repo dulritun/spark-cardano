@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.IR (spec)
+--  Abstract: Defines the typed expression nodes and bindings in a compiled
+--    function.
+
 with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
 

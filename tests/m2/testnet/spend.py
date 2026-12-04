@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: spend.py
+# Abstract: Test accepted and rejected spends against a local Conway node.
+
 """Check a compiled spending validator against the launcher's disposable Conway node."""
 
 import json

@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: gpr_project.py
+# Abstract: Resolve an Ada entry and its source files from a GNAT project.
+
 """Resolve a standalone M1 entry using the pinned GNAT project tools."""
 
 import json

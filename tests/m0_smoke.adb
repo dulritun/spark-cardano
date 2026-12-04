@@ -1,3 +1,7 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: M0_Smoke (body)
+--  Abstract: Checks native increment results and intermediate overflow.
+
 with Ada.Text_IO;
 with M0_Increment;
 

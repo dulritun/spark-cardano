@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Lexer (body)
+--  Abstract: Scans Ada source into token spans and decodes signed decimal
+--    literals.
+
 package body Compiler.Lexer with SPARK_Mode is
    ------------
    -- Letter --

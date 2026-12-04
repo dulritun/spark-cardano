@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Ada_Compiler
+--  Abstract: Builds the native Ada compiler with assertions and overflow
+--    checks.
+
 project Ada_Compiler is
    for Source_Dirs use (".");
    for Object_Dir use "../../obj/ada-compiler";

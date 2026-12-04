@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Lowering (body)
+--  Abstract: Lowers typed IR to UPLC while preserving checked arithmetic and
+--    Ada evaluation order.
+
 with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;

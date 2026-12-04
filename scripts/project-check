@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# File: project-check
+# Abstract: Test GPR entry selection, both CLI names, and output preservation.
+
 """Exercise GPR entry selection and both public compiler commands."""
 
 import os

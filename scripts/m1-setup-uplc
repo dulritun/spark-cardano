@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# File: m1-setup-uplc
+# Abstract: Install the pinned UPLC evaluator after verifying its digest.
+
 set -eu
 
 if [ "$#" -ne 1 ]; then

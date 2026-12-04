@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# File: m0-check
+# Abstract: Build and run the native fixture and verify both proof controls.
+
 set -eu
 export LC_ALL=C
 cd "$(dirname "$0")/.."

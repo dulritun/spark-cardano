@@ -1,3 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.IR.Validation (body)
+--  Abstract: Checks operand types, node references, binding scope and the
+--    result type.
+
 package body Compiler.IR.Validation with SPARK_Mode is
    -----------------
    -- Well_Formed --
