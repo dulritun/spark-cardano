@@ -32,6 +32,14 @@ For a compiler change, include a small input program and its expected result. Fo
 
 Identify the requirement a change implements before editing compiler behavior. Run the relevant tests and, for changes affecting SPARK contracts or proof obligations, run the proof controls. Report the commands used, their results, any unproved obligations, and any checks skipped. Limit proof claims to the properties and code actually verified.
 
+### Automatic Daybreak Blue review after major milestones
+
+As soon as a major milestone is implemented, automatically launch a fresh Daybreak Blue sub-agent (`gpt-daybreak-blue-latest`) from the implementation chat for a read-only security scan and code review. The review can run in parallel with testing. Apply this rule to completed roadmap milestones and substantial features such as a new validator handler, on-chain data decoder, authorization rule, or change to compiler lowering that affects checked behavior.
+
+Give the reviewer the milestone scope, base and candidate commit SHAs, and available test and proof results. Ask it to inspect the diff and affected code paths and report findings by severity and file location, along with what it verified and any gaps. Save the report under `.codex/reports/` and summarize the result and reviewed SHA in the PR.
+
+Resolve merge-blocking findings before merge and have Daybreak Blue recheck fixes and any subsequent security-relevant changes. If the reviewer is unavailable, report the review as pending and keep the milestone PR open until the review is complete.
+
 ## Public Repository Content
 
 Track `AGENTS.md`, `.gitignore`, the Alire manifest (`alire.toml`), `*.gpr` project files, and CI workflows in `.github/workflows/`. Keep the generated `alire/alire.lock` ignored. Pin toolchain versions and any dependency or index revisions used by the build in tracked configuration or documentation. Commit architecture documents, requirements, and verification plans alongside the changes they describe. Keep `.codex/` local for now and exclude generated build and proof artifacts. Review the staged patch for credentials, personal information, private contacts, and proprietary material before publishing.
@@ -39,3 +47,12 @@ Track `AGENTS.md`, `.gitignore`, the Alire manifest (`alire.toml`), `*.gpr` proj
 ## Commits and Pull Requests
 
 Use a short, descriptive commit subject such as `Document compiler prerequisites`. In the pull request, explain what changed, why it matters, and how you verified it. Link a related issue when one exists.
+
+### Cardano network tests before merge
+
+Every pull request must pass the required GitHub `verify` check and both Cardano network stages below, in order, before merging into `main`. Exercise the behavior changed by the PR. For a documentation-only change, use the existing signed lock-and-spend test.
+
+1. **Local Cardano network.** Build from the candidate commit and run `alr -n exec -- scripts/m2-testnet-check` on a disposable Conway node. Confirm the expected ledger outcomes locally before starting the public test.
+2. **Public Cardano Preview testnet.** Run the same ledger scenarios with the same compiled scripts on the live Preview network (network magic `2`) using test ADA. Confirm successful transactions on-chain. For an expected rejection, record the Preview evaluation or submission result.
+
+Record the tested commit, local results, and public Preview evidence in the PR, including transaction IDs for confirmed transactions. Keep the PR open until both stages pass for the code being merged.
