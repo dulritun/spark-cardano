@@ -5,6 +5,7 @@
 
 """Compile the example validators and exercise signed spends on a fresh local node."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -46,6 +47,10 @@ def stop_node(process, timeout=30):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mint-issuer-key", type=Path,
+                        help="reuse a test issuer to verify the same minting policy on another test network")
+    args = parser.parse_args()
     testnet = shutil.which("cardano-testnet")
     if not testnet:
         sys.exit("Install the local node tools with scripts/m2-setup-testnet and add them to PATH.")
@@ -108,6 +113,9 @@ def main():
                                     json.dumps(datum), str(redeemer), json.dumps(rejected)], check=True, env=env)
                 subprocess.run([sys.executable, TESTS / "testnet/escrow.py", work / "native-escrow",
                                 escrow, address, wallet / "utxo.skey"], check=True, env=env)
+                issuer = ["--issuer-key", args.mint_issuer_key.resolve()] if args.mint_issuer_key else []
+                subprocess.run([sys.executable, ROOT / "tests/m6/signed_mint.py", work / "mint-test",
+                                address, wallet / "utxo.skey", *issuer], check=True, env=env)
             finally:
                 stop_node(process)
 

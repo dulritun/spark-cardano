@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # File: plutus_envelope.py
-# Abstract: Encode a Plutus V3 spending script in a Cardano text envelope.
+# Abstract: Encode a Plutus V3 script in a Cardano text envelope.
 
 """Serialize the Ada compiler's V3 program with the pinned Plutus CLI."""
 
@@ -31,9 +31,14 @@ def serialized_code(program):
     return result.stdout.strip()
 
 
-def spending_envelope(program):
+def script_envelope(program, target):
     return json.dumps({
         "type": "PlutusScriptV3",
-        "description": "spark-cardano spending validator",
+        "description": {"plutus-v3-spending": "spark-cardano spending validator",
+                        "plutus-v3-minting": "spark-cardano minting policy"}[target],
         "cborHex": serialized_code(program),
     }, indent=2) + "\n"
+
+
+def spending_envelope(program):
+    return script_envelope(program, "plutus-v3-spending")

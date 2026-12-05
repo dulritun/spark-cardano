@@ -1,6 +1,6 @@
 # SPARK for Cardano
 
-SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a predicate over an integer, byte-string, or record datum and an integer, byte-string, or enumeration redeemer as a Plutus V3 spending validator.
+SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a predicate over an integer, byte-string, or record datum and an integer, byte-string, or enumeration redeemer as a Plutus V3 spending validator. A minting policy can read its own policy ID, test the quantity being issued or burned, and require a deployment-configured signer.
 
 ## License
 
@@ -251,7 +251,25 @@ alr -n exec -- python3 tests/m2/context_frontend_check.py
 alr -n exec -- python3 tests/m5/context_check.py
 alr -n exec -- python3 tests/m5/wire_context_check.py
 alr -n exec -- python3 tests/m5/escrow_ledger.py
+alr -n exec -- python3 tests/m6/mint_context_check.py
+alr -n exec -- python3 tests/m6/mint_ledger.py
 ```
+
+## Compile a Plutus V3 minting policy
+
+The `Issued_Token` example lets an issuer mint one token with redeemer `0` or burn one with redeemer `1`. Each transaction must list the issuer as a required signer and carry the issuer’s signature. The policy ID commits to the issuer’s public payment key hash and the asset name supplied at build time. Changing either parameter produces a different policy ID. [Ada policy](examples/minting/issued_token.adb)
+
+```sh
+issuer_hash=$(cardano-cli address key-hash --payment-verification-key-file issuer.vkey)
+alr -n exec -- spc build examples/minting/minting.gpr --entry Issued_Token \
+  --target plutus-v3-minting --param-bytes "$issuer_hash" --param-bytes 535043 \
+  -o issued_token.plutus
+cardano-cli hash script --script-file issued_token.plutus
+```
+
+Supply `--param-bytes` once for each leading byte-string formal in declaration order. Each takes 0–32 hexadecimal-encoded bytes, with exactly 28 bytes for `Cardano.Contexts.Key_Hash`. Here `535043` encodes the asset name `SPC`. The remaining formals are an integer or enumeration redeemer and a final `Cardano.Contexts.Minting_Context`. A minting policy returns `Boolean`. On-chain, Cardano supplies its single script-context argument with the redeemer and executing policy ID.
+
+`Cardano.Contexts.Mints_Exactly (Ctx, Name, Quantity)` checks that the executing policy’s mint entry contains exactly one asset with the supplied name and signed nonzero quantity. Other policies can mint or burn in the same transaction. The example limits each authorized operation to one unit. The issuer can sign further transactions, so the example has no lifetime supply cap. [Ledger queries](library/cardano-contexts.ads)
 
 ## Run a signed lock and spend on a local Cardano network
 

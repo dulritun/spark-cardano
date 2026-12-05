@@ -1,12 +1,11 @@
 --  SPDX-License-Identifier: Apache-2.0
---  Unit: Compiler.Spending_Context (body)
---  Abstract: Lowers spending-context queries over ledger-provided inputs,
---    outputs, validity intervals and required payment key hashes.
+--  Unit: Compiler.Ledger_Context (body)
+--  Abstract: Lowers queries over ledger-supplied spending and minting contexts.
 
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
 
-package body Compiler.Spending_Context is
+package body Compiler.Ledger_Context is
    use Compiler.IR;
    function "+" (S : String) return Unbounded_String renames To_Unbounded_String;
 
@@ -26,7 +25,8 @@ package body Compiler.Spending_Context is
          when Signed_By_Op         => "signedBy",
          when Before_Deadline_Op   => "beforeDeadline",
          when At_Or_After_Op       => "atOrAfter",
-         when Pays_Own_Value_To_Op => "paysOwnValueTo");
+         when Pays_Own_Value_To_Op => "paysOwnValueTo",
+         when Mints_Exactly_Op     => "mintsExactly");
 
    ------------
    -- Branch --
@@ -185,10 +185,39 @@ package body Compiler.Spending_Context is
         Bind ("expectedAddress", Enterprise_Address, Scan)) & ")";
    end Payout_Search;
 
+   ------------------
+   -- Mint_Matches --
+   ------------------
+   function Mint_Matches return String is
+      --  Compare the entire token map for this policy against the expected
+      --  singleton. Other policies can independently mint or burn in the tx.
+      Expected_Map : constant String :=
+        "[(builtin mapData) [(force (builtin mkCons)) [(builtin mkPairData)" &
+        " [(builtin bData) assetName] [(builtin iData) quantity]]" &
+        " [(builtin mkNilPairData) (con unit ())]]]";
+      Policy : constant String := Checked_Bytes
+        ("[(builtin unBData) [(force (force (builtin fstPair))) item]]", 28);
+      Value : constant String := "[(force (force (builtin sndPair))) item]";
+      Own : constant String := "[(builtin equalsByteString) policy ownPolicy]";
+      --  A second entry for our policy fails even in synthetic raw contexts.
+      No_More : constant String := Apply_List
+        ("remaining", True_Term, Bind ("policy", Policy, Branch (Own, False_Term, Next)));
+      Search : constant String := Apply_List
+        ("[(builtin unMapData) mintData]", False_Term, Bind ("policy", Policy,
+         Branch (Own, Both (Equal_Data (Value, "expectedMap"), "[noMore " & Rest & "]"), Next)));
+      Valid_Name : constant String :=
+        "[(builtin lessThanEqualsInteger) [(builtin lengthOfByteString) assetName] (con integer 32)]";
+   begin
+      return "(lam assetName (lam quantity " &
+        Branch ("[(builtin equalsInteger) quantity " & Zero & "]", False_Term,
+          Both (Valid_Name, Bind ("expectedMap", Expected_Map,
+            Bind ("noMore", "(lam remaining " & No_More & ")", Search)))) & "))";
+   end Mint_Matches;
+
    -----------------
    -- With_Formal --
    -----------------
-   function With_Formal (Used : Query_Set; Continuation : String) return String is
+   function With_Formal (Context : IR.Context_Kind; Used : Query_Set; Continuation : String) return String is
       Fields : Field_Names (1 .. 16);
       Term   : Unbounded_String := +Continuation;
    begin
@@ -203,7 +232,8 @@ package body Compiler.Spending_Context is
                      when Signed_By_Op         => Signer_Search,
                      when Before_Deadline_Op   => Interval_Query (Upper => True),
                      when At_Or_After_Op       => Interval_Query (Upper => False),
-                     when Pays_Own_Value_To_Op => Payout_Search);
+                     when Pays_Own_Value_To_Op => Payout_Search,
+                     when Mints_Exactly_Op     => Mint_Matches);
             begin
                Term := +Bind (Query_Name (Kind), Definition, To_String (Term));
             end;
@@ -219,10 +249,19 @@ package body Compiler.Spending_Context is
          Fields (1) := +"inputData";
          Fields (3) := +"outputData";
       end if;
+      if Used (Mints_Exactly_Op) then
+         Fields (5) := +"mintData";
+      end if;
       Term := +Constructor ("txInfo", "0", Fields, To_String (Term));
+      if Context = Minting then
+         Term := +Constructor ("mintingInfo", "0", (1 => +"policyData"),
+           Bind ("ownPolicy", Checked_Bytes ("[(builtin unBData) policyData]", 28), To_String (Term)));
+         return "(lam mintingContext " & Constructor ("mintingContext", "0",
+           (+"txInfo", +"", +"mintingInfo"), To_String (Term)) & ")";
+      end if;
       Term := +Constructor ("spendingInfo", "1", (+"ownRef", +"datumOption"),
         Constructor ("datumOption", "0", (1 => +""), To_String (Term)));
       return "(lam spendingContext " & Constructor ("spendingContext", "0",
         (+"txInfo", +"", +"spendingInfo"), To_String (Term)) & ")";
    end With_Formal;
-end Compiler.Spending_Context;
+end Compiler.Ledger_Context;

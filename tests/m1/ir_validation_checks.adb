@@ -58,23 +58,43 @@ begin
       Formals : Binding_Array := ((Bytes_Type, 0), (Int_Type, 0));
    begin
       pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type));  --  No context formal.
-      for Kind in Context_Query loop
+      for Kind in Unary_Context_Query loop
          Query (2).Kind := Kind;
          Query (1).Typ := (if Kind in Signed_By_Op | Pays_Own_Value_To_Op then Bytes_Type else Ledger_Type);
          Formals (1).Typ := Query (1).Typ;
-         pragma Assert (Well_Formed (Query, Formals, 2, 2, Bool_Type, Has_Spending_Context => True));
-         pragma Assert (not Well_Formed (Query, Formals, 1, 2, Bool_Type, Has_Spending_Context => True));
+         pragma Assert (Well_Formed (Query, Formals, 2, 2, Bool_Type, Context => Spending));
+         pragma Assert (not Well_Formed (Query, Formals, 1, 2, Bool_Type, Context => Spending));
          Query (1).Typ := Int_Type;
          Formals (1).Typ := Int_Type;
-         pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type, Has_Spending_Context => True));
+         pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type, Context => Spending));
       end loop;
       Formals (1).Typ := Bytes_Type;
       Query (1).Typ := Bytes_Type;
       Query (2).Symbol := 1;  --  Cannot select a different binding for the context.
-      pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type, Has_Spending_Context => True));
+      pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type, Context => Spending));
       Query (2).Symbol := 0;
       Query (2).A := 2;
-      pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type, Has_Spending_Context => True));
+      pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type, Context => Spending));
+   end;
+   declare
+      Query : Node_Array :=
+        ((Kind => Variable, Typ => Bytes_Type, Symbol => 1, others => <>),
+         (Kind => Variable, Typ => Ledger_Type, Symbol => 2, others => <>),
+         (Kind => Mints_Exactly_Op, Typ => Bool_Type, A => 1, B => 2, others => <>));
+      Formals : constant Binding_Array := ((Bytes_Type, 0), (Ledger_Type, 0));
+   begin
+      pragma Assert (Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Minting));
+      pragma Assert (not Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Spending));
+      pragma Assert (not Well_Formed (Query, Formals, 2, 3, Bool_Type));
+      Query (3).B := 1;  --  A byte string cannot be a quantity.
+      pragma Assert (not Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Minting));
+      Query (3).B := 2;
+      Query (3).C := 1;
+      pragma Assert (not Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Minting));
+      Query (3) := (Kind => Signed_By_Op, Typ => Bool_Type, A => 1, others => <>);
+      pragma Assert (Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Minting));
+      Query (3).Kind := Pays_Own_Value_To_Op;
+      pragma Assert (not Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Minting));
    end;
    declare
       Entry_Code : Program;
@@ -86,7 +106,7 @@ begin
       Entry_Code.Nodes.Append (Node'(Kind => Signed_By_Op, Typ => Bool_Type, A => 1, others => <>));
       Entry_Code.Root := 2;
       Entry_Code.Result_Type := Bool_Type;
-      Entry_Code.Has_Spending_Context := True;
+      Entry_Code.Context := Spending;
       pragma Assert (Valid (Entry_Code));
       Entry_Code.Helpers.Append (Helper_Definition'(To_Unbounded_String ("hidden"), Function_Code (Entry_Code)));
       pragma Assert (not Valid (Entry_Code));  --  A helper cannot capture the entry's context.

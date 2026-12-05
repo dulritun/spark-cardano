@@ -96,7 +96,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
       Result_Type : Scalar_Type; Literal_Count, Datum_Fields, Enum_Count : Natural := 0;
       Has_Layout : Boolean := False;
       Calls : Call_Array := (1 .. 0 => <>); Arguments : Argument_Array := (1 .. 0 => 1);
-      Has_Spending_Context : Boolean := False)
+      Context : Context_Kind := No_Context)
       return Boolean
    is
       --  Highest binding referenced anywhere in a node's expression.
@@ -105,10 +105,11 @@ package body Compiler.IR.Validation with SPARK_Mode is
    begin
       if Root not in Nodes'Range or else Nodes (Root).Typ /= Result_Type
         or else Parameters > Symbols'Length or else Datum_Fields > Parameters
-        or else (Has_Spending_Context and then
+        or else (Context = Spending and then
                    (if Datum_Fields = 0 then Parameters /= 2 else Parameters - Datum_Fields /= 1))
+        or else (Context = Minting and then (Datum_Fields /= 0 or else Parameters = 0))
         or else (for some N of Nodes =>
-                   N.Kind in Context_Query and then (not Has_Spending_Context or else N.Typ /= Bool_Type))
+                   N.Kind in Context_Query and then (not Supports (Context, N.Kind) or else N.Typ /= Bool_Type))
         or else (not Has_Layout and then (for some I in 1 .. Datum_Fields =>
                    Symbols (I).Typ not in Int_Type | Ledger_Type))
         or else (for some N of Nodes =>
@@ -176,7 +177,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         Scope (I) := N.Symbol;
                      when others => null;
                   end case;
-               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | Context_Query =>
+               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | Unary_Context_Query =>
                   if N.A not in 1 .. I - 1 or else N.B /= 0 or else N.C /= 0
                   then
                      return False;
@@ -199,6 +200,13 @@ package body Compiler.IR.Validation with SPARK_Mode is
                      end if;
                   end;
                   Scope (I) := Scope (N.A);
+               when Mints_Exactly_Op =>
+                  if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C /= 0
+                    or else Nodes (N.A).Typ /= Bytes_Type or else Nodes (N.B).Typ /= Ledger_Type
+                  then
+                     return False;
+                  end if;
+                  Scope (I) := Natural'Max (Scope (N.A), Scope (N.B));
                when Seq_Op =>
                   if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C /= 0
                     or else N.Typ /= Nodes (N.B).Typ

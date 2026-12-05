@@ -160,7 +160,8 @@ def output_checks(directory):
     assert source.read_bytes() == original and alias.is_symlink()
     output = directory / "existing.json"
     output.write_bytes(b"original blueprint")
-    for args in [[source, "--backend", "python"], [ROOT / "tests/m1/fixtures/increment.adb"]]:
+    for args in [[source, "--backend", "python"], [ROOT / "tests/m1/fixtures/increment.adb"],
+                 [source, "--param-bytes", "01"], [ROOT / "examples/minting/issued_token.adb"]]:
         result = run("spc", *args, "--target", "cip57", "-o", output)
         assert result.returncode and output.read_bytes() == b"original blueprint"
 
