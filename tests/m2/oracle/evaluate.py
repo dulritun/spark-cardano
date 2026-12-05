@@ -47,7 +47,19 @@ def save(path, value):
     return path
 
 
+def required_signer_args(signers):
+    if not isinstance(signers, (list, tuple)):
+        raise ValueError("signers must be a sequence of 28-byte verification key hashes")
+    args = []
+    for signer in signers:
+        if not isinstance(signer, str) or len(signer) != 56 or any(c not in "0123456789abcdefABCDEF" for c in signer):
+            raise ValueError("each required signer must be a 28-byte hexadecimal verification key hash")
+        args.extend(["--required-signer-hash", signer])
+    return args
+
+
 def evaluate(options, work):
+    required = required_signer_args(getattr(options, "signers", ()))
     executable = shutil.which("cardano-cli")
     if executable is None:
         raise ValueError("run scripts/m2-setup-oracle and put its tool directory on PATH")
@@ -108,9 +120,7 @@ def evaluate(options, work):
         build += ["--mint", f"{quantity} {asset}", "--mint-script-file", script,
                   "--mint-redeemer-file", redeemer, "--mint-execution-units", witness_units]
 
-    for signer in getattr(options, "signers", ()):
-        build += ["--required-signer-hash", signer]
-    checked(*build, "--tx-out", tx_out, "--fee", "200000",
+    checked(*build, *required, "--tx-out", tx_out, "--fee", "200000",
             "--protocol-params-file", protocol_file, "--out-file", tx_file)
     utxo = save(work / "utxo.json", {TX_INPUT: tx_input})
     result = run(cli, "conway", "transaction", "calculate-plutus-script-cost", "offline",

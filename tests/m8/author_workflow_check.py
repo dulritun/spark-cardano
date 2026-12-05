@@ -25,14 +25,36 @@ def command(*args, status=0):
     return json.loads(result.stdout)
 
 
-def policy_suite(path, entry, purpose, samples, project=PURPOSE_PROJECT):
+def policy_suite(path, entry, purpose, samples, project=PURPOSE_PROJECT, parameters=("11" * 28,)):
     path.write_text(
         f"PROJECT = {str(project)!r}\nENTRY = {entry!r}\nPURPOSE = {purpose!r}\n"
-        "PARAMETERS = ['11' * 28]\n"
+        f"PARAMETERS = {parameters!r}\n"
         f"EXAMPLES = {samples!r}\n"
         "def transaction(sample):\n"
-        "    return {'redeemer': {'int': 0}, 'signers': PARAMETERS, **sample}\n"
+        "    return {'redeemer': {'int': 0}, 'signers': ['11' * 28], **sample}\n"
     )
+
+
+def signer_cases(work):
+    suite = work / "signers.py"
+    issuer = "11" * 28
+    for entry, target, project, params, fields in (
+        ("Ledger_Matches", "spend", ROOT / "tests/m2/contracts.gpr", (), {"datum": {"int": 0}}),
+        ("Issued_Token", "mint", ROOT / "examples/minting/minting.gpr", (issuer, "01"), {"asset_name": "01"}),
+        ("Approve_Multiple", "multi", PURPOSE_PROJECT, (issuer,), {"purpose": "vote", "redeemer": {"int": 4}}),
+        ("Approve_Multiple", "multi", PURPOSE_PROJECT, (issuer,), {"purpose": "spend", "redeemer": {"int": 1}}),
+        ("Approve_Multiple", "multi", PURPOSE_PROJECT, (issuer,), {"purpose": "mint"}),
+    ):
+        valid = {"expected": "accepted", **fields}
+        policy_suite(suite, entry, target, [valid], project, params)
+        assert command("test", suite, "--cases", "0")["status"] == "passed"
+        for malformed, message in (
+            (issuer, "signers must be a sequence"),
+            ([issuer, "f" * 55 + "x"], "each required signer must be a 28-byte hexadecimal verification key hash"),
+        ):
+            policy_suite(suite, entry, target, [{**valid, "signers": malformed}], project, params)
+            diagnostic = command("test", suite, "--cases", "0", status=2)
+            assert diagnostic.startswith("spc-ledger: " + message), diagnostic
 
 
 def governance_cases(work):
@@ -163,6 +185,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="spc-author-workflow-") as temp:
         work = Path(temp)
         check(work)
+        signer_cases(work)
         governance_cases(work)
         governance_replay(work)
     print("Six-purpose author tests and benchmarks passed, including minimized spending and voting replays.")

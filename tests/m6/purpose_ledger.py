@@ -11,7 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/m2/oracle"))
-from evaluate import HISTORY_SHA, KEY_ADDRESS, PROFILE_SHA, TX_INPUT, checked, fixture, run, save
+from evaluate import HISTORY_SHA, KEY_ADDRESS, PROFILE_SHA, TX_INPUT, checked, fixture, required_signer_args, run, save
 
 ISSUER = "11" * 28
 PURPOSES = ("minting", "spending", "rewarding", "certifying", "voting", "proposing")
@@ -98,18 +98,9 @@ class PurposeEvaluator:
         self.script_hash = checked(self.cli, "hash", "script", "--script-file", envelope)
         self.limits = json.loads(self.protocol.read_bytes())["maxTxExecutionUnits"]
 
-    def evaluate(self, role, tx, work):
+    def evaluate(self, role, tx, work, required):
         tx_input = {"address": KEY_ADDRESS, "value": {"lovelace": INPUT_LOVELACE}}
         args, witness, output = script_args(self.cli, work, role, self.envelope, self.script_hash, tx, tx_input)
-        required = []
-        signers = tx.get("signers", ())
-        if not isinstance(signers, (list, tuple)):
-            raise ValueError("signers must be a sequence of 28-byte verification key hashes")
-        for signer in signers:
-            if (not isinstance(signer, str) or len(signer) != 56
-                    or any(c not in "0123456789abcdefABCDEF" for c in signer)):
-                raise ValueError("each required signer must be a 28-byte hexadecimal verification key hash")
-            required.extend(["--required-signer-hash", signer])
         redeemer = save(work / "redeemer.json", tx["redeemer"])
         units = f"({self.limits['steps']},{self.limits['memory']})"
         body = work / "unsigned.tx"
@@ -146,10 +137,12 @@ def evaluate_purpose(envelope, purpose, transaction, work):
     """Evaluate a withdrawal, certificate, vote or proposal from an author suite."""
     if purpose not in ("withdraw", "certify", "vote", "propose"):
         raise ValueError(f"unsupported governance or staking purpose {purpose!r}")
-    return PurposeEvaluator(envelope).evaluate(purpose, transaction, work)
+    required = required_signer_args(transaction.get("signers", ()))
+    return PurposeEvaluator(envelope).evaluate(purpose, transaction, work, required)
 
 
 def ledger_cases(envelope, target, work, issuer=ISSUER):
+    required = required_signer_args([issuer])
     evaluator = PurposeEvaluator(envelope)
     wrong_operations = {"rewarding": {"amount": 1}, "certifying": {"certificate": "register"},
                         "voting": {"voter": "committee"}, "proposing": {"proposal": "treasury"}}
@@ -160,10 +153,10 @@ def ledger_cases(envelope, target, work, issuer=ISSUER):
         if target != "multi":
             cases.append(("wrong operation", False, valid, True, True))
         for name, expected, action, signer, wrong_detail in cases:
-            tx = {"redeemer": {"int": action}, "signers": [issuer] if signer else []}
+            tx = {"redeemer": {"int": action}}
             if wrong_detail:
                 tx.update(wrong_operations.get(purpose, {}))
-            result = evaluator.evaluate(ROLES[purpose], tx, work)
+            result = evaluator.evaluate(ROLES[purpose], tx, work, required if signer else [])
             if result["result"] == "accepted":
                 actual = {"result": "accepted", "executionUnits": {k: result[k] for k in ("memory", "steps")}}
             elif result["reason"] == "budget":
