@@ -48,11 +48,13 @@ def tx_id(signed):
     return cli("conway", "transaction", "txid", "--tx-file", signed, "--output-text").stdout.strip()
 
 
-def run(work, validator, wallet, key, datum=7, matching_redeemer=None):
+def run(work, validator, wallet, key, datum=7, matching_redeemer=None, rejected_redeemers=None):
     if matching_redeemer is None:
         if not isinstance(datum, int):
             raise ValueError("a record datum needs an explicit integer redeemer")
         matching_redeemer = datum
+    if rejected_redeemers is None:
+        rejected_redeemers = [matching_redeemer - 1]
     if isinstance(datum, int):
         datum = {"int": datum}
     datum_file = work / "datum.json"
@@ -89,28 +91,32 @@ def run(work, validator, wallet, key, datum=7, matching_redeemer=None):
     protocol = work / "protocol.json"
     cli("conway", "query", "protocol-parameters", "--out-file", protocol)
 
-    def signed_spend(redeemer):
-        body = work / f"spend-{redeemer}.body"
-        # Raw construction lets the failing predicate reach node submission. Both
+    def signed_spend(label, redeemer):
+        body = work / f"{label}.body"
+        redeemer_file = work / f"{label}.json"
+        data = {"int": redeemer} if isinstance(redeemer, int) else redeemer
+        redeemer_file.write_text(json.dumps(data), encoding="ascii")
+        # Raw construction lets failing predicates reach node submission. All
         # spends claim validity and use identical inputs, fee, outputs and budget.
         cli("conway", "transaction", "build-raw", "--script-valid", "--tx-in", locked,
             "--tx-in-script-file", validator, "--tx-in-inline-datum-present",
-            "--tx-in-redeemer-value", str(redeemer), "--tx-in-execution-units", "(25000000,100000)",
+            "--tx-in-redeemer-file", redeemer_file, "--tx-in-execution-units", "(25000000,100000)",
             "--tx-in-collateral", collateral, "--tx-out", f"{wallet}+{locked_value - fee}",
             "--fee", str(fee), "--protocol-params-file", protocol, "--out-file", body)
         return sign(body, key)
 
-    mismatch = signed_spend(matching_redeemer - 1)
-    rejected = cli("conway", "transaction", "submit", "--tx-file", mismatch, check=False)
-    diagnostic = rejected.stdout + rejected.stderr
-    if (rejected.returncode == 0 or "ValidationTagMismatch" not in diagnostic
-            or "FailedUnexpectedly" not in diagnostic):
-        raise RuntimeError(f"expected the node to reject redeemer {matching_redeemer - 1} for script failure\n{diagnostic}")
-    if query_utxos("--tx-in", locked, "--tx-in", collateral) != {locked: output, collateral: reserve}:
-        raise RuntimeError("the rejected spend changed the script output or collateral")
-    print(f"Node rejected redeemer {matching_redeemer - 1} for {locked} and preserved both inputs", flush=True)
+    for index, redeemer in enumerate(rejected_redeemers):
+        mismatch = signed_spend(f"rejected-{index}", redeemer)
+        rejected = cli("conway", "transaction", "submit", "--tx-file", mismatch, check=False)
+        diagnostic = rejected.stdout + rejected.stderr
+        if (rejected.returncode == 0 or "ValidationTagMismatch" not in diagnostic
+                or "FailedUnexpectedly" not in diagnostic):
+            raise RuntimeError(f"expected the node to reject redeemer {redeemer} for script failure\n{diagnostic}")
+        if query_utxos("--tx-in", locked, "--tx-in", collateral) != {locked: output, collateral: reserve}:
+            raise RuntimeError("the rejected spend changed the script output or collateral")
+        print(f"Node rejected redeemer {redeemer} for {locked} and preserved both inputs", flush=True)
 
-    match = signed_spend(matching_redeemer)
+    match = signed_spend("accepted", matching_redeemer)
     cli("conway", "transaction", "submit", "--tx-file", match)
     received = f"{tx_id(match)}#0"
     payout = wait_for_output(received)
@@ -123,11 +129,13 @@ def run(work, validator, wallet, key, datum=7, matching_redeemer=None):
 
 if __name__ == "__main__":
     try:
-        if len(sys.argv) not in (5, 6, 7):
-            sys.exit("usage: spend.py DIRECTORY SCRIPT ADDRESS SIGNING_KEY [DATUM_JSON [MATCHING_REDEEMER]]")
+        if not 5 <= len(sys.argv) <= 8:
+            sys.exit("usage: spend.py DIRECTORY SCRIPT ADDRESS SIGNING_KEY "
+                     "[DATUM_JSON [MATCHING_REDEEMER [REJECTED_REDEEMERS_JSON]]]")
         directory, script, address, signing_key = sys.argv[1:5]
         datum = json.loads(sys.argv[5]) if len(sys.argv) >= 6 else 7
-        redeemer = int(sys.argv[6]) if len(sys.argv) == 7 else None
-        run(Path(directory), Path(script), address, Path(signing_key), datum, redeemer)
+        redeemer = int(sys.argv[6]) if len(sys.argv) >= 7 else None
+        rejected = json.loads(sys.argv[7]) if len(sys.argv) == 8 else None
+        run(Path(directory), Path(script), address, Path(signing_key), datum, redeemer, rejected)
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         sys.exit(str(error))

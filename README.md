@@ -1,6 +1,6 @@
 # SPARK for Cardano
 
-SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a predicate over an integer or record datum and an integer redeemer as a Plutus V3 spending validator.
+SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a predicate over an integer or record datum and an integer or enumeration redeemer as a Plutus V3 spending validator.
 
 ## License
 
@@ -41,7 +41,7 @@ cd /path/to/your/project
 spc build contracts.gpr --entry Increment -o increment.uplc
 ```
 
-The project supplies the source list and unit naming rules, including those in imported projects. `--entry` names one standalone Ada function and ignores letter case. The default Ada backend supports the M1 scalar profile, ledger integers and record datums described below. The default output is one textual UPLC function. Omit `-o` to write it to stdout. Run `spc build --help` for the options.
+The project supplies the source list and unit naming rules, including those in imported projects. `--entry` names one standalone Ada function and ignores letter case. The default Ada backend supports the M1 scalar profile, ledger integers, record datums and enumeration redeemers described below. The default output is one textual UPLC function. Omit `-o` to write it to stdout. Run `spc build --help` for the options.
 
 Project lookup uses temporary build directories. If a project explicitly sets `Externally_Built` to `"false"` and names an absolute build directory, that directory must already exist.
 
@@ -117,7 +117,7 @@ alr -n exec -- spc build tests/m2/contracts.gpr --entry Ledger_Matches \
 
 ## Compile a Plutus V3 spending validator
 
-The `plutus-v3-spending` target takes two parameters and returns `Boolean`. The first parameter is the datum and may be `Integer`, `Big_Integer`, or an integer-field record. The second is an `Integer` or `Big_Integer` redeemer. The included `Datum_Matches` function accepts a spend when the two signed 32-bit integers are equal. [Example source](tests/m2/fixtures/datum_matches.adb)
+The `plutus-v3-spending` target takes two parameters and returns `Boolean`. The first parameter is the datum and may be `Integer`, `Big_Integer`, or an integer-field record. The second is an `Integer`, `Big_Integer`, or enumeration redeemer. The included `Datum_Matches` function accepts a spend when the two signed 32-bit integers are equal. [Example source](tests/m2/fixtures/datum_matches.adb)
 
 **Use only test funds with these examples.** Neither `Datum_Matches` nor `Within_Budget` checks who signed the transaction or where the funds go. Anyone can match a public inline integer datum, and the spender chooses the unit price in `Within_Budget`. Both rules can be satisfied without the original wallet owner's signature.
 
@@ -149,6 +149,25 @@ Encode the datum as Plutus Data constructor `0` with exactly one integer per fie
 
 `Payment_Matches` accepts a redeemer equal to the declared amount when the stored deadline is at least `1800000000000`. The predicate reads these declared values only. It does not authenticate the spender, enforce a payout, or read network time. The decoder checks the tag, field count, integer kinds and declared ranges even for fields the predicate ignores. With the textual UPLC target, pass the entire constructor as one `data` argument, followed by the scalar arguments.
 
+### Typed redeemers and case expressions
+
+Declare a named action in a package specification. Each identifier in the enumeration maps to a Plutus Data integer in declaration order, starting at zero. For `type Escrow_Action is (Release, Refund);`, encode `Release` as `{"int": 0}` and `Refund` as `{"int": 1}`. The decoder rejects out-of-range integers and other Data kinds, including constructors tagged 0 or 1. Reordering or inserting literals changes the on-chain meaning of existing ordinals. [Action declaration](tests/m2/fixtures/escrow_types.ads)
+
+```ada
+return (case Action is
+           when Escrow_Types.Refund  => Datum = 9,
+           when Escrow_Types.Release => Datum = 7);
+```
+
+The selector can be an enumeration parameter, local constant, or literal. Each possible action must have one matching alternative. Group names with `|` or use a final `when others` for the remaining values. Only the selected expression is evaluated. The compiler accepts one enumeration with identifier literals and an optional integer-field record in the same package. If a package makes an enumeration literal named `True` or `False` visible with `use`, qualify it in expressions (for example, `Actions.True` or `Standard.True`). For raw UPLC, pass the action position as an integer constant. [Example predicate](tests/m2/fixtures/action_matches.adb)
+
+```sh
+alr -n exec -- spc build tests/m2/contracts.gpr --entry Action_Matches \
+  --target plutus-v3-spending -o action_matches.plutus
+```
+
+`Action_Matches` demonstrates dispatch. Anyone can release a datum of 7 or refund a datum of 9. The example checks only the action and datum. An escrow also needs to enforce the signer, recipient, payout amount and deadline.
+
 To run the local ledger checks, install the pinned Cardano CLI and protocol fixtures into the tool directory from setup. The tests evaluate synthetic Conway transactions offline under protocol 10.0.
 
 ```sh
@@ -156,6 +175,7 @@ sh scripts/m2-setup-oracle "$m0_tools/m2-bin"
 export PATH="$m0_tools/m2-bin:$PATH"
 alr -n exec -- scripts/m2-check
 alr -n exec -- python3 tests/m2/payment_record_check.py
+alr -n exec -- python3 tests/m2/action_check.py
 ```
 
 ## Run a signed lock and spend on a local Cardano network
@@ -167,4 +187,4 @@ sh scripts/m2-setup-testnet "$m0_tools/testnet-bin"
 PATH="$m0_tools/testnet-bin:$PATH" alr -n exec -- scripts/m2-testnet-check
 ```
 
-The check starts a private one-node Conway network and signs transactions with a temporary funded wallet. It locks 10 test ada under each of `Datum_Matches`, `Ledger_Matches`, and `Payment_Matches`. Each time it submits a mismatched spend, checks that the original output and collateral survive rejection, and confirms the matching spend. The inline datums are `7`, `1800000000000`, and the two-field payment record shown above. The command prints transaction IDs, stops the node, and removes the temporary wallet and ledger files on exit. [Transaction example](tests/m2/testnet/spend.py)
+The check starts a private one-node Conway network and signs transactions with a temporary funded wallet. It locks 10 test ada for each scalar and record validator and creates two separate locks for `Action_Matches`. The action tests release the datum of 7 and refund the datum of 9. They also check that a wrong action, an out-of-range ordinal and a malformed redeemer leave the script input and collateral intact. The command prints transaction IDs, stops the node, and removes the temporary wallet and ledger files on exit. [Transaction example](tests/m2/testnet/spend.py)

@@ -46,6 +46,14 @@ package body Compiler.Lowering is
      ("v" & Decimal (Symbol - 1));
 
    ------------------
+   -- Enum_Ordinal --
+   ------------------
+   function Enum_Ordinal (Name : String; Count : Positive) return String is
+     (Require ("[(builtin lessThanEqualsInteger) (con integer 0) " & Name & "]",
+               Require ("[(builtin lessThanInteger) " & Name & " (con integer " &
+                        Decimal (Count) & ")]", Name)));
+
+   ------------------
    -- Record_Datum --
    ------------------
    function Record_Datum (P : Program; Body_Term : String) return String is
@@ -171,7 +179,7 @@ package body Compiler.Lowering is
       procedure Visit (N : Node) is
       begin
          case N.Kind is
-            when Int_Literal =>
+            when Int_Literal | Enum_Literal =>
                Put ("(con integer " & Decimal (N.Value) & ")");
             when Big_Literal =>
                Put ("(con integer " & To_String (P.Literals (N.Symbol)) & ")");
@@ -243,7 +251,11 @@ package body Compiler.Lowering is
          Put ("[(lam checked ");
       end if;
       for I in 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
-         if I > P.Parameters then
+         if I <= P.Parameters and then P.Symbols (I).Typ = Enum_Type then
+            --  The raw calling convention supplies an integer position. Bind
+            --  the checked value strictly, even when the formal is unused.
+            Put ("(lam ordinal [");
+         elsif I > P.Parameters then
             Put ("[");
          end if;
          Put ("(lam " & Binder (I) & " ");
@@ -251,7 +263,9 @@ package body Compiler.Lowering is
       Emit_Expression (P.Root);
       for I in reverse 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
          Put (")");
-         if I > P.Parameters then
+         if I <= P.Parameters and then P.Symbols (I).Typ = Enum_Type then
+            Put (" " & Enum_Ordinal ("ordinal", P.Enum_Count) & "])");
+         elsif I > P.Parameters then
             --  Strict lambda application evaluates each local once at its
             --  declaration, including a local absent from the function result.
             Put (" ");

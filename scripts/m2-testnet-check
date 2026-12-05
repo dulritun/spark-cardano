@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # File: m2-testnet-check
-# Abstract: Test signed spends on a local Conway node with integer and record datums.
+# Abstract: Test signed spends on a local Conway node with scalar and typed inputs.
 
 """Compile the example validators and exercise signed spends on a fresh local node."""
 
@@ -55,10 +55,12 @@ def main():
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="spc-net-") as directory:
         work = Path(directory)
         payment_terms = {"constructor": 0, "fields": [{"int": 3_000_000_000}, {"int": 1_800_000_000_000}]}
-        cases = (("Datum_Matches", 7, 7),
-                 ("Ledger_Matches", 1_800_000_000_000, 1_800_000_000_000),
-                 ("Payment_Matches", payment_terms, 3_000_000_000))
-        for entry, _, _ in cases:
+        cases = (("Datum_Matches", 7, 7, [6]),
+                 ("Ledger_Matches", 1_800_000_000_000, 1_800_000_000_000, [1_799_999_999_999]),
+                 ("Payment_Matches", payment_terms, 3_000_000_000, [2_999_999_999]),
+                 ("Action_Matches", 7, 0, [1, -1, {"bytes": "01"}]),
+                 ("Action_Matches", 9, 1, [0, 2]))
+        for entry in dict.fromkeys(case[0] for case in cases):
             subprocess.run(["spc", "build", TESTS / "contracts.gpr", "--entry", entry,
                             "--target", "plutus-v3-spending", "-o", work / f"{entry}.plutus"], check=True)
         network = work / "network"
@@ -91,12 +93,12 @@ def main():
             )
             try:
                 wait_for_conway(process, env, log)
-                for entry, datum, redeemer in cases:
-                    case_dir = work / entry
+                for entry, datum, redeemer, rejected in cases:
+                    case_dir = work / f"{entry}-{redeemer}"
                     case_dir.mkdir()
                     subprocess.run([sys.executable, TESTS / "testnet" / "spend.py", case_dir,
                                     work / f"{entry}.plutus", address, wallet / "utxo.skey",
-                                    json.dumps(datum), str(redeemer)], check=True, env=env)
+                                    json.dumps(datum), str(redeemer), json.dumps(rejected)], check=True, env=env)
             finally:
                 stop_node(process)
 

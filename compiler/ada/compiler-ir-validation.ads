@@ -21,13 +21,18 @@ package Compiler.IR.Validation with SPARK_Mode is
    --  Every operand is typed and points strictly backwards. A local's
    --  initializer may only reference parameters and previously bound locals.
    --  Each record field occupies a leading integer parameter binding.
+   --  Every enum literal has a position in the declared enumeration.
    function Well_Formed
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
-      Result_Type : Scalar_Type; Literal_Count, Datum_Fields : Natural := 0) return Boolean
+      Result_Type : Scalar_Type; Literal_Count, Datum_Fields, Enum_Count : Natural := 0)
+      return Boolean
      with Pre => Nodes'First = 1 and then Symbols'First = 1,
           Post => (if Well_Formed'Result then
                      Root in Nodes'Range and then Nodes (Root).Typ = Result_Type
                      and then Parameters <= Symbols'Length and then Datum_Fields <= Parameters
                      and then (for all I in 1 .. Datum_Fields =>
-                        Symbols (I).Typ in Int_Type | Ledger_Type));
+                        Symbols (I).Typ in Int_Type | Ledger_Type)
+                     and then (for all N of Nodes =>
+                        (if N.Kind = Enum_Literal then
+                           N.Typ = Enum_Type and then N.Value >= 0 and then N.Value < Enum_Count)));
 end Compiler.IR.Validation;

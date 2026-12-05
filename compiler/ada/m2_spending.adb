@@ -21,11 +21,12 @@ package body M2_Spending is
                  else P.Parameters - P.Datum_Fields /= 1)
         or else (P.Datum_Fields = 0 and then
                    P.Symbols (1).Typ not in Compiler.IR.Int_Type | Compiler.IR.Ledger_Type)
-        or else P.Symbols (P.Parameters).Typ not in Compiler.IR.Int_Type | Compiler.IR.Ledger_Type
+        or else P.Symbols (P.Parameters).Typ not in
+          Compiler.IR.Int_Type | Compiler.IR.Ledger_Type | Compiler.IR.Enum_Type
       then
          raise Constraint_Error with
-           "Plutus V3 spending entry must take two integer parameters or a record datum and " &
-           "an integer redeemer, and return Boolean";
+           "Plutus V3 spending entry must take an integer or record datum and an integer " &
+           "or enumeration redeemer, and return Boolean";
       end if;
       declare
          --  The predicate's record formal decodes its own constructor. A

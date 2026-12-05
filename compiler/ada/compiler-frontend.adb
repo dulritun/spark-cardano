@@ -31,6 +31,7 @@ package body Compiler.Frontend is
      (case T is
          when Int_Type    => "integer",
          when Ledger_Type => "Big_Integer",
+         when Enum_Type   => "enumeration",
          when Bool_Type   => "boolean");
 
    ----------------------
@@ -61,9 +62,17 @@ package body Compiler.Frontend is
         "synchronized" | "tagged" | "task" | "terminate" | "then" | "type" |
         "until" | "use" | "when" | "while" | "with" | "xor");
 
-   type Record_Schema is record
+   type Case_Arm is record
+      Condition : Natural;
+      Result    : Positive;
+   end record;
+   package Arm_Vectors is new Ada.Containers.Vectors (Positive, Case_Arm);
+
+   type Package_Schema is record
       Package_Name : Unbounded_String;
-      Type_Name    : Unbounded_String;
+      Record_Name  : Unbounded_String;
+      Enum_Name    : Unbounded_String;
+      Positions    : Name_Map.Map;  --  Indexed from one, in declaration order.
       Fields       : Binding_Vectors.Vector;
    end record;
 
@@ -72,7 +81,7 @@ package body Compiler.Frontend is
    ----------------
    procedure Parse_Unit
      (Source, Unit_Name : String; Is_Spec : Boolean;
-      Schema : in out Record_Schema; P : out Program)
+      Schema : in out Package_Schema; P : out Program)
    is
       Cursor : Positive := 1;
       Current : Span := (1, 1);
@@ -205,7 +214,10 @@ package body Compiler.Frontend is
                      With_Schema := True;
                   elsif Is_Type then
                      Expect (".");
-                     Expect (To_String (Schema.Type_Name));
+                     if Schema.Record_Name /= Token and then Schema.Enum_Name /= Token then
+                        Fail (Current.First, "unknown type in schema package");
+                     end if;
+                     Advance;
                   else
                      Use_Schema := True;
                   end if;
@@ -238,14 +250,19 @@ package body Compiler.Frontend is
          return Text (Following);
       end Following_Token;
 
+      --------------------
+      -- Package_Prefix --
+      --------------------
+      function Package_Prefix (Name : String) return Boolean is
+        (Token = Name and then Following_Token = "." and then Datum_Name /= Name
+         and then Function_Name /= Name and then not Names.Contains (Name));
+
       ----------------------
       -- Qualified_Ledger --
       ----------------------
       function Qualified_Ledger return Boolean is
       begin
-         if With_Ledger and then Token = "ada" and then Datum_Name /= Token
-           and then Following_Token = "."
-         then
+         if With_Ledger and then Package_Prefix ("ada") then
             Ledger_Package;
             Expect (".");
             return True;
@@ -288,21 +305,60 @@ package body Compiler.Frontend is
          return Group;
       end Name_Group;
 
+      -------------------
+      -- Schema_Prefix --
+      -------------------
+      function Schema_Prefix return Boolean is
+        (With_Schema and then Package_Prefix (To_String (Schema.Package_Name)));
+
+      ------------------------
+      -- Read_Schema_Member --
+      ------------------------
+      procedure Read_Schema_Member is
+      begin
+         Expect (To_String (Schema.Package_Name));
+         Expect (".");
+      end Read_Schema_Member;
+
       ---------------
       -- Read_Type --
       ---------------
-      function Read_Type return Scalar_Type is
-         Qualified : constant Boolean := Qualified_Ledger;
+      function Read_Type (Already_Selected : Boolean := False) return Scalar_Type is
+         Selected  : constant Boolean := Already_Selected or else Schema_Prefix;
+         Qualified : Boolean := False;
          T : Scalar_Type;
       begin
-         if (Use_Ledger or else Qualified) and then Token = "big_integer" then
+         if not Selected and then Package_Prefix ("standard") then
+            Advance;
+            Expect (".");
+            if Token = "integer" then
+               Advance;
+               return Int_Type;
+            end if;
+            Expect ("boolean");
+            return Bool_Type;
+         elsif not Already_Selected and then Selected then
+            Read_Schema_Member;
+         elsif not Selected then
+            Qualified := Qualified_Ledger;
+         end if;
+         if not Qualified and then Schema.Enum_Name = Token
+           and then (Selected or else Is_Spec or else
+                      (Use_Schema and then Token not in "integer" | "boolean"))
+         then
+            T := Enum_Type;
+         elsif Selected then
+            Fail (Current.First, "expected enumeration type in scalar expression");
+         elsif Is_Spec and then Schema.Record_Name = Token then
+            Fail (Current.First, "nested record fields are unsupported");
+         elsif (Use_Ledger or else Qualified) and then Token = "big_integer" then
             T := Ledger_Type;
          elsif not Qualified and then Token = "integer" then
             T := Int_Type;
          elsif not Qualified and then Token = "boolean" then
             T := Bool_Type;
          else
-            Fail (Current.First, "expected type Integer, Boolean, or imported Big_Integer");
+            Fail (Current.First, "expected Integer, Boolean, imported Big_Integer, or enumeration type");
          end if;
          Advance;
          return T;
@@ -416,7 +472,7 @@ package body Compiler.Frontend is
          N     : Node;
          Info  : Numeric_Context;
       begin
-         if First /= 0 and then T /= Bool_Type then
+         if First /= 0 and then T in Int_Type | Ledger_Type then
             --  Resolve each still-untyped node once, bottom up. A flat source
             --  arithmetic chain therefore never recurses to resolve literals.
             for I in First .. Expr loop
@@ -426,7 +482,7 @@ package body Compiler.Frontend is
                   N.Typ := T;
                   if N.Kind = Int_Literal then
                      N := Typed_Literal (Info, T);
-                  else
+                  elsif N.Kind /= If_Op then
                      N := Typed_Arithmetic (N, Info.Origin.First);
                   end if;
                   P.Nodes.Replace_Element (I, N);
@@ -469,7 +525,7 @@ package body Compiler.Frontend is
             Require_Type (Left, Typ, Pos);
             N.Typ := Typ;
          end if;
-         if Typ = Bool_Type then
+         if Typ not in Int_Type | Ledger_Type then
             Fail (Pos, "arithmetic requires Integer or Big_Integer");
          elsif Right /= 0 then
             Require_Type (Right, Typ, Pos);
@@ -500,6 +556,129 @@ package body Compiler.Frontend is
          return Names.Element (To_String (Name));
       end Read_Variable;
 
+      ------------------------
+      -- Read_Enum_Position --
+      ------------------------
+      function Read_Enum_Position return Positive is
+         Selected : constant Boolean := Schema_Prefix;
+         Pos      : constant Positive := Current.First;
+      begin
+         if Selected then
+            Read_Schema_Member;
+         elsif not Use_Schema or else Names.Contains (Token) or else Datum_Name = Token
+           or else Function_Name = Token
+         then
+            Fail (Pos, "expected a visible enumeration literal");
+         end if;
+         if not Schema.Positions.Contains (Token) then
+            Fail (Current.First, "unknown enumeration literal '" & Token & "'");
+         end if;
+         declare
+            Index : constant Positive := Schema.Positions.Element (Token);
+         begin
+            Advance;
+            return Index;
+         end;
+      end Read_Enum_Position;
+
+      ---------------------
+      -- Case_Expression --
+      ---------------------
+      function Case_Expression return Positive is
+         Pos : constant Positive := Current.First;
+         Arms : Arm_Vectors.Vector;
+         Seen : array (1 .. P.Enum_Count) of Boolean := (others => False);
+         Covered : Natural := 0;
+         Selector, Result : Positive;
+         Default_Arm : Boolean := False;
+         Fixed_Type : Boolean := False;
+         Typ : Scalar_Type := Int_Type;
+         First : Natural := 0;
+      begin
+         Enter_Nesting (Pos);
+         Expect ("case");
+         Selector := Expression;
+         Require_Type (Selector, Enum_Type, Pos);
+         if P.Nodes.Element (Selector).Kind not in Variable | Enum_Literal then
+            Fail (Pos, "case selector must be an enumeration variable or literal");
+         end if;
+         Expect ("is");
+         loop
+            Expect ("when");
+            declare
+               Condition : Natural := 0;
+               Choice, Literal, Equal, Branch : Positive;
+            begin
+               if Token = "others" then
+                  Default_Arm := True;
+                  Advance;
+               else
+                  loop
+                     Choice := Read_Enum_Position;
+                     if Seen (Choice) then
+                        Fail (Pos, "duplicate enumeration case choice");
+                     end if;
+                     Seen (Choice) := True;
+                     Covered := Covered + 1;
+                     Literal := Append ((Kind => Enum_Literal, Typ => Enum_Type,
+                                         Value => Choice - 1, others => <>));
+                     Equal := Append ((Kind => Eq_Op, Typ => Bool_Type,
+                                       A => Selector, B => Literal, others => <>));
+                     if Condition = 0 then
+                        Condition := Equal;
+                     else
+                        Condition := Append ((Kind => Or_Else_Op, Typ => Bool_Type,
+                                              A => Condition, B => Equal, others => <>));
+                     end if;
+                     exit when Token /= "|";
+                     Advance;
+                  end loop;
+               end if;
+               Expect ("=>");
+               Branch := Expression;
+               Arms.Append (Case_Arm'(Condition, Branch));
+               if Contexts.Element (Branch).First = 0 then
+                  if Fixed_Type then
+                     Require_Type (Branch, Typ, Pos);
+                  else
+                     Typ := P.Nodes.Element (Branch).Typ;
+                     Fixed_Type := True;
+                  end if;
+               elsif First = 0 then
+                  First := Contexts.Element (Branch).First;
+               end if;
+            end;
+            exit when Token /= ",";
+            if Default_Arm then
+               Fail (Current.First, "others must be the last case alternative");
+            end if;
+            Advance;
+         end loop;
+         if not Default_Arm and then Covered /= P.Enum_Count then
+            Fail (Pos, "missing enumeration case choice");
+         end if;
+         if Fixed_Type then
+            for Item of Arms loop
+               Require_Type (Item.Result, Typ, Pos);
+            end loop;
+            First := 0;
+         end if;
+         --  The selector is already a valid enumeration value. Exhaustiveness
+         --  makes the last arm unconditional. Only the selected arm executes.
+         Result := Arms.Last_Element.Result;
+         for I in reverse 1 .. Arms.Last_Index - 1 loop
+            declare
+               Item : constant Case_Arm := Arms.Element (I);
+            begin
+               Result := Append ((Kind => If_Op, Typ => Typ, A => Item.Condition,
+                                  B => Item.Result, C => Result, others => <>),
+                                 First => First);
+            end;
+         end loop;
+         Depth := Depth - 1;
+         return Result;
+      end Case_Expression;
+
       -------------
       -- Primary --
       -------------
@@ -523,6 +702,7 @@ package body Compiler.Frontend is
             Depth := Depth - 1;
             return Expr;
          elsif Ledger_Name and then Word in "to_big_integer" | "to_integer"
+           and then Following_Token = "("
          then
             declare
                Widen : constant Boolean := Word = "to_big_integer";
@@ -548,7 +728,32 @@ package body Compiler.Frontend is
             Expect (")");
             Depth := Depth - 1;
             return Expr;
+         elsif Word = "case" then
+            return Case_Expression;
+         elsif Package_Prefix ("standard") then
+            Advance;
+            Expect (".");
+            if Token = "true" then
+               Advance;
+               return Append ((Kind => Bool_Literal, Typ => Bool_Type, Value => 1, others => <>));
+            end if;
+            Expect ("false");
+            return Append ((Kind => Bool_Literal, Typ => Bool_Type, Value => 0, others => <>));
+         elsif Schema_Prefix or else
+           (Use_Schema and then Schema.Positions.Contains (Word)
+            and then Word not in "true" | "false" and then Datum_Name /= Word
+            and then Function_Name /= Word and then not Names.Contains (Word))
+         then
+            declare
+               Choice : constant Positive := Read_Enum_Position;
+            begin
+               return Append ((Kind => Enum_Literal, Typ => Enum_Type,
+                               Value => Choice - 1, others => <>));
+            end;
          elsif Word in "true" | "false" then
+            if Use_Schema and then Schema.Positions.Contains (Word) then
+               Fail (Pos, "qualify '" & Word & "' with Standard or the enumeration package");
+            end if;
             Advance;
             return Append ((Kind => Bool_Literal, Typ => Bool_Type,
                             Value => Boolean'Pos (Word = "true"), others => <>));
@@ -627,7 +832,7 @@ package body Compiler.Frontend is
                Left := Integer_Literal (Negative => True);
             else
                Left := Term;
-               if P.Nodes.Element (Left).Typ = Bool_Type then
+               if P.Nodes.Element (Left).Typ not in Int_Type | Ledger_Type then
                   Fail (Pos, "a unary sign requires Integer or Big_Integer");
                end if;
                if Negative then
@@ -681,8 +886,10 @@ package body Compiler.Frontend is
             Require_Type (Left, P.Nodes.Element (Right).Typ, Pos);
          end if;
          Require_Type (Right, P.Nodes.Element (Left).Typ, Pos);
-         if Op not in Eq_Op | Ne_Op and then P.Nodes.Element (Left).Typ = Bool_Type then
-            Require_Type (Left, Int_Type, Pos);
+         if Op not in Eq_Op | Ne_Op and then
+           P.Nodes.Element (Left).Typ not in Int_Type | Ledger_Type
+         then
+            Fail (Pos, "ordered comparisons require Integer or Big_Integer");
          end if;
          return Append ((Kind => Op, Typ => Bool_Type, A => Left, B => Right, others => <>));
       end Relation;
@@ -760,17 +967,17 @@ package body Compiler.Frontend is
          end if;
       end Returning_Statement;
 
-      -----------------------
-      -- Read_Record_Spec --
-      -----------------------
-      procedure Read_Record_Spec is
+      -----------------
+      -- Read_Schema --
+      -----------------
+      procedure Read_Schema is
          Group : Spans.Vector;
-         T     : Scalar_Type;
+         T : Scalar_Type;
       begin
          Expect ("package");
          Schema.Package_Name := To_Unbounded_String (Text (New_Name));
          if Schema.Package_Name /= Unit_Name then
-            Fail (Current.First, "record package name does not match its GNAT filename");
+            Fail (Current.First, "schema package name does not match its GNAT filename");
          end if;
          if Token = "with" then
             Advance;
@@ -778,39 +985,72 @@ package body Compiler.Frontend is
          end if;
          Expect ("is");
          Read_Contexts;
-         Expect ("type");
-         Schema.Type_Name := To_Unbounded_String (Text (New_Name));
-         Expect ("is");
-         Expect ("record");
-         while Token /= "end" loop
-            Group := Name_Group;
-            T := Read_Type;
-            if T = Bool_Type then
-               Fail (Group.First_Element.First, "record fields must be Integer or Big_Integer");
-            end if;
+         loop
+            Expect ("type");
+            declare
+               Name : constant Unbounded_String := To_Unbounded_String (Text (New_Name));
+            begin
+               Expect ("is");
+               if Token = "(" then
+                  if Length (Schema.Enum_Name) /= 0 then
+                     Fail (Current.First, "only one enumeration type is supported");
+                  end if;
+                  Schema.Enum_Name := Name;
+                  Advance;
+                  loop
+                     declare
+                        Item : constant Span := New_Name;
+                        Word : constant String := Text (Item);
+                     begin
+                        if Schema.Positions.Contains (Word) then
+                           Fail (Item.First, "duplicate enumeration literal '" & Word & "'");
+                        end if;
+                        Schema.Positions.Insert (Word, Natural (Schema.Positions.Length) + 1);
+                     end;
+                     exit when Token /= ",";
+                     Advance;
+                  end loop;
+                  Expect (")");
+               else
+                  Expect ("record");
+                  if Length (Schema.Record_Name) /= 0 then
+                     Fail (Current.First, "only one record datum type is supported");
+                  end if;
+                  Schema.Record_Name := Name;
+                  while Token /= "end" loop
+                     Group := Name_Group;
+                     T := Read_Type;
+                     if T not in Int_Type | Ledger_Type then
+                        Fail (Group.First_Element.First,
+                              "record fields must be Integer or Big_Integer");
+                     end if;
+                     Expect (";");
+                     for Item of Group loop
+                        Bind (Item, T);
+                     end loop;
+                  end loop;
+                  if P.Symbols.Is_Empty then
+                     Fail (Current.First, "a record datum needs at least one integer field");
+                  end if;
+                  --  Keep all components in declaration order, including unused fields.
+                  Binding_Vectors.Move (Schema.Fields, P.Symbols);
+                  Names.Clear;
+                  Expect ("end");
+                  Expect ("record");
+               end if;
+            end;
             Expect (";");
-            for Item of Group loop
-               Bind (Item, T);
-            end loop;
+            exit when Token /= "type";
          end loop;
-         if P.Symbols.Is_Empty then
-            Fail (Current.First, "a record datum needs at least one integer field");
-         end if;
-         --  Formals follow component declaration order, including components
-         --  that the validator body never selects.
-         Binding_Vectors.Move (Schema.Fields, P.Symbols);
-         Expect ("end");
-         Expect ("record");
-         Expect (";");
          Expect ("end");
          if Token /= ";" then
             Expect (Unit_Name);
          end if;
          Expect (";");
          if Current.First /= Current.After then
-            Fail (Current.First, "unexpected text after record package");
+            Fail (Current.First, "unexpected text after schema package");
          end if;
-      end Read_Record_Spec;
+      end Read_Schema;
 
       ----------------
       -- Parameters --
@@ -818,6 +1058,7 @@ package body Compiler.Frontend is
       procedure Parameters is
          Group : Spans.Vector;
          T : Scalar_Type;
+         Selected : Boolean;
       begin
          if Token /= "(" then
             return;
@@ -828,28 +1069,24 @@ package body Compiler.Frontend is
             if Token = "in" then
                Advance;
             end if;
-            if With_Schema and then
-              ((Schema.Package_Name = Token and then Following_Token = ".")
-               --  Standard.Integer and Standard.Boolean take precedence over
-               --  a use-visible record with the same name.
-               or else (Use_Schema and then Token not in "integer" | "boolean"
-                         and then Schema.Type_Name = Token))
+            Selected := Schema_Prefix;
+            if Selected then
+               Read_Schema_Member;
+            end if;
+            if Schema.Record_Name = Token and then
+              (Selected or else (Use_Schema and then Token not in "integer" | "boolean"))
             then
                if not P.Symbols.Is_Empty or else Group.Last_Index /= 1 then
                   Fail (Current.First, "a record datum must be the first parameter on its own");
                end if;
-               if Schema.Package_Name = Token and then Following_Token = "." then
-                  Advance;
-                  Expect (".");
-               end if;
-               Expect (To_String (Schema.Type_Name));
+               Advance;
                Datum_Name := To_Unbounded_String (Text (Group.First_Element));
                for Field of Schema.Fields loop
                   Bind (Group.First_Element, Field.Typ, Selector => Field.Name);
                end loop;
                P.Datum_Fields := P.Symbols.Last_Index;
             else
-               T := Read_Type;
+               T := Read_Type (Already_Selected => Selected);
                for Item of Group loop
                   Bind (Item, T);
                end loop;
@@ -895,9 +1132,10 @@ package body Compiler.Frontend is
       Advance;
       Read_Contexts;
       if Is_Spec then
-         Read_Record_Spec;
+         Read_Schema;
          return;
       end if;
+      P.Enum_Count := Natural (Schema.Positions.Length);
       Expect ("function");
       declare
          Item : constant Span := New_Name;
@@ -935,7 +1173,7 @@ package body Compiler.Frontend is
      (Source, Unit_Name : String; P : out Program;
       Spec_Source : String := ""; Spec_Unit : String := "")
    is
-      Schema : Record_Schema;
+      Schema : Package_Schema;
    begin
       if Spec_Unit /= "" then
          Parse_Unit (Spec_Source, Spec_Unit, True, Schema, P);
