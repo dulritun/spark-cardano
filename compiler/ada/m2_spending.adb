@@ -20,13 +20,13 @@ package body M2_Spending is
         or else (if P.Datum_Fields = 0 then P.Parameters /= 2
                  else P.Parameters - P.Datum_Fields /= 1)
         or else (P.Datum_Fields = 0 and then
-                   P.Symbols (1).Typ not in Compiler.IR.Int_Type | Compiler.IR.Ledger_Type)
+                   P.Symbols (1).Typ not in Compiler.IR.Int_Type | Compiler.IR.Ledger_Type | Compiler.IR.Bytes_Type)
         or else P.Symbols (P.Parameters).Typ not in
-          Compiler.IR.Int_Type | Compiler.IR.Ledger_Type | Compiler.IR.Enum_Type
+          Compiler.IR.Int_Type | Compiler.IR.Ledger_Type | Compiler.IR.Enum_Type | Compiler.IR.Bytes_Type
       then
          raise Constraint_Error with
-           "Plutus V3 spending entry must take an integer or record datum and an integer " &
-           "or enumeration redeemer, and return Boolean";
+           "Plutus V3 spending entry must take an integer, byte-string or record datum and an integer, " &
+           "byte-string or enumeration redeemer, and return Boolean";
       end if;
       declare
          --  The predicate's record formal decodes its own constructor. A
@@ -35,10 +35,14 @@ package body M2_Spending is
          Decision : constant String := Require
            ("[" & Compiler.Lowering.Render_Term (P) & " " & Datum_Arg & " redeemer]", "(con unit ())");
          Redeemer : constant String :=
-           Decode_Integer ("redeemerData", "redeemer", Decision, P.Symbols (P.Parameters).Typ);
+           (if P.Symbols (P.Parameters).Typ = Compiler.IR.Bytes_Type then
+               Bind ("redeemer", "[(builtin unBData) redeemerData]", Decision)
+            else Decode_Integer ("redeemerData", "redeemer", Decision, P.Symbols (P.Parameters).Typ));
          Arguments : constant String :=
-           (if P.Datum_Fields = 0 then Decode_Integer ("datumData", "datum", Redeemer, P.Symbols (1).Typ)
-            else Redeemer);
+           (if P.Datum_Fields > 0 then Redeemer
+            elsif P.Symbols (1).Typ = Compiler.IR.Bytes_Type then
+                Bind ("datum", "[(builtin unBData) datumData]", Redeemer)
+            else Decode_Integer ("datumData", "datum", Redeemer, P.Symbols (1).Typ));
          --  Just datum, SpendingScript outRef maybeDatum, and
          --  ScriptContext txInfo redeemer scriptInfo, respectively. The
          --  ledger supplies txInfo and outRef; this entry uses neither.

@@ -4,6 +4,70 @@
 --    result type.
 
 package body Compiler.IR.Validation with SPARK_Mode is
+   ------------------
+   -- Valid_Layout --
+   ------------------
+   function Valid_Layout
+     (Layout : Layout_Array; Symbols : Binding_Array; Datum_Fields, Enum_Count : Natural)
+      return Boolean
+   is
+      Seen : array (1 .. Natural'Min (Datum_Fields, Symbols'Last)) of Boolean := (others => False);
+      Has_Guarded_Child : array (Layout'Range) of Boolean := (others => False);
+   begin
+      if Layout'Length = 0 then
+         return True;
+      elsif Datum_Fields = 0 or else Datum_Fields > Symbols'Last
+        or else Layout (1).Kind = Scalar_Field or else Layout (1).Parent /= 0
+        or else Layout (1).When_Tag /= -1 or else
+          (for some I in 2 .. Layout'Last => Layout (I).Parent not in 1 .. I - 1)
+      then
+         return False;
+      end if;
+      for I in Layout'Range loop
+         declare
+            Item : constant Layout_Node := Layout (I);
+         begin
+            if I > 1 and then (Layout (Item.Parent).Kind = Scalar_Field or else Item.When_Tag < -1) then
+               return False;
+            elsif I > 1 and then Item.When_Tag = -1 then
+               if Has_Guarded_Child (Item.Parent) then
+                  return False;
+               end if;
+            elsif I > 1 then
+               declare
+                  Parent : constant Layout_Node := Layout (Item.Parent);
+               begin
+                  if Parent.Kind /= Variant_Field or else Parent.Symbol not in Symbols'Range
+                    or else (if Symbols (Parent.Symbol).Typ = Bool_Type
+                             then Item.When_Tag > 1 else Item.When_Tag >= Enum_Count)
+                  then
+                     return False;
+                  end if;
+                  Has_Guarded_Child (Item.Parent) := True;
+               end;
+            end if;
+            if Item.Kind = Record_Field then
+               if Item.Symbol /= 0 then
+                  return False;
+               end if;
+            elsif Item.Symbol not in Seen'Range or else Seen (Item.Symbol) then
+               return False;
+            else
+               if (Item.Kind = Scalar_Field and then Symbols (Item.Symbol).Typ not in
+                       Int_Type | Ledger_Type | Bytes_Type)
+                 or else (Item.Kind = Variant_Field and then
+                    (Symbols (Item.Symbol).Typ not in Bool_Type | Enum_Type
+                     or else (Symbols (Item.Symbol).Typ = Enum_Type and then Enum_Count = 0)))
+               then
+                  return False;
+               end if;
+               Seen (Item.Symbol) := True;
+            end if;
+         end;
+      end loop;
+      return (for all Bound of Seen => Bound);
+   end Valid_Layout;
+
    -----------------------
    -- Canonical_Decimal --
    -----------------------
@@ -29,7 +93,9 @@ package body Compiler.IR.Validation with SPARK_Mode is
    -----------------
    function Well_Formed
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
-      Result_Type : Scalar_Type; Literal_Count, Datum_Fields, Enum_Count : Natural := 0)
+      Result_Type : Scalar_Type; Literal_Count, Datum_Fields, Enum_Count : Natural := 0;
+      Has_Layout : Boolean := False;
+      Calls : Call_Array := (1 .. 0 => <>); Arguments : Argument_Array := (1 .. 0 => 1))
       return Boolean
    is
       --  Highest binding referenced anywhere in a node's expression.
@@ -38,8 +104,8 @@ package body Compiler.IR.Validation with SPARK_Mode is
    begin
       if Root not in Nodes'Range or else Nodes (Root).Typ /= Result_Type
         or else Parameters > Symbols'Length or else Datum_Fields > Parameters
-        or else (for some I in 1 .. Datum_Fields =>
-                   Symbols (I).Typ not in Int_Type | Ledger_Type)
+        or else (not Has_Layout and then (for some I in 1 .. Datum_Fields =>
+                   Symbols (I).Typ not in Int_Type | Ledger_Type))
         or else (for some N of Nodes =>
                    N.Kind = Enum_Literal and then
                      (N.Typ /= Enum_Type or else N.Value < 0 or else N.Value >= Enum_Count))
@@ -51,13 +117,36 @@ package body Compiler.IR.Validation with SPARK_Mode is
          declare
             N : constant Node := Nodes (I);
          begin
-            if (N.Kind not in Variable | Big_Literal and then N.Symbol /= 0)
+            if (N.Kind not in Variable | Big_Literal | Helper_Call and then N.Symbol /= 0)
               or else (N.Kind not in Int_Literal | Bool_Literal | Enum_Literal and then N.Value /= 0)
               or else (N.Typ = Enum_Type and then Enum_Count = 0)
             then
                return False;
             end if;
             case N.Kind is
+               when Helper_Call =>
+                  if N.Symbol not in Calls'Range or else N.A /= 0 or else N.B /= 0 or else N.C /= 0 then
+                     return False;
+                  end if;
+                  declare
+                     Site : constant Call_Shape := Calls (N.Symbol);
+                  begin
+                     if Site.Result_Type /= N.Typ or else Site.Before_First > Site.Last
+                       or else Site.Last > Arguments'Last
+                     then
+                        return False;
+                     end if;
+                     for Offset in 1 .. Site.Last - Site.Before_First loop
+                        declare
+                           Actual : constant Positive := Arguments (Site.Before_First + Offset);
+                        begin
+                           if Actual >= I then
+                              return False;
+                           end if;
+                           Scope (I) := Natural'Max (Scope (I), Scope (Actual));
+                        end;
+                     end loop;
+                  end;
                when Int_Literal | Bool_Literal | Big_Literal | Enum_Literal | Variable =>
                   if N.A /= 0 or else N.B /= 0 or else N.C /= 0 then
                      return False;
@@ -82,7 +171,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         Scope (I) := N.Symbol;
                      when others => null;
                   end case;
-               when Neg_Op | Not_Op | Widen_Op | Narrow_Op =>
+               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op =>
                   if N.A not in 1 .. I - 1 or else N.B /= 0 or else N.C /= 0
                   then
                      return False;
@@ -95,6 +184,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                            when Not_Op => N.Typ = Bool_Type and then Operand = Bool_Type,
                            when Widen_Op => N.Typ = Ledger_Type and then Operand = Int_Type,
                            when Narrow_Op => N.Typ = Int_Type and then Operand = Ledger_Type,
+                           when Bytes_Length_Op => N.Typ = Int_Type and then Operand = Bytes_Type,
                            when others => False);
                   begin
                      if not Typed then
@@ -102,6 +192,13 @@ package body Compiler.IR.Validation with SPARK_Mode is
                      end if;
                   end;
                   Scope (I) := Scope (N.A);
+               when Seq_Op =>
+                  if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C /= 0
+                    or else N.Typ /= Nodes (N.B).Typ
+                  then
+                     return False;
+                  end if;
+                  Scope (I) := Natural'Max (Scope (N.A), Scope (N.B));
                when If_Op =>
                   if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C not in 1 .. I - 1
                     or else Nodes (N.A).Typ /= Bool_Type

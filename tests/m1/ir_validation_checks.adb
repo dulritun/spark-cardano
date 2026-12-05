@@ -22,6 +22,31 @@ procedure IR_Validation_Checks is
    Ledger : Program;
 begin
    pragma Assert (Well_Formed (Nodes, Bindings, 1, 4, Int_Type));
+   declare
+      Helpers : Program;
+      Identity : Function_Code;
+   begin
+      Identity.Parameters := 1;
+      Identity.Symbols.Append (Binding'(To_Unbounded_String ("x"), Int_Type, 0));
+      Identity.Nodes.Append (Node'(Kind => Variable, Typ => Int_Type, Symbol => 1, others => <>));
+      Identity.Root := 1;
+      Helpers.Helpers.Append (Helper_Definition'(To_Unbounded_String ("identity"), Identity));
+      Helpers.Nodes.Append (Node'(Kind => Int_Literal, Typ => Int_Type, Value => 42, others => <>));
+      Helpers.Arguments.Append (1);
+      Helpers.Calls.Append (Call_Site'(1, 0, 1));
+      Helpers.Nodes.Append (Node'(Kind => Helper_Call, Typ => Int_Type, Symbol => 1, others => <>));
+      Helpers.Root := 2;
+      pragma Assert (Valid (Helpers));
+      Helpers.Arguments.Replace_Element (1, 2);
+      pragma Assert (not Valid (Helpers));  --  Call would use its own result.
+      Helpers.Arguments.Replace_Element (1, 1);
+      Helpers.Nodes (1).Kind := Bool_Literal;
+      Helpers.Nodes (1).Typ := Bool_Type;
+      Helpers.Nodes (1).Value := 1;
+      pragma Assert (not Valid (Helpers));  --  Wrong scalar type for the formal.
+      Helpers.Calls (1).Target := 2;
+      pragma Assert (not Valid (Helpers));  --  Unknown helper.
+   end;
    pragma Assert (not Well_Formed (Nodes, Bindings, 1, 0, Int_Type));
    pragma Assert (not Well_Formed (Nodes, Bindings, 1, 4, Bool_Type));
    pragma Assert (Well_Formed (Nodes, Bindings, 1, 4, Int_Type, Datum_Fields => 1));
@@ -59,6 +84,26 @@ begin
       Actions (2) := (Kind => Enum_Literal, Typ => Enum_Type, Value => 0, others => <>);
       Actions (3) := (Kind => Add_Op, Typ => Enum_Type, A => 1, B => 2, others => <>);
       pragma Assert (not Well_Formed (Actions, Formals, 2, 3, Enum_Type, Enum_Count => 2));
+   end;
+
+   declare
+      Formals : constant Binding_Array := ((Bool_Type, 0), (Bytes_Type, 0));
+      Layout  : Layout_Array :=
+        ((Kind => Record_Field, others => <>),
+         (Kind => Variant_Field, Parent => 1, Symbol => 1, others => <>),
+         (Kind => Scalar_Field, Parent => 2, Symbol => 2, When_Tag => 1));
+   begin
+      pragma Assert (Valid_Layout (Layout, Formals, 2, 0));
+      Layout (3).When_Tag := 2;
+      pragma Assert (not Valid_Layout (Layout, Formals, 2, 0));
+      Layout (3).When_Tag := 1;
+      Layout (3).Parent := 1;
+      pragma Assert (not Valid_Layout (Layout, Formals, 2, 0));
+      Layout (3).Parent := 3;
+      pragma Assert (not Valid_Layout (Layout, Formals, 2, 0));
+      Layout (3).Parent := 2;
+      Layout (3).Symbol := 1;
+      pragma Assert (not Valid_Layout (Layout, Formals, 2, 0));
    end;
 
    Nodes (1).Symbol := 2;  --  The local refers to itself through its initializer.

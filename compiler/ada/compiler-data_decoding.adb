@@ -24,11 +24,9 @@ package body Compiler.Data_Decoding is
    function "+" (Name : String) return Unbounded_String renames To_Unbounded_String;
 
    -----------------
-   -- Constructor --
+   -- Bind_Fields --
    -----------------
-   function Constructor
-     (Value, Tag : String; Fields : Field_Names; Continuation : String) return String
-   is
+   function Bind_Fields (Fields : Field_Names; Continuation : String) return String is
       --  Consume exactly one list cell for each field, binding the values the
       --  predicate uses. tailList fails on missing fields. nullList rejects
       --  trailing fields. Each new xs shadows the preceding list tail.
@@ -42,12 +40,34 @@ package body Compiler.Data_Decoding is
                            To_String (Term));
          end if;
       end loop;
+      return To_String (Term);
+   end Bind_Fields;
+
+   -----------------
+   -- Constructor --
+   -----------------
+   function Constructor
+     (Value, Tag : String; Fields : Field_Names; Continuation : String) return String is
+   begin
       return Bind
         ("pair", "[(builtin unConstrData) " & Value & "]",
          Require ("[(builtin equalsInteger) [(force (force (builtin fstPair))) pair]" &
                   " (con integer " & Tag & ")]",
-                  Bind ("xs", "[(force (force (builtin sndPair))) pair]", To_String (Term))));
+                  Bind ("xs", "[(force (force (builtin sndPair))) pair]", Bind_Fields (Fields, Continuation))));
    end Constructor;
+
+   -------------------
+   -- Checked_Bytes --
+   -------------------
+   function Checked_Bytes (Value : String; Width : IR.Byte_Width) return String is
+      --  The predefined index subtype Positive permits lengths 0 .. Integer'Last.
+      Bound : constant Natural := (if Width < 0 then Integer'Last else Width);
+      Op    : constant String := (if Width < 0 then "lessThanEqualsInteger" else "equalsInteger");
+   begin
+      return Bind ("bytes", Value, Require
+        ("[(builtin " & Op & ") [(builtin lengthOfByteString) bytes] (con integer" & Bound'Image & ")]",
+         "bytes"));
+   end Checked_Bytes;
 
    --------------------
    -- Decode_Integer --

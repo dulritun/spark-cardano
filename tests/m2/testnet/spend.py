@@ -98,9 +98,11 @@ def run(work, validator, wallet, key, datum=7, matching_redeemer=None, rejected_
         redeemer_file.write_text(json.dumps(data), encoding="ascii")
         # Raw construction lets failing predicates reach node submission. All
         # spends claim validity and use identical inputs, fee, outputs and budget.
+        # The M4 release fixture uses about 28 million steps and 105,000
+        # memory units under the pinned Conway profile.
         cli("conway", "transaction", "build-raw", "--script-valid", "--tx-in", locked,
             "--tx-in-script-file", validator, "--tx-in-inline-datum-present",
-            "--tx-in-redeemer-file", redeemer_file, "--tx-in-execution-units", "(25000000,100000)",
+            "--tx-in-redeemer-file", redeemer_file, "--tx-in-execution-units", "(50000000,200000)",
             "--tx-in-collateral", collateral, "--tx-out", f"{wallet}+{locked_value - fee}",
             "--fee", str(fee), "--protocol-params-file", protocol, "--out-file", body)
         return sign(body, key)
@@ -110,7 +112,7 @@ def run(work, validator, wallet, key, datum=7, matching_redeemer=None, rejected_
         rejected = cli("conway", "transaction", "submit", "--tx-file", mismatch, check=False)
         diagnostic = rejected.stdout + rejected.stderr
         if (rejected.returncode == 0 or "ValidationTagMismatch" not in diagnostic
-                or "FailedUnexpectedly" not in diagnostic):
+                or "FailedUnexpectedly" not in diagnostic or "overspending" in diagnostic.lower()):
             raise RuntimeError(f"expected the node to reject redeemer {redeemer} for script failure\n{diagnostic}")
         if query_utxos("--tx-in", locked, "--tx-in", collateral) != {locked: output, collateral: reserve}:
             raise RuntimeError("the rejected spend changed the script output or collateral")

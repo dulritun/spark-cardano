@@ -17,6 +17,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests" / "m2"
+sys.path.insert(0, str(TESTS))
+from escrow_data_cases import datum as escrow_datum
 
 
 def wait_for_conway(process, env, log):
@@ -59,7 +61,9 @@ def main():
                  ("Ledger_Matches", 1_800_000_000_000, 1_800_000_000_000, [1_799_999_999_999]),
                  ("Payment_Matches", payment_terms, 3_000_000_000, [2_999_999_999]),
                  ("Action_Matches", 7, 0, [1, -1, {"bytes": "01"}]),
-                 ("Action_Matches", 9, 1, [0, 2]))
+                 ("Action_Matches", 9, 1, [0, 2]),
+                 ("Escrow_Data_Matches", escrow_datum(), 0, [1, {"bytes": "00"}]),
+                 ("Escrow_Data_Matches", escrow_datum(kind=1), 1, [0, 2]))
         for entry in dict.fromkeys(case[0] for case in cases):
             subprocess.run(["spc", "build", TESTS / "contracts.gpr", "--entry", entry,
                             "--target", "plutus-v3-spending", "-o", work / f"{entry}.plutus"], check=True)

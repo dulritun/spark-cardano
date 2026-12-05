@@ -9,7 +9,8 @@ package Compiler.Frontend is
    Source_Error : exception;
 
    --  GNAT checks these source snapshots before Parse. An optional library
-   --  package declares an enumeration and/or the component order of a record datum.
+   --  package can declare byte arrays, records, variants, an enumeration and
+   --  pure expression functions shared by the entry.
    procedure Parse
      (Source, Unit_Name : String; P : out Compiler.IR.Program;
       Spec_Source : String := ""; Spec_Unit : String := "");

@@ -9,6 +9,8 @@ with Compiler.IR;
 package Compiler.Data_Decoding is
    type Field_Names is array (Positive range <>) of Ada.Strings.Unbounded.Unbounded_String;
 
+   function Bind (Name, Value, Continuation : String) return String;
+
    --  Evaluate Continuation only when the Boolean Test succeeds.
    function Require (Test, Continuation : String) return String;
 
@@ -16,6 +18,12 @@ package Compiler.Data_Decoding is
    --  order in Continuation. An empty name skips binding that element.
    function Constructor
      (Value, Tag : String; Fields : Field_Names; Continuation : String) return String;
+
+   --  Walk an already unpacked constructor field list bound as xs.
+   function Bind_Fields (Fields : Field_Names; Continuation : String) return String;
+
+   --  Strictly check the underlying byte-string kind and its Ada array length.
+   function Checked_Bytes (Value : String; Width : IR.Byte_Width) return String;
 
    --  Decode integer Data to Name in Continuation and enforce the Ada
    --  signed 32-bit range when the component has type Integer. Enum_Type

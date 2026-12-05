@@ -6,6 +6,7 @@
 with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
+with Compiler.Composite_Data;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
 
 package body Compiler.Lowering is
@@ -80,10 +81,53 @@ package body Compiler.Lowering is
    end record;
    package Piece_Vectors is new Ada.Containers.Vectors (Positive, Piece);
 
-   -----------------
-   -- Render_Term --
-   -----------------
-   function Render_Term (P : Program) return String is
+   type Helper_Numbers is array (Positive range <>) of Natural;
+   type Marks is array (Positive range <>) of Boolean;
+
+   ------------------
+   -- Mark_Callees --
+   ------------------
+   procedure Mark_Callees (Code : Function_Code; Used : in out Marks) is
+      Live : Marks (1 .. Code.Nodes.Last_Index) := (others => False);
+   begin
+      Live (Code.Root) := True;
+      for I in 1 .. Code.Symbols.Last_Index when I > Code.Parameters loop
+         Live (Code.Symbols (I).Initializer) := True;
+      end loop;
+      --  Operands always precede their users. One backwards pass visits
+      --  shared subexpressions once, even for deeply nested calls.
+      for I in reverse Live'Range when Live (I) loop
+         declare
+            N : constant Node := Code.Nodes (I);
+         begin
+            if N.Kind = Helper_Call then
+               declare
+                  Site : constant Call_Site := Code.Calls (N.Symbol);
+               begin
+                  Used (Site.Target) := True;
+                  for J in 1 .. Site.Last - Site.Before_First loop
+                     Live (Code.Arguments (Site.Before_First + J)) := True;
+                  end loop;
+               end;
+            else
+               if N.A /= 0 then
+                  Live (N.A) := True;
+               end if;
+               if N.B /= 0 then
+                  Live (N.B) := True;
+               end if;
+               if N.C /= 0 then
+                  Live (N.C) := True;
+               end if;
+            end if;
+         end;
+      end loop;
+   end Mark_Callees;
+
+   ---------------
+   -- Unit_Term --
+   ---------------
+   function Unit_Term (P : Program; Numbers : Helper_Numbers) return String is
       Output : Unbounded_String;
       Stack  : Piece_Vectors.Vector;
       Needs_Check : constant Boolean :=
@@ -146,7 +190,8 @@ package body Compiler.Lowering is
          Right : Positive := N.B;
          Builtin : constant String :=
            (case N.Kind is
-               when Eq_Op | Ne_Op => "equalsInteger",
+               when Eq_Op | Ne_Op =>
+                 (if P.Nodes (Left).Typ = Bytes_Type then "equalsByteString" else "equalsInteger"),
                when Lt_Op | Gt_Op => "lessThanInteger",
                when Le_Op | Ge_Op => "lessThanEqualsInteger",
                when others       => raise Program_Error);
@@ -186,7 +231,30 @@ package body Compiler.Lowering is
             when Bool_Literal =>
                Put ((if N.Value = 1 then True_Term else False_Term));
             when Variable =>
-               Put (Binder (N.Symbol));
+               if not P.Layout.Is_Empty and then N.Symbol <= P.Datum_Fields then
+                  Put ("(force " & Binder (N.Symbol) & ")");
+               else
+                  Put (Binder (N.Symbol));
+               end if;
+            when Bytes_Length_Op =>
+               Unary ("[(builtin lengthOfByteString) ", N.A, "]");
+            when Seq_Op =>
+               --  UPLC evaluates the strict argument before entering the body.
+               Binary ("[(lam ignored ", N.B, ") ", N.A, "]");
+            when Helper_Call =>
+               declare
+                  Site : constant Call_Site := P.Calls (N.Symbol);
+               begin
+                  if Site.Last > Site.Before_First then
+                     Put ("[");
+                     Push ("]");
+                     for Offset in reverse 1 .. Site.Last - Site.Before_First loop
+                        Push (P.Arguments (Site.Before_First + Offset));
+                        Push (" ");
+                     end loop;
+                  end if;
+                  Put ("(force helper" & Decimal (Numbers (Site.Target)) & ")");
+               end;
             when Add_Op | Sub_Op | Mul_Op | Div_Op | Rem_Op | Neg_Op =>
                declare
                   Builtin : constant String :=
@@ -255,31 +323,85 @@ package body Compiler.Lowering is
             --  The raw calling convention supplies an integer position. Bind
             --  the checked value strictly, even when the formal is unused.
             Put ("(lam ordinal [");
+         elsif I <= P.Parameters and then P.Symbols (I).Typ = Bytes_Type then
+            Put ("(lam bytesArg [");
          elsif I > P.Parameters then
             Put ("[");
          end if;
          Put ("(lam " & Binder (I) & " ");
       end loop;
+      if P.Result_Width >= 0 then
+         Put ("[(lam returned " & Checked_Bytes ("returned", P.Result_Width) & ") ");
+      end if;
       Emit_Expression (P.Root);
+      if P.Result_Width >= 0 then
+         Put ("]");
+      end if;
       for I in reverse 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
          Put (")");
          if I <= P.Parameters and then P.Symbols (I).Typ = Enum_Type then
             Put (" " & Enum_Ordinal ("ordinal", P.Enum_Count) & "])");
+         elsif I <= P.Parameters and then P.Symbols (I).Typ = Bytes_Type then
+            Put (" " & Checked_Bytes ("bytesArg", Width_Of (P, I)) & "])");
          elsif I > P.Parameters then
             --  Strict lambda application evaluates each local once at its
             --  declaration, including a local absent from the function result.
             Put (" ");
+            if Width_Of (P, I) >= 0 then
+               Put ("[(lam init " & Checked_Bytes ("init", Width_Of (P, I)) & ") ");
+            end if;
             Emit_Expression (P.Symbols (I).Initializer);
+            if Width_Of (P, I) >= 0 then
+               Put ("]");
+            end if;
             Put ("]");
          end if;
       end loop;
       if Needs_Check then
          Put (") " & Range_Check & "]");
       end if;
-      if P.Datum_Fields > 0 then
+      if not P.Layout.Is_Empty then
+         return Compiler.Composite_Data.Record_Term (P, To_String (Output));
+      elsif P.Datum_Fields > 0 then
          return Record_Datum (P, To_String (Output));
       end if;
       return To_String (Output);
+   end Unit_Term;
+
+   -----------------
+   -- Render_Term --
+   -----------------
+   function Render_Term (P : Program) return String is
+      Used : Marks (1 .. P.Helpers.Last_Index) := (others => False);
+      Numbers : Helper_Numbers (Used'Range);
+      Count : Natural := 0;
+      Term : Unbounded_String;
+   begin
+      if not P.Helpers.Is_Empty then
+         Mark_Callees (Function_Code (P), Used);
+         for I in reverse Used'Range when Used (I) loop
+            Mark_Callees (P.Helpers (I).Code, Used);
+         end loop;
+      end if;
+      for I in Numbers'Range loop
+         if Used (I) then
+            Count := Count + 1;
+         end if;
+         Numbers (I) := Count;
+      end loop;
+      Term := To_Unbounded_String (Unit_Term (P, Numbers));
+      for I in reverse Used'Range when Used (I) loop
+         declare
+            Helper : constant Program := (P.Helpers (I).Code with others => <>);
+         begin
+            --  Delaying the closed body also preserves call-site evaluation
+            --  for a parameterless helper in an untaken branch.
+            Term := To_Unbounded_String
+              (Bind ("helper" & Decimal (Numbers (I)), "(delay " & Unit_Term (Helper, Numbers) & ")",
+                     To_String (Term)));
+         end;
+      end loop;
+      return To_String (Term);
    end Render_Term;
 
    ------------
