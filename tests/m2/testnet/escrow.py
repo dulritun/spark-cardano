@@ -28,7 +28,6 @@ def identity(directory, role):
 def check_action(directory, validator, fee_address, fee_key, buyer, seller, action):
     directory.mkdir()
     script_address = cli("address", "build", "--payment-script-file", validator).stdout.strip()
-    tip = json.loads(cli("conway", "query", "tip").stdout)["slot"]
     deadline = (int(time.time()) + 86_400) * 1000 if action == 0 else 1
     datum = {"constructor": 0, "fields": [
         {"bytes": buyer["hash"]}, {"bytes": seller["hash"]}, {"int": deadline},
@@ -59,7 +58,11 @@ def check_action(directory, validator, fee_address, fee_key, buyer, seller, acti
     cli("conway", "query", "protocol-parameters", "--out-file", protocol)
     recipient = seller if action == 0 else buyer
     other = buyer if action == 0 else seller
-    interval = ["--invalid-hereafter", str(tip + 300)] if action == 0 else ["--invalid-before", str(tip)]
+    def validity_bounds():
+        # This accelerated chain guarantees only a 75-slot forecast. Compute
+        # each transaction's upper bound near the current tip, after its lock.
+        tip = json.loads(cli("conway", "query", "tip").stdout)["slot"]
+        return ["--invalid-hereafter", str(tip + 50)] if action == 0 else ["--invalid-before", str(tip)]
 
     def submit(label, required, witness, payout_to, amount, bounds, expected=None):
         body = directory / f"{label}.body"
@@ -89,13 +92,13 @@ def check_action(directory, validator, fee_address, fee_key, buyer, seller, acti
         print(f"Escrow action {action} rejected {label} and preserved all inputs", flush=True)
 
     phase_two = ("ValidationTagMismatch", "FailedUnexpectedly")
-    submit("wrong-signer", seller, seller, recipient, DEPOSIT, interval, phase_two)
-    submit("unlisted-witness", None, buyer, recipient, DEPOSIT, interval, phase_two)
-    submit("missing-witness", buyer, None, recipient, DEPOSIT, interval, ("MissingVKeyWitnesses",))
-    submit("wrong-recipient", buyer, buyer, other, DEPOSIT, interval, phase_two)
-    submit("short-payout", buyer, buyer, recipient, DEPOSIT - 1_000_000, interval, phase_two)
+    submit("wrong-signer", seller, seller, recipient, DEPOSIT, validity_bounds(), phase_two)
+    submit("unlisted-witness", None, buyer, recipient, DEPOSIT, validity_bounds(), phase_two)
+    submit("missing-witness", buyer, None, recipient, DEPOSIT, validity_bounds(), ("MissingVKeyWitnesses",))
+    submit("wrong-recipient", buyer, buyer, other, DEPOSIT, validity_bounds(), phase_two)
+    submit("short-payout", buyer, buyer, recipient, DEPOSIT - 1_000_000, validity_bounds(), phase_two)
     submit("unbounded-interval", buyer, buyer, recipient, DEPOSIT, [], phase_two)
-    spend_id = submit("valid", buyer, buyer, recipient, DEPOSIT, interval)
+    spend_id = submit("valid", buyer, buyer, recipient, DEPOSIT, validity_bounds())
     payout = wait_for_output(spend_id + "#0")
     if payout["address"] != recipient["address"] or payout["value"] != {"lovelace": DEPOSIT}:
         raise RuntimeError("escrow payout differs from full agreed value or recipient")
