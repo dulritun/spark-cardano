@@ -195,9 +195,9 @@ alr -n exec -- spc build tests/m2/contracts.gpr --entry Escrow_Data_Matches \
 
 The profile supports one byte-array type per schema and fixed subtypes with static bounds `1 .. N`. Unconstrained byte arrays can be scalar parameters. Byte fields in records require a fixed length. Declare nested record types before their enclosing types. The frontend limits expanded composite layouts to 1,024 nodes and 32 record levels.
 
-### Export a CIP-57 spending blueprint
+### Export a CIP-57 contract blueprint
 
-An off-chain transaction builder can read the script and its datum and redeemer schemas from one `plutus.json` file. Select one spending entry from a GPR project, or pass its standalone `.adb` file. The Ada backend and the pinned UPLC serializer are required. Omitting `-o` writes the blueprint to stdout. [CIP-57 specification](https://cips.cardano.org/cip/CIP-0057)
+An off-chain transaction builder can read the script and its datum and redeemer schemas from one `plutus.json` file. Select spending or minting entries from a GPR project, or pass a standalone `.adb` file. The Ada backend and the pinned UPLC serializer are required. Omitting `-o` writes the blueprint to stdout. [CIP-57 specification](https://cips.cardano.org/cip/CIP-0057)
 
 ```sh
 alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
@@ -207,6 +207,36 @@ alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
 `validators[0]` describes `escrow.spend`. Resolve each argument’s `schema.$ref` against `definitions` using JSON Pointer. The escrow datum is constructor 0 with the buyer’s 28-byte hash, the seller’s 28-byte hash, and an arbitrary-precision deadline, in that order. The redeemer schema maps `release` and `refund` to integer ordinals 0 and 1. The ledger supplies the spending context separately. The preamble’s contract version defaults to `0.0.0` for unversioned projects.
 
 `compiledCode` is the same hex string emitted as `cborHex` by `--target plutus-v3-spending`. `hash` is the Cardano script hash for those Plutus V3 bytes. To export a Cardano CLI text envelope from an existing blueprint with Aiken, run `aiken blueprint convert . > escrow.plutus` in the directory containing `plutus.json`. The schemas describe admissible wire shapes. The compiled validator enforces the transaction’s signer, payout and time conditions.
+
+Export both validators from the example project with one command. The compiler orders entries by Ada unit name and writes the output after every entry succeeds.
+
+```sh
+alr -n exec -- spc build examples/contracts.gpr --entry Escrow --entry Issued_Token \
+  --target cip57 --contract-version 1.0.0 -o plutus.json
+```
+
+An issued-token template takes two byte strings, the issuer's 28-byte verification key hash and an asset name of up to 32 bytes. The blueprint lists the unapplied formals in declaration order. At deployment, use a tool such as Aiken to apply CBOR-encoded Plutus Data, or pass hexadecimal byte payloads to the compiler. These two commands use the same application convention and emit the same executable bytes.
+
+```sh
+alr -n exec -- spc build examples/contracts.gpr --entry Issued_Token --target cip57 \
+  --param-data-bytes "$ISSUER_KEY_HASH" --param-data-bytes 535043 -o applied.json
+alr -n exec -- spc build examples/contracts.gpr --entry Issued_Token --target plutus-v3-minting \
+  --param-data-bytes "$ISSUER_KEY_HASH" --param-data-bytes 535043 -o issued.plutus
+```
+
+The `hash` in each blueprint identifies precisely the code in that document. Applying a parameter changes the code and hash. Deploy after all parameters have been applied. The original `--param-bytes` target embeds constants directly in the wrapper and reproduces existing M6 policies. Keep the original parameter convention when rebuilding an existing policy ID.
+
+### Navigate, format, test and document the project
+
+Open `examples/` as the editor workspace with the Ada language server. Its `.als.json` selects `contracts.gpr`, so Go to Definition on `Cardano.Contexts.Signed_By` in `issued_token.adb` reaches the shared ledger API. Format Document uses Ada formatting on the active buffer. CI checks both operations against Ada Language Server 2026.3.202607051. Compiler diagnostics identify the physical source file, line and column selected by GPR. [Ada Language Server settings](https://github.com/AdaCore/ada_language_server/blob/2026.3.202607051/doc/settings.md)
+
+With GNATdoc 26.0.0 on the path, generate the project's HTML reference from the repository root. The output includes the escrow, minting policy and imported ledger types. Install the tool from the pinned Alire index with `alr -n install --prefix=/absolute/path/to/doc-tools gnatdoc=26.0.0` and add that prefix's `bin` to the path. [GNATdoc guide](https://docs.adacore.com/live/wave/gnatdoc4/html/gnatdoc-doc/introduction.html)
+
+```sh
+alr -n exec -- gnatdoc -P examples/contracts.gpr --generate=body -O obj/contract-docs
+```
+
+Use `spc test` for ledger examples, seeded property cases and replaying a minimized failure. Use `spc bench` to measure compiled script size and execution costs. [Ledger testing and benchmarks](docs/ledger-testing.md)
 
 ### Pure package helpers
 

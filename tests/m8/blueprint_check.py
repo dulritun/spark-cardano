@@ -8,6 +8,7 @@ import argparse
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -15,6 +16,8 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/m5"))
 import escrow_ledger
+sys.path.insert(0, str(ROOT / "tests/m6"))
+import mint_ledger
 from evaluate import checked, evaluate, run, save
 
 FIXTURES = ROOT / "tests/m2/fixtures"
@@ -150,6 +153,77 @@ end Same_Bytes;
     assert resolve(doc, validator["redeemer"]["schema"]) == {"dataType": "bytes", "maxLength": 28, "minLength": 28}
 
 
+def minting_checks(directory, validate, aiken):
+    project = ROOT / "examples/contracts.gpr"
+    mint = ["spc", "build", project, "--entry", "Issued_Token"]
+    target = ["--target", "cip57"]
+    issuer = ["--param-data-bytes", mint_ledger.ISSUER]
+    token = ["--param-data-bytes", mint_ledger.ASSET_NAME]
+
+    def document(*params):
+        doc = json.loads(checked(*mint, *target, *params))
+        if validate:
+            validate(doc)
+        return doc, doc["validators"][0]
+
+    template, unbound = document()
+    assert "datum" not in unbound and unbound["title"] == "issued_token.mint"
+    assert unbound["redeemer"]["purpose"] == "mint" and resolve(template, unbound["redeemer"]["schema"])["dataType"] == "integer"
+    assert [p["title"] for p in unbound["parameters"]] == ["issuer", "token"]
+    assert all(p["purpose"] == "mint" for p in unbound["parameters"])
+    assert [resolve(template, p["schema"]) for p in unbound["parameters"]] == [
+        {"dataType": "bytes", "minLength": 28, "maxLength": 28}, {"dataType": "bytes", "maxLength": 32}]
+
+    _, partial = document(*issuer)
+    assert [p["title"] for p in partial["parameters"]] == ["token"]
+    _, bound = document(*issuer, *token)
+    assert "parameters" not in bound and len({v["hash"] for v in (unbound, partial, bound)}) == 3
+    for incomplete in (unbound, partial):
+        policy = save(directory / "unapplied.plutus",
+                      {"type": "PlutusScriptV3", "description": "", "cborHex": incomplete["compiledCode"]})
+        first = next(mint_ledger.ledger_cases(policy, directory))
+        assert first["expected"] == "accepted" and first["actual"]["result"] == "rejected"
+    envelope = directory / "applied.plutus"
+    checked(*mint, "--target", "plutus-v3-minting", *issuer, *token, "-o", envelope)
+    assert json.loads(envelope.read_bytes())["cborHex"] == bound["compiledCode"]
+    assert checked("cardano-cli", "hash", "script", "--script-file", envelope) == bound["hash"]
+    for arguments in [token, [*issuer, "--param-data-bytes", "ff" * 33], [*issuer, *token, *token]]:
+        assert run(*mint, *target, *arguments).returncode
+    assert run(*mint, "--target", "plutus-v3-minting", *issuer).returncode
+
+    if aiken:
+        # Aiken's apply command expects a project manifest in its working
+        # directory. Applying CBOR Data must agree bit-for-bit with SPC.
+        (directory / "aiken.toml").write_text('name = "spc/check"\nversion = "0.0.0"\n'
+                                              'compiler = "v1.1.24"\nplutus = "v3"\n')
+        blueprint = save(directory / "plutus.json", template)
+        for cbor, expected in [("581c" + mint_ledger.ISSUER, partial), ("43" + mint_ledger.ASSET_NAME, bound)]:
+            next_path = directory / "applied.json"
+            subprocess.run([aiken, "blueprint", "apply", cbor, "-o", next_path.name],
+                           cwd=directory, check=True, capture_output=True)
+            next_path.replace(blueprint)
+            val, = json.loads(blueprint.read_bytes())["validators"]
+            assert (val["compiledCode"], val["hash"]) == (expected["compiledCode"], expected["hash"])
+        envelope = save(directory / "converted.plutus", json.loads(checked(aiken, "blueprint", "convert", directory)))
+        assert checked("cardano-cli", "hash", "script", "--script-file", envelope) == bound["hash"]
+
+    cases = list(mint_ledger.ledger_cases(envelope, directory))
+    assert len(cases) == 18 and all(case["actual"]["result"] == case["expected"] for case in cases)
+
+    entries = ["--entry", "Escrow", "--entry", "Issued_Token"]
+    together = checked("spc", "build", project, *target, *entries)
+    assert together == checked("spc", "build", project, *target, *entries[2:], *entries[:2])
+    full = json.loads(together)
+    if validate:
+        validate(full)
+    assert [v["title"] for v in full["validators"]] == ["escrow.spend", "issued_token.mint"]
+    assert full["validators"][1] == unbound
+    for v in full["validators"]:
+        assert resolve(full, v["redeemer"]["schema"])["dataType"] == "integer"
+    assert run("spc", "build", project, *target, *entries, *issuer).returncode
+    assert run("spc", "build", project, *target, *entries[:2], "--entry", "ESCROW").returncode
+
+
 def output_checks(directory):
     source = directory / "datum_matches.adb"
     shutil.copyfile(FIXTURES / source.name, source)
@@ -158,10 +232,13 @@ def output_checks(directory):
     original = source.read_bytes()
     assert run("spc", source, "--target", "cip57", "-o", alias).returncode
     assert source.read_bytes() == original and alias.is_symlink()
+    bad = directory / "unsupported.adb"
+    shutil.copyfile(ROOT / "tests/m1/rejected/unsupported.adb", bad)
+    assert run("spc", bad).stderr.startswith(f"{bad}:7:17: unsupported operator")
     output = directory / "existing.json"
     output.write_bytes(b"original blueprint")
     for args in [[source, "--backend", "python"], [ROOT / "tests/m1/fixtures/increment.adb"],
-                 [source, "--param-bytes", "01"], [ROOT / "examples/minting/issued_token.adb"]]:
+                 [source, "--param-bytes", "01"], [source, "--param-data-bytes", "01"]]:
         result = run("spc", *args, "--target", "cip57", "-o", output)
         assert result.returncode and output.read_bytes() == b"original blueprint"
 
@@ -177,7 +254,8 @@ def main():
         escrow_checks(directory, validate, options.aiken)
         spending_checks(directory, validate)
         output_checks(directory)
-    print("CIP-57 blueprint serialization, wire schemas, escrow spending and output checks passed.")
+        minting_checks(directory, validate, options.aiken)
+    print("CIP-57 project, spending, parameterized minting and 18 Conway minting decisions passed.")
 
 
 if __name__ == "__main__":

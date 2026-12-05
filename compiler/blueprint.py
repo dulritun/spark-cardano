@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # File: blueprint.py
-# Abstract: Describe the Ada frontend's checked spending interface in CIP-57
+# Abstract: Describe the Ada frontend's checked validator interface in CIP-57
 #   format and attach the ledger-serialized Plutus V3 validator.
 
 import hashlib
@@ -13,12 +13,13 @@ INT_MIN = -(2**31)
 INT_MAX = 2**31 - 1
 
 
-def spending_blueprint(entry, version, metadata, program):
+def contract_blueprint(entry, version, metadata, program, applied):
     wire = json.loads(metadata)
+    purpose = wire["purpose"]
     literals = sorted(wire["enum"], key=wire["enum"].get)
     definitions = {}
 
-    def reference(item):
+    def reference(item, deployment=False):
         if "record" in item:
             record = wire["records"][item["record"] - 1]
             key = wire["package"] + "/" + record["name"]
@@ -34,8 +35,14 @@ def spending_blueprint(entry, version, metadata, program):
                 value = {"dataType": "integer"}
             elif kind == "bytes":
                 width = item["width"]
-                key = "Bytes" if width < 0 else f"Bytes{width}"
-                value = {"dataType": "bytes", "maxLength": INT_MAX if width < 0 else width}
+                if width < 0:
+                    key = "DeploymentBytes" if deployment else "Bytes"
+                    maximum = 32 if deployment else INT_MAX
+                else:
+                    if deployment and width > 32:
+                        raise ValueError("minting deployment parameters must permit at most 32 bytes")
+                    key, maximum = f"Bytes{width}", width
+                value = {"dataType": "bytes", "maxLength": maximum}
                 if width >= 0:
                     value["minLength"] = width
             elif kind == "enum":
@@ -47,7 +54,7 @@ def spending_blueprint(entry, version, metadata, program):
                 value = {"dataType": "integer", "minimum": 0, "maximum": len(literals) - 1,
                          "allOf": [{"oneOf": alternatives}]}
             else:
-                raise ValueError(f"unsupported spending argument type: {kind}")
+                raise ValueError(f"unsupported blueprint argument type: {kind}")
             definitions[key] = value
         return {"$ref": "#/definitions/" + key.replace("/", "~1")}
 
@@ -65,13 +72,32 @@ def spending_blueprint(entry, version, metadata, program):
             constructors.append({"title": name, "dataType": "constructor", "index": i, "fields": fields})
         return {"anyOf": constructors}
 
-    def argument(item):
-        return {"title": item["name"], "purpose": "spend", "schema": reference(item)}
+    def argument(item, deployment=False):
+        return {"title": item["name"], "purpose": purpose, "schema": reference(item, deployment)}
 
     code = serialized_code(program)
     script_hash = hashlib.blake2b(b"\x03" + bytes.fromhex(code), digest_size=28).hexdigest()
-    validator = {"title": entry + ".spend", "datum": argument(wire["datum"]),
-                 "redeemer": argument(wire["redeemer"]), "compiledCode": code, "hash": script_hash}
+    validator = {"title": entry + "." + purpose}
+    if purpose == "spend":
+        validator["datum"] = argument(wire["datum"])
+    validator["redeemer"] = argument(wire["redeemer"])
+    if purpose == "mint" and applied < len(wire["parameters"]):
+        validator["parameters"] = [argument(item, deployment=True) for item in wire["parameters"][applied:]]
+    validator.update(compiledCode=code, hash=script_hash)
     blueprint = {"$schema": SCHEMA_URI, "preamble": {"title": entry, "version": version, "plutusVersion": "v3"},
                  "validators": [validator], "definitions": definitions}
     return json.dumps(blueprint, indent=2) + "\n"
+
+
+def project_blueprint(documents, project):
+    """Combine blueprints in canonical entry order and keep references local."""
+    combined = json.loads(documents[0])
+    combined["preamble"]["title"] = project
+    for text in documents[1:]:
+        document = json.loads(text)
+        combined["validators"].extend(document["validators"])
+        for name, schema in document["definitions"].items():
+            if name in combined["definitions"] and combined["definitions"][name] != schema:
+                raise ValueError(f"incompatible blueprint definitions for {name}")
+            combined["definitions"][name] = schema
+    return json.dumps(combined, indent=2) + "\n"

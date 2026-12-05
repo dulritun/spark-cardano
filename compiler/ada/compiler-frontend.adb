@@ -1876,11 +1876,22 @@ package body Compiler.Frontend is
          Type_Fields (P.Symbols (I).Typ, Width_Of (P, I)) & "}");
 
    begin
-      Append (Result, "{""datum"":" &
-                (if Schema.Datum_Record = 0 then Formal (1) else
-                   "{""name"":" & Quoted (Schema.Datum_Formal) & ",""record"":" &
-                   Natural'Image (Schema.Datum_Record) & "}") &
-                ",""redeemer"":" & Formal (P.Parameters) & ",""enumName"":" & Quoted (Schema.Enum_Name) &
+      if P.Context = Minting then
+         Append (Result, "{""purpose"":""mint"",""parameters"":[");
+         for I in 1 .. P.Parameters - 1 loop
+            if I > 1 then
+               Append (Result, ",");
+            end if;
+            Append (Result, Formal (I));
+         end loop;
+         Append (Result, "]");
+      else
+         Append (Result, "{""purpose"":""spend"",""datum"":" &
+                   (if Schema.Datum_Record = 0 then Formal (1) else
+                      "{""name"":" & Quoted (Schema.Datum_Formal) & ",""record"":" &
+                      Natural'Image (Schema.Datum_Record) & "}"));
+      end if;
+      Append (Result, ",""redeemer"":" & Formal (P.Parameters) & ",""enumName"":" & Quoted (Schema.Enum_Name) &
                 ",""enum"":{");
       for Pos in Schema.Positions.Iterate loop
          if Pos /= Schema.Positions.First then
@@ -1925,7 +1936,7 @@ package body Compiler.Frontend is
    procedure Parse
      (Source, Unit_Name : String; P : out Program;
       Spec_Source : String := ""; Spec_Unit : String := "";
-      Spending_Schema : access Unbounded_String := null)
+      Wire_Schema : access Unbounded_String := null)
    is
       Schema : Package_Schema;
    begin
@@ -1934,8 +1945,8 @@ package body Compiler.Frontend is
       end if;
       Parse_Unit (Source, Unit_Name, False, Schema, P);
       P.Helpers := Schema.Helpers;
-      if Spending_Schema /= null and then P.Parameters >= 2 then
-         Spending_Schema.all := Wire_Metadata (Schema, P);
+      if Wire_Schema /= null and then P.Parameters > 0 then
+         Wire_Schema.all := Wire_Metadata (Schema, P);
       end if;
    end Parse;
 end Compiler.Frontend;

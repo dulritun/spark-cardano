@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # File: spark-cardano
-# Abstract: Compile an Ada source or project entry to UPLC, a Plutus V3 script, or a spending blueprint.
+# Abstract: Compile an Ada source or project entry to UPLC, a Plutus V3 script, or a CIP-57 blueprint.
 
-"""Compile an Ada/SPARK function to UPLC, a Plutus V3 spending or minting script, or a spending blueprint."""
+"""Compile an Ada/SPARK function to UPLC, a Plutus V3 spending or minting script, or a CIP-57 blueprint."""
 
 import argparse
 import fcntl
@@ -90,7 +90,7 @@ def context_sources(source_path, source, schema_snapshot, project):
 
 
 def compile_source(unit_filename, source, backend, target, schema_snapshot=None, parameters=(),
-                   contract_version=None):
+                   contract_version=None, data_parameters=False):
     env = dict(os.environ, LC_ALL="C")
     version = subprocess.run(
         ["gnatmake", "--version"], env=env, capture_output=True, text=True, check=True
@@ -124,16 +124,16 @@ def compile_source(unit_filename, source, backend, target, schema_snapshot=None,
             if target != "uplc":
                 command.append("--" + target)
                 for value in parameters:
-                    command.extend(["--param-bytes", value])
+                    command.extend(["--param-data-bytes" if data_parameters else "--param-bytes", value])
             compiled = subprocess.run(
                 command, env=env, capture_output=True, text=True
             )
             if compiled.returncode:
                 raise ValueError(compiled.stderr.strip() or "Ada compiler failed")
             if target == "cip57":
-                from blueprint import spending_blueprint
+                from blueprint import contract_blueprint
                 metadata, _, program = compiled.stdout.partition("\n")
-                return spending_blueprint(unit_filename[:-4], contract_version or "0.0.0", metadata, program)
+                return contract_blueprint(unit_filename[:-4], contract_version or "0.0.0", metadata, program, len(parameters))
             if target != "uplc":
                 from plutus_envelope import script_envelope
                 return script_envelope(compiled.stdout, target)
@@ -160,14 +160,57 @@ def write_output(output, program):
         Path(temp.name).unlink(missing_ok=True)
 
 
+class SourceDiagnostic(ValueError):
+    """A diagnostic with the physical source path and one-based location."""
+
+
+def compile_entry(options, source_path, entry):
+    unit_filename = entry.unit_name + ".adb" if entry else source_path.name
+    inputs = entry.inputs if entry else (source_path,)
+    source = source_path.read_text(encoding="utf-8")
+    schema = schema_specification(source, source_path, entry) if options.backend == "ada" else None
+    snapshot = None
+    names = {unit_filename: source_path}
+    if schema:
+        inputs = (*inputs, schema[1])
+        snapshot = (schema[0], schema[1].read_bytes())
+        names[schema[0] + ".ads"] = schema[1]
+    inputs = (*inputs, *context_sources(source_path, source, snapshot, entry))
+    if options.output is not None and options.output.exists() and any(
+        options.output.samefile(path) for path in inputs
+    ):
+        raise ValueError("output would overwrite a project input" if entry else "source and output must be different files")
+    try:
+        return compile_source(unit_filename, source, options.backend, options.target, snapshot,
+                              options.param_data_bytes or options.param_bytes, options.contract_version,
+                              bool(options.param_data_bytes))
+    except ValueError as error:
+        diagnostic = str(error)
+        parsed = re.fullmatch(r"(?:(\w+\.ads):)?(\d+:\d+): (.*)", diagnostic)
+        if parsed and (not parsed[1] or parsed[1] in names):
+            path = names.get(parsed[1], source_path)
+            raise SourceDiagnostic(f"{path}:{parsed[2]}: {parsed[3]}") from error
+        if diagnostic.startswith("Ada legality check failed\n"):
+            # GNAT checked the snapshots under canonical filenames. Editors
+            # need the GPR-resolved paths (including naming exceptions).
+            for name, path in names.items():
+                diagnostic = re.sub(r"(?m)^(?:\./)?" + re.escape(name) + r"(?=:\d+:\d+:)",
+                                    lambda _: str(path), diagnostic)
+            raise SourceDiagnostic(diagnostic) from error
+        raise
+
+
 def main():
+    if sys.argv[1:2] in (["test"], ["bench"]):
+        return subprocess.call([sys.executable, ROOT / "scripts/spc-ledger", *sys.argv[1:]])
     prog = Path(sys.argv[0]).name
     project_mode = sys.argv[1:2] == ["build"]
     if project_mode:
         cli = argparse.ArgumentParser(prog=prog + " build",
-                                      description="Compile one Ada/SPARK entry from a GPR project.")
+                                      description="Compile Ada/SPARK entries from a GPR project.")
         cli.add_argument("input", type=Path, metavar="PROJECT", help="GNAT project file (.gpr)")
-        cli.add_argument("--entry", required=True, metavar="NAME", help="standalone Ada function")
+        cli.add_argument("--entry", action="append", required=True, metavar="NAME",
+                         help="standalone Ada function (repeat to assemble a project blueprint)")
     else:
         cli = argparse.ArgumentParser(
             prog=prog, description=__doc__,
@@ -179,9 +222,12 @@ def main():
     cli.add_argument("--backend", choices=("ada", "python"), default="ada",
                      help="compiler implementation (default: ada)")
     cli.add_argument("--target", choices=("uplc", "plutus-v3-spending", "plutus-v3-minting", "cip57"), default="uplc",
-                     help="textual UPLC, a Plutus V3 script envelope, or a CIP-57 spending blueprint")
+                     help="textual UPLC, a Plutus V3 script envelope, or a CIP-57 contract blueprint")
     cli.add_argument("--contract-version", help="contract version for the CIP-57 preamble (default: 0.0.0)")
-    cli.add_argument("--param-bytes", action="append", default=[], metavar="HEX",
+    parameters = cli.add_mutually_exclusive_group()
+    parameters.add_argument("--param-data-bytes", action="append", default=[], metavar="HEX",
+                            help="apply a CIP-57 byte parameter to a blueprint or minting policy")
+    parameters.add_argument("--param-bytes", action="append", default=[], metavar="HEX",
                      help="apply a 0–32 byte minting deployment parameter, in formal order")
     options = cli.parse_args(sys.argv[2:] if project_mode else sys.argv[1:])
     source_path = options.input
@@ -193,38 +239,38 @@ def main():
             raise ValueError(f"the Plutus V3 {options.target.rsplit('-', 1)[-1]} target requires the Ada backend")
         if options.param_bytes and options.target != "plutus-v3-minting":
             raise ValueError("--param-bytes requires --target plutus-v3-minting")
+        if options.param_data_bytes and options.target not in ("plutus-v3-minting", "cip57"):
+            raise ValueError("--param-data-bytes requires a minting policy or its CIP-57 blueprint")
         if project_mode:
             from gpr_project import resolve_entry
-            entry = resolve_entry(options.input, options.entry)
-            source_path = entry.source
-            unit_filename = entry.unit_name + ".adb"
-            inputs = entry.inputs
+            entries = sorted(name.lower() for name in options.entry)
+            if len(set(entries)) != len(entries):
+                raise ValueError("each --entry must be distinct")
+            if len(entries) > 1 and (options.target != "cip57" or options.param_data_bytes):
+                raise ValueError("multiple entries require an unapplied CIP-57 project blueprint")
+            documents = []
+            for name in entries:
+                entry = resolve_entry(options.input, name)
+                source_path = entry.source
+                documents.append(compile_entry(options, source_path, entry))
+            if len(documents) == 1:
+                program = documents[0]
+            else:
+                from blueprint import project_blueprint
+                program = project_blueprint(documents, options.input.stem)
         else:
             if source_path.suffix != ".adb":
                 raise ValueError("expected a standalone Ada function body in a .adb file")
             if source_path.with_suffix(".ads").exists():
                 raise ValueError("M1 requires a standalone body without a separate specification")
-            unit_filename = source_path.name
-            inputs = (source_path,)
-        source = source_path.read_text(encoding="utf-8")
-        schema_spec = schema_specification(source, source_path, entry) if options.backend == "ada" else None
-        schema_snapshot = None
-        if schema_spec:
-            inputs = (*inputs, schema_spec[1])
-            schema_snapshot = (schema_spec[0], schema_spec[1].read_bytes())
-        inputs = (*inputs, *context_sources(source_path, source, schema_snapshot, entry))
-        if options.output is not None and options.output.exists() and any(
-            options.output.samefile(path) for path in inputs
-        ):
-            if project_mode:
-                raise ValueError("output would overwrite a project input")
-            raise ValueError("source and output must be different files")
-        program = compile_source(unit_filename, source, options.backend, options.target, schema_snapshot,
-                                 options.param_bytes, options.contract_version)
+            program = compile_entry(options, source_path, None)
         if options.output is None:
             sys.stdout.write(program)
         else:
             write_output(options.output, program)
+    except SourceDiagnostic as exc:
+        print(exc, file=sys.stderr)
+        return 1
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         print(f"{source_path}: error: {exc}", file=sys.stderr)
         return 1
