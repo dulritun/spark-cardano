@@ -1,0 +1,215 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Cardano.Transactions (body)
+--  Abstract: Reads the same canonical raw context in native Ada that the
+--    ledger supplies to the serialized Plutus V3 script.
+
+with Ada.Numerics.Big_Numbers.Big_Integers;
+use Ada.Numerics.Big_Numbers.Big_Integers;
+
+package body Cardano.Transactions with SPARK_Mode => Off is
+   type Counts is array (Natural range <>) of Natural;
+
+   -----------
+   -- Shape --
+   -----------
+   function Shape (Item : Data.Value; Tag, Fields : Natural) return Boolean is
+     (Data.Kind (Item) = 0 and then Data.Tag (Item) = To_Big_Integer (Tag) and then Data.Count (Item) = Fields);
+
+   -------------
+   -- Variant --
+   -------------
+   function Variant (Item : Data.Value; Sizes : Counts) return Boolean is
+   begin
+      for Tag in Sizes'Range loop
+         if Shape (Item, Tag, Sizes (Tag)) then
+            return True;
+         end if;
+      end loop;
+      return False;
+   end Variant;
+
+   -----------
+   -- Width --
+   -----------
+   function Width (Item : Data.Value; Size : Positive) return Boolean is
+     (Data.Kind (Item) = 4 and then Data.As_Bytes (Item)'Length = Size);
+
+   --------------------
+   -- Natural_Amount --
+   --------------------
+   function Natural_Amount (Item : Data.Value) return Boolean is
+     (Data.Kind (Item) = 3 and then Data.As_Integer (Item) >= 0);
+
+   ----------------
+   -- Credential --
+   ----------------
+   function Credential (Item : Data.Value; Script_Only : Boolean) return Boolean is
+     ((Shape (Item, 1, 1) or else (not Script_Only and then Shape (Item, 0, 1)))
+      and then Width (Data.Element (Item, 0), 28));
+
+   --  Enforce the serialized wrapper's purpose boundary for native callers.
+   -----------------------
+   -- Supported_Purpose --
+   -----------------------
+   function Supported_Purpose (Item : Data.Value) return Boolean is
+   begin
+      if Shape (Item, 0, 1) then
+         return Width (Data.Element (Item, 0), 28);
+      elsif Shape (Item, 1, 2) then
+         declare
+            Ref : constant Data.Value := Data.Element (Item, 0);
+         begin
+            return Shape (Ref, 0, 2) and then Width (Data.Element (Ref, 0), 32)
+              and then Natural_Amount (Data.Element (Ref, 1))
+              and then Variant (Data.Element (Item, 1), (1, 0));
+         end;
+      elsif Shape (Item, 2, 1) then
+         return Credential (Data.Element (Item, 0), True);
+      elsif Shape (Item, 3, 2) then
+         return Natural_Amount (Data.Element (Item, 0)) and then
+           Variant (Data.Element (Item, 1), (2, 2, 2, 3, 2, 1, 2, 2, 2, 2, 1));
+      elsif Shape (Item, 4, 1) then
+         declare
+            Voter : constant Data.Value := Data.Element (Item, 0);
+         begin
+            return Variant (Voter, (1, 1)) and then Credential (Data.Element (Voter, 0), True);
+         end;
+      elsif Shape (Item, 5, 2) then
+         declare
+            Proposal : constant Data.Value := Data.Element (Item, 1);
+         begin
+            return Natural_Amount (Data.Element (Item, 0)) and then Shape (Proposal, 0, 3)
+              and then Natural_Amount (Data.Element (Proposal, 0)) and then Credential (Data.Element (Proposal, 1), False)
+              and then Variant (Data.Element (Proposal, 2), (3, 2, 2, 1, 4, 2, 0));
+         end;
+      end if;
+      return False;
+   end Supported_Purpose;
+
+   ---------------
+   -- From_Data --
+   ---------------
+   function From_Data (Context : Data.Value) return Transaction_Context is
+   begin
+      if not Shape (Context, 0, 3) then
+         raise Constraint_Error with "expected a three-field Conway V3 ScriptContext";
+      end if;
+      declare
+         Info : constant Data.Value := Data.Element (Context, 0);
+      begin
+         if not Shape (Info, 0, 16) then
+            raise Constraint_Error with "expected a 16-field Conway V3 TxInfo";
+         end if;
+         if not Supported_Purpose (Data.Element (Context, 2)) then
+            raise Constraint_Error with "invalid executing Conway script purpose";
+         end if;
+         return (Info, Data.Element (Context, 1), Data.Element (Context, 2));
+      end;
+   end From_Data;
+
+   ------------
+   -- Inputs --
+   ------------
+   function Inputs (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 0));
+
+   ----------------------
+   -- Reference_Inputs --
+   ----------------------
+   function Reference_Inputs (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 1));
+
+   -------------
+   -- Outputs --
+   -------------
+   function Outputs (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 2));
+
+   ---------
+   -- Fee --
+   ---------
+   function Fee (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 3));
+
+   ----------
+   -- Mint --
+   ----------
+   function Mint (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 4));
+
+   ------------------
+   -- Certificates --
+   ------------------
+   function Certificates (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 5));
+
+   -----------------
+   -- Withdrawals --
+   -----------------
+   function Withdrawals (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 6));
+
+   -----------------
+   -- Valid_Range --
+   -----------------
+   function Valid_Range (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 7));
+
+   ----------------------
+   -- Required_Signers --
+   ----------------------
+   function Required_Signers (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 8));
+
+   ---------------
+   -- Redeemers --
+   ---------------
+   function Redeemers (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 9));
+
+   ------------
+   -- Datums --
+   ------------
+   function Datums (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 10));
+
+   --------------------
+   -- Transaction_Id --
+   --------------------
+   function Transaction_Id (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 11));
+
+   -----------
+   -- Votes --
+   -----------
+   function Votes (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 12));
+
+   ---------------
+   -- Proposals --
+   ---------------
+   function Proposals (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 13));
+
+   ---------------------
+   -- Treasury_Amount --
+   ---------------------
+   function Treasury_Amount (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 14));
+
+   -----------------------
+   -- Treasury_Donation --
+   -----------------------
+   function Treasury_Donation (Ctx : Transaction_Context) return Data.Value is
+     (Data.Element (Ctx.Tx_Info, 15));
+
+   --------------
+   -- Redeemer --
+   --------------
+   function Redeemer (Ctx : Transaction_Context) return Data.Value is (Ctx.Action);
+
+   -----------------
+   -- Script_Info --
+   -----------------
+   function Script_Info (Ctx : Transaction_Context) return Data.Value is (Ctx.Purpose);
+end Cardano.Transactions;

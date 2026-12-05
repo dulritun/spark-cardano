@@ -1,0 +1,55 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Cardano.Data (spec)
+--  Abstract: Provides structural access to Plutus Data, including constructors,
+--    map entries, lists, arbitrary integers, byte strings and multi-asset values.
+
+with Ada.Numerics.Big_Numbers.Big_Integers;
+with Ada.Strings.Unbounded;
+with Cardano.Contexts;
+
+package Cardano.Data with SPARK_Mode is
+   type Value is private;
+   subtype Big_Integer is Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer;
+   function Integer_Data (Number : Big_Integer) return Value;
+   function Bytes_Data (Content : Contexts.Bytes) return Value;
+   function As_Integer (Item : Value) return Big_Integer;
+   function As_Bytes (Item : Value) return Contexts.Bytes;
+   --  Kind returns the Plutus chooseData ordinal: constructor 0, map 1,
+   --  list 2, integer 3, bytes 4. Tag applies to constructors.
+   function Kind (Item : Value) return Integer;
+   function Tag (Item : Value) return Big_Integer;
+   --  Count handles lists, maps and constructor fields. Indices start at zero.
+   function Count (Item : Value) return Integer;
+   function Element (Item : Value; Index : Integer) return Value;
+   function Map_Key (Item : Value; Index : Integer) return Value;
+   function Map_Value (Item : Value; Index : Integer) return Value;
+   function Has_Key (Item, Key : Value) return Boolean;
+   function Lookup (Item, Key : Value) return Value;
+   function Contains (Item, Element : Value) return Boolean;
+   --  Return zero for an absent policy or name, including the empty policy
+   --  and empty name used for lovelace in a transaction output Value.
+   function Quantity (Assets : Value; Policy, Name : Contexts.Bytes) return Big_Integer;
+   --  Build ordered collections. Prepend_Entry preserves duplicate keys in
+   --  the underlying Data map; Lookup and Quantity read the first matching key.
+   function Empty_List return Value;
+   function Empty_Map return Value;
+   function Prepend (Item, Tail : Value) return Value;
+   function Prepend_Entry (Key, Item, Tail : Value) return Value;
+   function Make_Constructor (Number : Big_Integer; Fields : Value) return Value;
+   function "=" (Left, Right : Value) return Boolean;
+
+   --  Native clients construct canonical test data with these array helpers.
+   type Sequence is array (Positive range <>) of Value;
+   type Entry_Pair is record
+      Key, Item : Value;
+   end record;
+   type Entries is array (Positive range <>) of Entry_Pair;
+   function Constructor (Number : Big_Integer; Fields : Sequence) return Value;
+   function List_Data (Items : Sequence) return Value;
+   function Map_Data (Items : Entries) return Value;
+private
+   pragma SPARK_Mode (Off);
+   type Value is record
+      Encoding : Ada.Strings.Unbounded.Unbounded_String;
+   end record;
+end Cardano.Data;

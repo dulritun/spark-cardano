@@ -2,6 +2,7 @@
 --  Unit: Compiler.Ledger_Context (body)
 --  Abstract: Lowers queries over ledger-supplied spending and minting contexts.
 
+with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Compiler.Script_Info;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
@@ -27,6 +28,7 @@ package body Compiler.Ledger_Context is
          when Before_Deadline_Op   => "beforeDeadline",
          when At_Or_After_Op       => "atOrAfter",
          when Pays_Own_Value_To_Op => "paysOwnValueTo",
+         when Continues_With_Op     => "continuesWith",
          when Withdraws_Exactly_Op  => "withdrawsExactly",
          when Certificate_Is_Op | Voter_Is_Op | Proposal_Is_Op => "hasVariant",
          when Purpose_Is_Op        => "hasPurpose",
@@ -154,10 +156,29 @@ package body Compiler.Ledger_Context is
           (+"inputAddress", +"inputValue", +"", +""),
           Bind ("inputTag", "[paymentTag inputAddress]", Continuation)))));
 
+   -------------------------
+   -- Continuation_Search --
+   -------------------------
+   function Continuation_Search return String is
+      Same_Address : constant String := Equal_Data ("destination", "inputAddress");
+      Unique : constant String := Constructor ("item", "0", (+"destination", +"", +"", +""),
+        Branch (Same_Address, False_Term, Next));
+      Inline : constant String := Constructor ("datum", "2", (1 => +"inlineData"),
+        Equal_Data ("inlineData", "[(builtin iData) nextDatum]"));
+      Check_Output : constant String := Constructor ("item", "0", (+"destination", +"value", +"datum", +""),
+        Branch (Same_Address,
+          Both (Equal_Data ("value", "inputValue"), Both (Inline, "[unique " & Rest & "]")), Next));
+   begin
+      return Constructor ("inputAddress", "0", (+"", +"stake"),
+        Both (Equal_Data ("stake", Empty_1), Bind ("unique", "(lam rest " &
+          Apply_List ("rest", True_Term, Unique) & ")",
+          Apply_List ("[(builtin unListData) outputData]", False_Term, Check_Output))));
+   end Continuation_Search;
+
    -------------------
    -- Payout_Search --
    -------------------
-   function Payout_Search return String is
+   function Payout_Search (Continuing : Boolean := False) return String is
       Is_Key : constant String := "[(builtin equalsInteger) inputTag " & Zero & "]";
       Is_Script : constant String := "[(builtin equalsInteger) inputTag " & One & "]";
       Is_Own : constant String := Equal_Data ("inputRef", "ownRef");
@@ -170,7 +191,8 @@ package body Compiler.Ledger_Context is
         Branch (Both (Equal_Data ("destination", "expectedAddress"),
                       Equal_Data ("outputValue", "inputValue")), True_Term, Next));
       Match_Payout : constant String := Bind ("assets", "[(builtin unMapData) inputValue]",
-        Apply_List ("[(builtin unListData) outputData]", False_Term, Output_Matches));
+        (if Continuing then Continuation_Search else
+         Apply_List ("[(builtin unListData) outputData]", False_Term, Output_Matches)));
 
       --  Exactly one ordinary script input may claim this payout. Reference
       --  inputs are absent from inputData. A second script input, a missing
@@ -185,6 +207,9 @@ package body Compiler.Ledger_Context is
          Bind ("otherKeys", "(lam remaining " & Apply_List ("remaining", True_Term, Remaining_Keys) & ")",
           Require ("[validRef ownRef]", Apply_List ("[(builtin unListData) inputData]", False_Term, Find_Own)))));
    begin
+      if Continuing then
+         return "(lam nextDatum " & Scan & ")";
+      end if;
       return "(lam supplied " & Bind ("keyHash", Checked_Bytes ("supplied", 28),
         Bind ("expectedAddress", Enterprise_Address, Scan)) & ")";
    end Payout_Search;
@@ -252,6 +277,7 @@ package body Compiler.Ledger_Context is
                      when Before_Deadline_Op   => Interval_Query (Upper => True),
                      when At_Or_After_Op       => Interval_Query (Upper => False),
                      when Pays_Own_Value_To_Op => Payout_Search,
+                     when Continues_With_Op    => Payout_Search (Continuing => True),
                      when Withdraws_Exactly_Op  => Withdrawal_Matches,
                      when Certificate_Is_Op | Voter_Is_Op | Proposal_Is_Op =>
                         "(lam expected [(builtin equalsInteger) expected variantTag])",
@@ -268,7 +294,7 @@ package body Compiler.Ledger_Context is
       if Used (Before_Deadline_Op) or else Used (At_Or_After_Op) then
          Fields (8) := +"intervalData";
       end if;
-      if Used (Pays_Own_Value_To_Op) then
+      if Used (Pays_Own_Value_To_Op) or else Used (Continues_With_Op) then
          Fields (1) := +"inputData";
          Fields (3) := +"outputData";
       end if;
@@ -277,6 +303,14 @@ package body Compiler.Ledger_Context is
       end if;
       if Used (Mints_Exactly_Op) then
          Fields (5) := +"mintData";
+      end if;
+      if Context = Raw_Transaction then
+         for I in Fields'Range loop
+            Fields (I) := +"field" & Ada.Strings.Fixed.Trim (Integer'Image (I - 1), Ada.Strings.Both);
+         end loop;
+         Term := +Constructor ("txInfo", "0", Fields, To_String (Term));
+         return "(lam rawContext " & Constructor ("rawContext", "0", (+"txInfo", +"field16", +"purposeInfo"),
+           Bind ("field17", "purposeInfo", Script_Info.With_Purpose (Multi, To_String (Term)))) & ")";
       end if;
       Term := +Constructor ("txInfo", "0", Fields, To_String (Term));
       if Context = Minting then

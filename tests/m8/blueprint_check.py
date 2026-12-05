@@ -22,6 +22,7 @@ import escrow_ledger
 sys.path.insert(0, str(ROOT / "tests/m6"))
 import mint_ledger
 import purpose_ledger
+from data_check import asset_ledger_cases
 from evaluate import checked, evaluate, run, save
 
 FIXTURES = ROOT / "tests/m2/fixtures"
@@ -231,7 +232,7 @@ def minting_checks(directory, validate, aiken):
 def other_purpose_checks(directory, validate, aiken):
     names = {"rewarding": "withdraw", "certifying": "publish", "voting": "vote", "proposing": "propose",
              "multi": "else"}
-    for target, entry in purpose_ledger.ENTRIES.items():
+    for target, entry in [*purpose_ledger.ENTRIES.items(), ("multi", "Inspect_Transaction")]:
         command = ["spc", "build", ROOT / "examples/contracts.gpr", "--entry", entry]
         template = json.loads(checked(*command, "--target", "cip57"))
         applied = json.loads(checked(*command, "--target", "cip57", "--param-data-bytes", purpose_ledger.ISSUER))
@@ -241,6 +242,8 @@ def other_purpose_checks(directory, validate, aiken):
         name = names[target]
         original, = template["validators"]
         assert original["title"] == entry.lower() + "." + name and "datum" not in original
+        if entry == "Inspect_Transaction":
+            assert resolve(template, original["redeemer"]["schema"]) == {}
         parameter, = original["parameters"]
         assert parameter["title"] == "issuer" and resolve(template, parameter["schema"])["minLength"] == 28
         for item in (parameter, original["redeemer"]):
@@ -260,6 +263,20 @@ def other_purpose_checks(directory, validate, aiken):
         cases = list(purpose_ledger.ledger_cases(env, target, directory))
         assert cases and all(case["expected"] == case["actual"]["result"] for case in cases)
         print(f"{entry}: {len(cases)} blueprint-compiled Conway decisions passed.", flush=True)
+
+
+def raw_spending_checks(directory, validate, aiken):
+    document, validator, envelope = build(directory, ["build", ROOT / "examples/contracts.gpr",
+                                                     "--entry", "Inspect_Assets"], validate)
+    for role in ("datum", "redeemer"):
+        assert validator[role]["schema"] == {"$ref": "#/definitions/Data"}
+        assert resolve(document, validator[role]["schema"]) == {}
+    if aiken:
+        envelope = save(envelope, json.loads(checked(aiken, "blueprint", "convert", directory)))
+        assert checked("cardano-cli", "hash", "script", "--script-file", envelope) == validator["hash"]
+    cases = list(asset_ledger_cases(envelope, directory))
+    assert cases and all(row["actual"]["result"] == row["expected"] for row in cases)
+    print(f"Inspect_Assets: {len(cases)} blueprint-compiled Conway decisions passed.", flush=True)
 
 
 def output_checks(directory):
@@ -318,6 +335,7 @@ def main():
         output_checks(directory)
         minting_checks(directory, validate, options.aiken)
         other_purpose_checks(directory, validate, options.aiken)
+        raw_spending_checks(directory, validate, options.aiken)
     print("CIP-57 project, spending, parameterized minting and 18 Conway minting decisions passed.")
 
 

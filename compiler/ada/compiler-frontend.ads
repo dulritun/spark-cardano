@@ -9,6 +9,14 @@ with Compiler.IR;
 package Compiler.Frontend is
    Source_Error : exception;
 
+   --  Infer the ledger wrapper and blueprint purpose for a parsed entry.
+   subtype Blueprint_Target_Kind is IR.Context_Kind range IR.Spending .. IR.Multi;
+   function Blueprint_Target (Kind : IR.Context_Kind) return Blueprint_Target_Kind is
+     (case Kind is
+         when IR.No_Context      => IR.Spending,
+         when IR.Raw_Transaction => IR.Multi,
+         when Blueprint_Target_Kind => Kind);
+
    --  GNAT checks these source snapshots before Parse. An optional library
    --  package can declare byte arrays, records, variants, an enumeration and
    --  pure expression functions shared by the entry. Wire_Schema optionally

@@ -33,7 +33,8 @@ package body Compiler.Frontend is
          when Ledger_Type => "Big_Integer",
          when Enum_Type   => "enumeration",
          when Bool_Type   => "boolean",
-         when Bytes_Type  => "byte string");
+         when Bytes_Type  => "byte string",
+         when Data_Type => "Plutus Data");
 
    ----------------------
    -- Valid_Separators --
@@ -123,6 +124,8 @@ package body Compiler.Frontend is
       With_Interfaces : Boolean := False;
       Use_Interfaces  : Boolean := False;
       With_Cardano_Contexts : Boolean := False;
+      With_Cardano_Crypto : Boolean := False;
+      With_Data, With_Transactions : Boolean := False;
       Context_Name : Unbounded_String;
       Last_Byte_Width : Byte_Width := -1;
       With_Schema : Boolean := False;
@@ -225,16 +228,6 @@ package body Compiler.Frontend is
          Expect ("big_integers");
       end Ledger_Package;
 
-      ----------------------
-      -- Contexts_Package --
-      ----------------------
-      procedure Contexts_Package is
-      begin
-         Expect ("cardano");
-         Expect (".");
-         Expect ("contexts");
-      end Contexts_Package;
-
       -------------------
       -- Read_Contexts --
       -------------------
@@ -268,17 +261,43 @@ package body Compiler.Frontend is
                      Use_Schema := True;
                   end if;
                elsif Token = "cardano" then
-                  Contexts_Package;
-                  if Is_With then
-                     With_Cardano_Contexts := True;
-                  elsif Is_Type then
-                     Expect (".");
-                     if Token not in "bytes" | "key_hash" | "posix_time" then
-                        Fail (Current.First, "expected a Cardano.Contexts scalar type");
+                  Advance;
+                  Expect (".");
+                  if Token = "data" then
+                     Advance;
+                     if Is_With then
+                        With_Data := True;
+                     elsif Is_Type then
+                        Expect (".");
+                        Expect ("value");
+                     else
+                        Fail (Current.First, "qualify Plutus Data operations with Cardano.Data");
+                     end if;
+                  elsif Token = "transactions" then
+                     Advance;
+                     if not Is_With then
+                        Fail (Current.First, "qualify transaction projections with Cardano.Transactions");
+                     end if;
+                     With_Transactions := True;
+                  elsif Token = "crypto" then
+                     if not Is_With then
+                        Fail (Current.First, "qualify cryptographic operations with Cardano.Crypto");
                      end if;
                      Advance;
+                     With_Cardano_Crypto := True;
                   else
-                     Fail (Current.First, "qualify ledger queries with Cardano.Contexts");
+                     Expect ("contexts");
+                     if Is_With then
+                        With_Cardano_Contexts := True;
+                     elsif Is_Type then
+                        Expect (".");
+                        if Token not in "bytes" | "key_hash" | "posix_time" then
+                           Fail (Current.First, "expected a Cardano.Contexts scalar type");
+                        end if;
+                        Advance;
+                     else
+                        Fail (Current.First, "qualify ledger queries with Cardano.Contexts");
+                     end if;
                   end if;
                elsif Token = "interfaces" then
                   Advance;
@@ -326,18 +345,32 @@ package body Compiler.Frontend is
         (Token = Name and then Following_Token = "." and then Datum_Name /= Name
          and then Context_Name /= Name and then Function_Name /= Name and then not Names.Contains (Name));
 
+      -----------------------
+      -- Qualified_Cardano --
+      -----------------------
+      function Qualified_Cardano (Child : String; Visible : Boolean) return Boolean is
+         Saved : constant Positive := Cursor;
+         Mark : constant Span := Current;
+      begin
+         if Visible and then Package_Prefix ("cardano") then
+            Advance;
+            Expect (".");
+            if Token = Child then
+               Advance;
+               Expect (".");
+               return True;
+            end if;
+            Current := Mark;
+            Cursor := Saved;
+         end if;
+         return False;
+      end Qualified_Cardano;
+
       ------------------------
       -- Qualified_Contexts --
       ------------------------
       function Qualified_Contexts return Boolean is
-      begin
-         if With_Cardano_Contexts and then Package_Prefix ("cardano") then
-            Contexts_Package;
-            Expect (".");
-            return True;
-         end if;
-         return False;
-      end Qualified_Contexts;
+        (Qualified_Cardano ("contexts", With_Cardano_Contexts));
 
       -------------------
       -- Context_Bytes --
@@ -441,7 +474,10 @@ package body Compiler.Frontend is
          T : Scalar_Type;
       begin
          Last_Byte_Width := -1;
-         if Contexts_Selected or else (not Selected and then Qualified_Contexts) then
+         if not Selected and then not Contexts_Selected and then Qualified_Cardano ("data", With_Data) then
+            Expect ("value");
+            return Data_Type;
+         elsif Contexts_Selected or else (not Selected and then Qualified_Contexts) then
             if Policy_Context_Type (Token) /= No_Context then
                Fail (Current.First, Context_Type_Name (Policy_Context_Type (Token)) &
                  " is only allowed as the final entry formal");
@@ -671,6 +707,120 @@ package body Compiler.Frontend is
       function Expression return Positive;
       procedure Read_Helper_Spec;
 
+      ----------------
+      -- Read_Field --
+      ----------------
+      function Read_Field (Pos : Positive) return Positive is
+         Names : constant array (0 .. 17) of Unbounded_String :=
+           (To_Unbounded_String ("inputs"),
+            To_Unbounded_String ("reference_inputs"),
+            To_Unbounded_String ("outputs"),
+            To_Unbounded_String ("fee"),
+            To_Unbounded_String ("mint"),
+            To_Unbounded_String ("certificates"),
+            To_Unbounded_String ("withdrawals"),
+            To_Unbounded_String ("valid_range"),
+            To_Unbounded_String ("required_signers"),
+            To_Unbounded_String ("redeemers"),
+            To_Unbounded_String ("datums"),
+            To_Unbounded_String ("transaction_id"),
+            To_Unbounded_String ("votes"),
+            To_Unbounded_String ("proposals"),
+            To_Unbounded_String ("treasury_amount"),
+            To_Unbounded_String ("treasury_donation"),
+            To_Unbounded_String ("redeemer"),
+            To_Unbounded_String ("script_info"));
+         Number : Natural := 0;
+      begin
+         while Number <= Names'Last and then Names (Number) /= Token loop
+            Number := Number + 1;
+         end loop;
+         if P.Context /= Raw_Transaction or else Number > Names'Last then
+            Fail (Pos, "expected a V3 transaction field on its Transaction_Context formal");
+         end if;
+         Advance;
+         Expect ("(");
+         Expect (To_String (Context_Name));
+         Expect (")");
+         return Append ((Kind => Raw_Field_Op, Typ => Data_Type, Value => Number, others => <>));
+      end Read_Field;
+
+      ---------------
+      -- Read_Data --
+      ---------------
+      function Read_Data (Pos : Positive) return Positive is
+         Kind : Data_Operation := Data_Operation'First;
+         Args : array (1 .. 3) of Natural := (others => 0);
+      begin
+         loop
+            declare
+               Name : constant String := Ada.Characters.Handling.To_Lower (Kind'Image);
+            begin
+               exit when Token = Name (Name'First .. Name'Last - 3);
+            end;
+            if Kind = Data_Operation'Last then
+               Fail (Pos, "unknown Cardano.Data operation");
+            end if;
+            Kind := Data_Operation'Succ (Kind);
+         end loop;
+         Enter_Nesting (Pos);
+         Advance;
+         if Data_Arity (Kind) > 0 then
+            Expect ("(");
+         end if;
+         for J in 1 .. Data_Arity (Kind) loop
+            if J > 1 then
+               Expect (",");
+            end if;
+            Args (J) := Expression;
+            Require_Type (Args (J), Data_Operand (Kind, J), Pos);
+         end loop;
+         if Data_Arity (Kind) > 0 then
+            Expect (")");
+         end if;
+         Depth := Depth - 1;
+         return Append ((Kind => Kind, Typ => Data_Result (Kind), A => Args (1),
+                         B => Args (2), C => Args (3), others => <>));
+      end Read_Data;
+
+      -----------------
+      -- Read_Crypto --
+      -----------------
+      function Read_Crypto (Pos : Positive) return Positive is
+         Kind : Op_Kind;
+         First : Positive;
+         Second, Third : Natural := 0;
+      begin
+         if Token = "sha2_256" then
+            Kind := SHA2_256_Op;
+         elsif Token = "blake2b_224" then
+            Kind := Blake2b_224_Op;
+         elsif Token = "blake2b_256" then
+            Kind := Blake2b_256_Op;
+         elsif Token = "verify_ed25519" then
+            Kind := Verify_Ed25519_Op;
+         else
+            Fail (Current.First, "unknown Cardano.Crypto operation");
+         end if;
+         Enter_Nesting (Pos);
+         Advance;
+         Expect ("(");
+         First := Expression;
+         Require_Type (First, Bytes_Type, Pos);
+         if Kind = Verify_Ed25519_Op then
+            Expect (",");
+            Second := Expression;
+            Require_Type (Second, Bytes_Type, Pos);
+            Expect (",");
+            Third := Expression;
+            Require_Type (Third, Bytes_Type, Pos);
+         end if;
+         Expect (")");
+         Depth := Depth - 1;
+         return Append ((Kind => Kind, Typ => (if Kind = Verify_Ed25519_Op then Bool_Type else Bytes_Type),
+                         A => First, B => Second, C => Third, others => <>));
+      end Read_Crypto;
+
       ------------------------
       -- Read_Context_Query --
       ------------------------
@@ -691,6 +841,8 @@ package body Compiler.Frontend is
             Kind := At_Or_After_Op;
          elsif Token = "pays_own_value_to" then
             Kind := Pays_Own_Value_To_Op;
+         elsif Token = "continues_with" then
+            Kind := Continues_With_Op;
          elsif Token = "withdraws_exactly" then
             Kind := Withdraws_Exactly_Op;
          elsif Token = "certificate_is" then
@@ -1007,6 +1159,12 @@ package body Compiler.Frontend is
          if Context_Name = Word and then P.Context /= No_Context then
             Fail (Pos, Context_Type_Name (P.Context) &
               " can only be passed to a Cardano.Contexts query");
+         elsif not Qualified and then Qualified_Cardano ("data", With_Data) then
+            return Read_Data (Pos);
+         elsif not Qualified and then Qualified_Cardano ("transactions", With_Transactions) then
+            return Read_Field (Pos);
+         elsif not Qualified and then Qualified_Cardano ("crypto", With_Cardano_Crypto) then
+            return Read_Crypto (Pos);
          elsif not Qualified and then Qualified_Contexts then
             return Read_Context_Query (Pos);
          elsif Ledger_Name and then Word = "big_integer" and then Following_Token = "'" then
@@ -1707,7 +1865,14 @@ package body Compiler.Frontend is
                Read_Schema_Member;
             end if;
             Contexts_Selected := not Selected and then Qualified_Contexts;
-            if Contexts_Selected and then Token = "spending_context" then
+            if not Selected and then not Contexts_Selected and then Qualified_Cardano ("transactions", With_Transactions) then
+               Expect ("transaction_context");
+               if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields /= 0 or else P.Symbols.Is_Empty then
+                  Fail (Current.First, "Transaction_Context requires a redeemer before the final entry formal");
+               end if;
+               Context_Name := To_Unbounded_String (Text (Group.First_Element));
+               P.Context := Raw_Transaction;
+            elsif Contexts_Selected and then Token = "spending_context" then
                if Is_Spec or else Group.Last_Index /= 1 or else
                  (if P.Datum_Fields = 0 then P.Symbols.Last_Index /= 2
                   else P.Symbols.Last_Index - P.Datum_Fields /= 1)
@@ -1875,6 +2040,7 @@ package body Compiler.Frontend is
    -------------------
    function Wire_Metadata (Schema : Package_Schema; P : Program) return Unbounded_String is
       use type Name_Map.Cursor;
+      Target : constant Blueprint_Target_Kind := Blueprint_Target (P.Context);
       Result : Unbounded_String;
 
       --  Names are normalized ASCII Ada identifiers from the lexer. Strings
@@ -1893,6 +2059,7 @@ package body Compiler.Frontend is
             when Int_Type => """int32""", when Ledger_Type => """integer""",
             when Bytes_Type => """bytes"",""width"":" & Integer'Image (Width),
             when Enum_Type => """enum""",
+            when Data_Type => """data""",
             when Bool_Type => """boolean"""));
 
       ------------
@@ -1903,9 +2070,9 @@ package body Compiler.Frontend is
          Type_Fields (P.Symbols (I).Typ, Width_Of (P, I)) & "}");
 
    begin
-      if P.Context in Policy_Context_Kind then
+      if Target in Policy_Context_Kind then
          Append (Result, "{""purpose"":" &
-                 (case Policy_Context_Kind (P.Context) is
+                 (case Policy_Context_Kind (Target) is
                      when Minting    => """mint""",
                      when Rewarding  => """withdraw""",
                      when Certifying => """publish""",

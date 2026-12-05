@@ -107,7 +107,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
         or else Parameters > Symbols'Length or else Datum_Fields > Parameters
         or else (Context = Spending and then
                    (if Datum_Fields = 0 then Parameters /= 2 else Parameters - Datum_Fields /= 1))
-        or else (Context in Policy_Context_Kind and then (Datum_Fields /= 0 or else Parameters = 0))
+        or else (Context in Minting .. Raw_Transaction and then (Datum_Fields /= 0 or else Parameters = 0))
         or else (for some N of Nodes =>
                    N.Kind in Context_Query and then (not Supports (Context, N.Kind) or else N.Typ /= Bool_Type))
         or else (not Has_Layout and then (for some I in 1 .. Datum_Fields =>
@@ -124,12 +124,38 @@ package body Compiler.IR.Validation with SPARK_Mode is
             N : constant Node := Nodes (I);
          begin
             if (N.Kind not in Variable | Big_Literal | Helper_Call and then N.Symbol /= 0)
-              or else (N.Kind not in Int_Literal | Bool_Literal | Enum_Literal and then N.Value /= 0)
+              or else (N.Kind not in Int_Literal | Bool_Literal | Enum_Literal | Raw_Field_Op and then N.Value /= 0)
               or else (N.Typ = Enum_Type and then Enum_Count = 0)
             then
                return False;
             end if;
             case N.Kind is
+               when Raw_Field_Op =>
+                  if Context /= Raw_Transaction or else N.Value not in 0 .. 17 or else N.Typ /= Data_Type
+                    or else N.A /= 0 or else N.B /= 0 or else N.C /= 0
+                  then
+                     return False;
+                  end if;
+               when Data_Operation =>
+                  if N.Typ /= Data_Result (N.Kind) then
+                     return False;
+                  end if;
+                  declare
+                     Operands : constant array (1 .. 3) of Natural := (N.A, N.B, N.C);
+                  begin
+                     for J in Operands'Range loop
+                        if J <= Data_Arity (N.Kind) then
+                           if Operands (J) not in 1 .. I - 1
+                             or else Nodes (Operands (J)).Typ /= Data_Operand (N.Kind, J)
+                           then
+                              return False;
+                           end if;
+                           Scope (I) := Natural'Max (Scope (I), Scope (Operands (J)));
+                        elsif Operands (J) /= 0 then
+                           return False;
+                        end if;
+                     end loop;
+                  end;
                when Helper_Call =>
                   if N.Symbol not in Calls'Range or else N.A /= 0 or else N.B /= 0 or else N.C /= 0 then
                      return False;
@@ -177,7 +203,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         Scope (I) := N.Symbol;
                      when others => null;
                   end case;
-               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | Unary_Context_Query =>
+               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | SHA2_256_Op .. Blake2b_256_Op | Unary_Context_Query =>
                   if N.A not in 1 .. I - 1 or else N.B /= 0 or else N.C /= 0
                   then
                      return False;
@@ -191,8 +217,9 @@ package body Compiler.IR.Validation with SPARK_Mode is
                            when Widen_Op => N.Typ = Ledger_Type and then Operand = Int_Type,
                            when Narrow_Op => N.Typ = Int_Type and then Operand = Ledger_Type,
                            when Bytes_Length_Op => N.Typ = Int_Type and then Operand = Bytes_Type,
+                           when SHA2_256_Op .. Blake2b_256_Op => N.Typ = Bytes_Type and then Operand = Bytes_Type,
                            when Signed_By_Op | Pays_Own_Value_To_Op => Operand = Bytes_Type,
-                           when Before_Deadline_Op | At_Or_After_Op | Withdraws_Exactly_Op => Operand = Ledger_Type,
+                           when Before_Deadline_Op | At_Or_After_Op | Withdraws_Exactly_Op | Continues_With_Op => Operand = Ledger_Type,
                            when Certificate_Is_Op .. Purpose_Is_Op => Operand = Int_Type,
                            when others => False);
                   begin
@@ -215,6 +242,14 @@ package body Compiler.IR.Validation with SPARK_Mode is
                      return False;
                   end if;
                   Scope (I) := Natural'Max (Scope (N.A), Scope (N.B));
+               when Verify_Ed25519_Op =>
+                  if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C not in 1 .. I - 1
+                    or else N.Typ /= Bool_Type or else Nodes (N.A).Typ /= Bytes_Type
+                    or else Nodes (N.B).Typ /= Bytes_Type or else Nodes (N.C).Typ /= Bytes_Type
+                  then
+                     return False;
+                  end if;
+                  Scope (I) := Natural'Max (Scope (N.A), Natural'Max (Scope (N.B), Scope (N.C)));
                when If_Op =>
                   if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C not in 1 .. I - 1
                     or else Nodes (N.A).Typ /= Bool_Type

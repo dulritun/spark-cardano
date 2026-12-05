@@ -23,7 +23,7 @@ with M2_Spending;
 procedure Spark_Cardano_Ada is
    Spec_Path : Unbounded_String;
    use Compiler.IR;
-   Target : Context_Kind := No_Context;
+   Target : Context_Kind range No_Context .. Multi := No_Context;
    -----------------
    -- Target_Name --
    -----------------
@@ -139,7 +139,7 @@ begin
          return;
       end if;
       if Blueprint then
-         Target := (if Unit.Context in Policy_Context_Kind then Unit.Context else Spending);
+         Target := Compiler.Frontend.Blueprint_Target (Unit.Context);
       end if;
       if Target not in Policy_Context_Kind and then not Parameters.Is_Empty then
          Fail ("deployment parameters require a redeemer-only policy");

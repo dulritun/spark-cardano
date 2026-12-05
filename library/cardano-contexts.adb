@@ -154,11 +154,10 @@ package body Cardano.Contexts with SPARK_Mode => Off is
       return Lower.Kind = Finite and then Lower.Instant >= Deadline;
    end At_Or_After;
 
-   -----------------------
-   -- Pays_Own_Value_To --
-   -----------------------
-   function Pays_Own_Value_To (Ctx : Spending_Context; Key : Key_Hash)
-     return Boolean is
+   ----------------------
+   -- Own_Script_Input --
+   ----------------------
+   function Own_Script_Input (Ctx : Spending_Context) return Input_Lists.Cursor is
       Own : Input_Lists.Cursor := Input_Lists.No_Element;
    begin
       for Position in Ctx.Info.Inputs.Iterate loop
@@ -169,14 +168,24 @@ package body Cardano.Contexts with SPARK_Mode => Off is
                if Input.Resolved.Destination.Credential /= Script or else
                  Input_Lists.Has_Element (Own)
                then
-                  return False;
+                  return Input_Lists.No_Element;
                end if;
                Own := Position;
             elsif Input.Resolved.Destination.Credential = Script then
-               return False;
+               return Input_Lists.No_Element;
             end if;
          end;
       end loop;
+      return Own;
+   end Own_Script_Input;
+
+   -----------------------
+   -- Pays_Own_Value_To --
+   -----------------------
+   function Pays_Own_Value_To (Ctx : Spending_Context; Key : Key_Hash)
+     return Boolean is
+      Own : constant Input_Lists.Cursor := Own_Script_Input (Ctx);
+   begin
       if not Input_Lists.Has_Element (Own) then
          return False;
       end if;
@@ -189,4 +198,37 @@ package body Cardano.Contexts with SPARK_Mode => Off is
       end loop;
       return False;
    end Pays_Own_Value_To;
+
+   --------------------
+   -- Continues_With --
+   --------------------
+   function Continues_With (Ctx : Spending_Context; Next_Datum : Integers.Valid_Big_Integer)
+     return Boolean
+   is
+      Own : constant Input_Lists.Cursor := Own_Script_Input (Ctx);
+      Found : Boolean := False;
+   begin
+      if not Input_Lists.Has_Element (Own) then
+         return False;
+      end if;
+      declare
+         Locked : Transaction_Output renames Ctx.Info.Inputs (Own).Resolved;
+      begin
+         if not Locked.Destination.Enterprise then
+            return False;
+         end if;
+         for I in Ctx.Info.Outputs.First_Index .. Ctx.Info.Outputs.Last_Index loop
+            if Ctx.Info.Outputs (I).Destination = Locked.Destination then
+               if Found or else Ctx.Info.Outputs (I).Value /= Locked.Value
+                 or else not Ctx.Info.Inline_Integers.Contains (I)
+                 or else Ctx.Info.Inline_Integers (I) /= Next_Datum
+               then
+                  return False;
+               end if;
+               Found := True;
+            end if;
+         end loop;
+         return Found;
+      end;
+   end Continues_With;
 end Cardano.Contexts;

@@ -1,11 +1,14 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Project: Contracts
---  Abstract: Exposes the native escrow and token policy through one project
+--  Abstract: Exposes the example spending and policy validators in one project
 --    for compiler builds, editor navigation and documentation generation.
 
 with "escrow/escrow.gpr";
 with "minting/minting.gpr";
 with "purposes/purposes.gpr";
+with "transaction/transaction.gpr";
+with "counter/counter.gpr";
+with "crypto/crypto.gpr";
 project Contracts is
    for Source_Dirs use ();
    for Object_Dir use "../obj/contracts";

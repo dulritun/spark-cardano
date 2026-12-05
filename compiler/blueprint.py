@@ -33,6 +33,8 @@ def contract_blueprint(entry, version, metadata, program, applied):
             elif kind == "integer":
                 key = "BigInteger"
                 value = {"dataType": "integer"}
+            elif kind == "data":
+                key, value = "Data", {}
             elif kind == "bytes":
                 width = item["width"]
                 if width < 0:

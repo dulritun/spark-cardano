@@ -1,0 +1,9 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Crypto
+--  Abstract: Builds byte-string hash and detached signature validators.
+
+with "../../library/cardano_contracts.gpr";
+project Crypto is
+   for Source_Dirs use (".");
+   for Object_Dir use "../../obj/crypto";
+end Crypto;

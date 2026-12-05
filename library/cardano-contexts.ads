@@ -62,6 +62,12 @@ package Cardano.Contexts with SPARK_Mode is
    function Pays_Own_Value_To (Ctx : Spending_Context; Key : Key_Hash)
      return Boolean with Global => null;
 
+   --  Require one ordinary script input and exactly one output to that same
+   --  enterprise script address, with identical value and inline integer datum.
+   function Continues_With
+     (Ctx : Spending_Context; Next_Datum : Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer)
+      return Boolean with Global => null;
+
    --  Native clients can construct typed ledger values for differential tests.
    --  Each Plutus wrapper obtains its context from the ledger.
    package Model with SPARK_Mode => Off is
@@ -107,7 +113,12 @@ package Cardano.Contexts with SPARK_Mode is
             when others => null;
          end case;
       end record;
+      --  Output positions in the Ada vector start at one. An absent entry
+      --  represents an output without an inline integer datum.
+      package Integer_Datums is new Ada.Containers.Ordered_Maps
+        (Key_Type => Positive, Element_Type => Integers.Big_Integer, "=" => Integers."=");
       type Transaction_Info is record
+         Inline_Integers  : Integer_Datums.Map;
          Mint             : Tokens.Map;
          Inputs           : Input_Lists.Vector;
          Outputs          : Output_Lists.Vector;
