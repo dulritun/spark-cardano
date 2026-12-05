@@ -197,7 +197,7 @@ The profile supports one byte-array type per schema and fixed subtypes with stat
 
 ### Pure package helpers
 
-Declare expression functions after the types in the imported package specification. A helper can take positional `Integer`, `Big_Integer` or `Boolean` arguments and return one of those types. Its expression can call earlier helpers in the same package. The compiler checks argument and result types and rejects recursion. Each argument is evaluated once when the call executes, including unused arguments. Calls in untaken branches and skipped short-circuit operands stay unevaluated.
+Declare pure expression functions in the imported package specification, after any types and helpers they use. A helper can take positional scalar arguments and return an `Integer`, `Big_Integer`, `Boolean`, byte string, or the package’s enumeration. Fixed-length byte subtypes are checked on entry and return. Pass individual components when calling a helper with values from a record. Its expression can call earlier helpers in the same package. The compiler checks argument and result types and rejects recursion. Each argument is evaluated once when the call executes, including unused arguments. Calls in untaken branches and skipped short-circuit operands stay unevaluated. The emitted script includes only helpers reachable from the entry and its evaluated local declarations.
 
 ```ada
 function Is_Positive (X : Big_Integer) return Boolean is (X > 0);

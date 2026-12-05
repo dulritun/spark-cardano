@@ -1400,9 +1400,12 @@ package body Compiler.Frontend is
          end if;
          Expect ("is");
          Read_Contexts;
-         while Token in "type" | "subtype" loop
-            if Token = "subtype" then
+         while Token in "type" | "subtype" | "function" loop
+            if Token = "function" then
+               Read_Helper_Spec;
+            elsif Token = "subtype" then
                Byte_Subtype;
+               Expect (";");
             else
                Advance;
                declare
@@ -1419,11 +1422,13 @@ package body Compiler.Frontend is
                      Read_Record (Name);
                   end if;
                end;
+               Expect (";");
             end if;
-            Expect (";");
          end loop;
-         while Token = "function" loop
-            Read_Helper_Spec;
+         --  Earlier helpers may have been parsed before the one enumeration
+         --  was declared. All compiled bodies belong to this package schema.
+         for H of Schema.Helpers loop
+            H.Code.Enum_Count := Natural (Schema.Positions.Length);
          end loop;
          Expect ("end");
          if Token /= ";" then
@@ -1583,15 +1588,18 @@ package body Compiler.Frontend is
             Fail (Start, "overloaded or predefined helper names are unsupported");
          end if;
          P := (others => <>);
+         P.Enum_Count := Natural (Schema.Positions.Length);
          Contexts.Clear;
          Names.Clear;
          Function_Name := Name;
+         --  Earlier declarations are directly visible inside their package.
+         Use_Schema := True;
+         With_Schema := True;
          Parameters;
          for Formal of P.Symbols loop
-            if Formal.Typ not in Int_Type | Bool_Type | Ledger_Type or else
-              To_String (Formal.Name) in "true" | "false" | "integer" | "boolean"
+            if To_String (Formal.Name) in "true" | "false" | "integer" | "boolean"
             then
-               Fail (Start, "helper formals require scalar numeric or Boolean types and unshadowed names");
+               Fail (Start, "helper formals must not shadow predefined names");
             end if;
          end loop;
          if P.Datum_Fields /= 0 then
@@ -1599,9 +1607,7 @@ package body Compiler.Frontend is
          end if;
          Expect ("return");
          P.Result_Type := Read_Type;
-         if P.Result_Type not in Int_Type | Bool_Type | Ledger_Type then
-            Fail (Start, "a helper result must be Integer, Big_Integer or Boolean");
-         end if;
+         P.Result_Width := Last_Byte_Width;
          Expect ("is");
          Expect ("(");
          P.Root := Expression;
@@ -1611,6 +1617,8 @@ package body Compiler.Frontend is
          Schema.Helpers.Append (Helper_Definition'(Name, Function_Code (P)));
          Schema.Helper_Names.Insert (To_String (Name), Schema.Helpers.Last_Index);
          Function_Name := Null_Unbounded_String;
+         Use_Schema := False;
+         With_Schema := False;
          Names.Clear;
       end Read_Helper_Spec;
    begin

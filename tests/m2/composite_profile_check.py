@@ -6,6 +6,8 @@ from pathlib import Path
 import tempfile
 
 from action_check import ledger
+from payment_cases import record
+from payment_record_check import data_term
 from uplc_tools import apply_constants, run
 
 
@@ -83,6 +85,47 @@ begin
     raw(work, selection, None, malformed)
 
 
+def check_component_length(work):
+    # Use ordinary standalone bodies, the source form accepted by the compiler.
+    # An inactive component raises even when its byte subtype has known width.
+    programs = {}
+    for name, formal, field in (("Direct_Width", "Maybe", "D.Value"),
+                                ("Nested_Width", "Packet", "D.Item.Value")):
+        body = f"(D : {formal}; R : Integer) return Boolean is begin return {field}'Length = R;"
+        programs[name] = (compile_function(work, name, body),
+                          compile_function(work, name, body, spending=True))
+
+    absent = "(Present => False, Common => 18)"
+    present = "(Present => True, Common => 18, Value => (0, 255))"
+    absent_data = record(18)
+    present_data = record(18, {"bytes": "00ff"}, tag=1)
+    cases = (("Direct_Width", absent, absent_data, 2, None),
+             ("Direct_Width", present, present_data, 2, True),
+             ("Direct_Width", present, present_data, 3, False),
+             ("Nested_Width", "(Has_Item => False)", record(), 2, None),
+             ("Nested_Width", f"(Has_Item => True, Item => {absent})", record(absent_data, tag=1), 2, None),
+             ("Nested_Width", f"(Has_Item => True, Item => {present})", record(present_data, tag=1), 2, True))
+
+    native = work / "native_widths.adb"
+    native.write_text("with Ada.Text_IO; use Ada.Text_IO; with Shapes; use Shapes;\n"
+                      "with Direct_Width; with Nested_Width;\nprocedure Native_Widths is begin\n"
+                      + "".join(f"begin Put_Line ({entry} ({value}, {requested})'Image); "
+                                'exception when Constraint_Error => Put_Line ("RAISED"); end;\n'
+                                for entry, value, _, requested, _ in cases)
+                      + "end Native_Widths;\n", encoding="ascii")
+    run(work, "gnatmake", "-q", "-gnat2022", "-gnata", "-gnato11", native)
+    observed = run(work, work / "native_widths").stdout.splitlines()
+    if observed != ["RAISED" if expected is None else str(expected).upper()
+                    for _, _, _, _, expected in cases]:
+        raise RuntimeError(f"unexpected native discriminant checks for byte component lengths: {observed}")
+
+    for entry, _, datum, requested, expected in cases:
+        program, envelope = programs[entry]
+        raw(work, program, None if expected is None else f"bool {expected}",
+            f"data ({data_term(datum)})", f"integer {requested}")
+        ledger(work, envelope, datum, {"int": requested}, expected is True)
+
+
 def check_byte_declarations(work):
     spec = work / "shapes.ads"
     source = work / "size.adb"
@@ -137,5 +180,6 @@ end Shapes;
 """, encoding="ascii")
         check_bytes(work)
         check_variants(work)
+        check_component_length(work)
         check_byte_declarations(work)
     print("Byte constraints, nested variants and strict component selection passed.")

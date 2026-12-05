@@ -94,8 +94,7 @@ package body Compiler.IR is
             H : Function_Code renames P.Helpers (I).Code;
             Unit_Body : constant Program := (H with others => <>);
          begin
-            if H.Result_Type not in Int_Type | Bool_Type | Ledger_Type or else
-              (for some Formal of H.Symbols => Formal.Typ not in Int_Type | Bool_Type | Ledger_Type)
+            if H.Enum_Count /= P.Enum_Count
               or else not Valid_Function (Unit_Body, P.Helpers, I - 1)
             then
                return False;

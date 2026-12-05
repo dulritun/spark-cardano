@@ -48,6 +48,17 @@ end Native_Helpers;
     run(work, "gnatmake", "-q", "-gnat2022", "-gnata", "-gnato11", driver)
     raw = work / "policy.uplc"
     run(work, "spc", source, "-o", raw)
+    schema = work / "checks.ads"
+    original = schema.read_text(encoding="ascii")
+    envelope = work / "policy.plutus"
+    run(work, "spc", source, "--target", "plutus-v3-spending", "-o", envelope)
+    original_raw, original_envelope = raw.read_bytes(), envelope.read_bytes()
+    schema.write_text(original.replace("   function Step", """   function Unused return Integer is (99);
+   function Step"""), encoding="ascii")
+    run(work, "spc", source, "-o", raw)
+    run(work, "spc", source, "--target", "plutus-v3-spending", "-o", envelope)
+    if raw.read_bytes() != original_raw or envelope.read_bytes() != original_envelope:
+        raise RuntimeError("an unreachable package function changed the validator")
     for x, mode, expected in ((7, 0, True), (8, 0, False), (2**31 - 1, 0, None),
                               (2**31 - 1, 1, True), (0, 2, True), (2**31 - 1, 2, None),
                               (0, 3, None), (0, 4, False)):
@@ -78,10 +89,49 @@ end Helper_Policy;
         raise RuntimeError(f"expected recursive helper rejection and output preservation: {rejected.stderr}")
 
 
+def check_typed_helpers(work):
+    (work / "checks.ads").write_text("""with Interfaces;
+package Checks is
+   function Two return Integer is (2);
+   type Bytes is array (Positive range <>) of Interfaces.Unsigned_8;
+   subtype Pair is Bytes (1 .. 2);
+   type Action is (Release, Refund);
+   function Read_Action (A : Action) return Action is (A);
+   function Allows (X : Pair; A : Action) return Boolean is (Two = 2 and then Read_Action (A) = Refund);
+   function As_Pair (X : Bytes) return Pair is (X);
+end Checks;
+""", encoding="ascii")
+    source = work / "typed_helpers.adb"
+    source.write_text("""with Checks; use Checks;
+function Typed_Helpers (X : Bytes; A : Action) return Boolean is
+begin
+   return Allows (X, A) and then As_Pair (X) = X;
+end Typed_Helpers;
+""", encoding="ascii")
+    raw = work / "typed.uplc"
+    run(work, "spc", source, "-o", raw)
+    for octets, action, expected in (("1234", 0, False), ("1234", 1, True), ("12", 0, None)):
+        result = apply_constants(work, raw, "bytestring #" + octets, f"integer {action}")
+        if expected is None:
+            ok = result.returncode == 1 and "The machine terminated because of an error" in result.stderr
+        else:
+            ok = result.returncode == 0 and result.stdout.strip() == f"(con bool {expected})"
+        if not ok:
+            raise RuntimeError(f"unexpected byte/enum helper result: {result}")
+    # Exercise a constrained helper result independently from its input type.
+    source.write_text(source.read_text(encoding="ascii").replace("Allows (X, A) and then ", ""),
+                      encoding="ascii")
+    run(work, "spc", source, "-o", raw)
+    result = apply_constants(work, raw, "bytestring #12", "integer 0")
+    if result.returncode != 1 or "The machine terminated because of an error" not in result.stderr:
+        raise RuntimeError(f"constrained helper result accepted a short value: {result}")
+
+
 if __name__ == "__main__":
     try:
         with tempfile.TemporaryDirectory(prefix="spc-helpers-") as directory:
             check(Path(directory))
-        print("Eight native/UPLC helper cases and the recursion rejection passed.")
+            check_typed_helpers(Path(directory))
+        print("Native/UPLC helper calls, byte and enum signatures, unused code and recursion checks passed.")
     except (OSError, ValueError, RuntimeError) as error:
         sys.exit(str(error))

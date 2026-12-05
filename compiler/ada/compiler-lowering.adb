@@ -81,10 +81,53 @@ package body Compiler.Lowering is
    end record;
    package Piece_Vectors is new Ada.Containers.Vectors (Positive, Piece);
 
+   type Helper_Numbers is array (Positive range <>) of Natural;
+   type Marks is array (Positive range <>) of Boolean;
+
+   ------------------
+   -- Mark_Callees --
+   ------------------
+   procedure Mark_Callees (Code : Function_Code; Used : in out Marks) is
+      Live : Marks (1 .. Code.Nodes.Last_Index) := (others => False);
+   begin
+      Live (Code.Root) := True;
+      for I in 1 .. Code.Symbols.Last_Index when I > Code.Parameters loop
+         Live (Code.Symbols (I).Initializer) := True;
+      end loop;
+      --  Operands always precede their users. One backwards pass visits
+      --  shared subexpressions once, even for deeply nested calls.
+      for I in reverse Live'Range when Live (I) loop
+         declare
+            N : constant Node := Code.Nodes (I);
+         begin
+            if N.Kind = Helper_Call then
+               declare
+                  Site : constant Call_Site := Code.Calls (N.Symbol);
+               begin
+                  Used (Site.Target) := True;
+                  for J in 1 .. Site.Last - Site.Before_First loop
+                     Live (Code.Arguments (Site.Before_First + J)) := True;
+                  end loop;
+               end;
+            else
+               if N.A /= 0 then
+                  Live (N.A) := True;
+               end if;
+               if N.B /= 0 then
+                  Live (N.B) := True;
+               end if;
+               if N.C /= 0 then
+                  Live (N.C) := True;
+               end if;
+            end if;
+         end;
+      end loop;
+   end Mark_Callees;
+
    ---------------
    -- Unit_Term --
    ---------------
-   function Unit_Term (P : Program) return String is
+   function Unit_Term (P : Program; Numbers : Helper_Numbers) return String is
       Output : Unbounded_String;
       Stack  : Piece_Vectors.Vector;
       Needs_Check : constant Boolean :=
@@ -210,7 +253,7 @@ package body Compiler.Lowering is
                         Push (" ");
                      end loop;
                   end if;
-                  Put ("(force helper" & Decimal (Site.Target) & ")");
+                  Put ("(force helper" & Decimal (Numbers (Site.Target)) & ")");
                end;
             when Add_Op | Sub_Op | Mul_Op | Div_Op | Rem_Op | Neg_Op =>
                declare
@@ -329,16 +372,33 @@ package body Compiler.Lowering is
    -- Render_Term --
    -----------------
    function Render_Term (P : Program) return String is
-      Term : Unbounded_String := To_Unbounded_String (Unit_Term (P));
+      Used : Marks (1 .. P.Helpers.Last_Index) := (others => False);
+      Numbers : Helper_Numbers (Used'Range);
+      Count : Natural := 0;
+      Term : Unbounded_String;
    begin
-      for I in reverse 1 .. P.Helpers.Last_Index loop
+      if not P.Helpers.Is_Empty then
+         Mark_Callees (Function_Code (P), Used);
+         for I in reverse Used'Range when Used (I) loop
+            Mark_Callees (P.Helpers (I).Code, Used);
+         end loop;
+      end if;
+      for I in Numbers'Range loop
+         if Used (I) then
+            Count := Count + 1;
+         end if;
+         Numbers (I) := Count;
+      end loop;
+      Term := To_Unbounded_String (Unit_Term (P, Numbers));
+      for I in reverse Used'Range when Used (I) loop
          declare
             Helper : constant Program := (P.Helpers (I).Code with others => <>);
          begin
             --  Delaying the closed body also preserves call-site evaluation
             --  for a parameterless helper in an untaken branch.
             Term := To_Unbounded_String
-              (Bind ("helper" & Decimal (I), "(delay " & Unit_Term (Helper) & ")", To_String (Term)));
+              (Bind ("helper" & Decimal (Numbers (I)), "(delay " & Unit_Term (Helper, Numbers) & ")",
+                     To_String (Term)));
          end;
       end loop;
       return To_String (Term);

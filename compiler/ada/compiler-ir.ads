@@ -68,6 +68,10 @@ package Compiler.IR is
       Calls       : Call_Vectors.Vector;
       Arguments   : Argument_Vectors.Vector;
       Parameters  : Natural := 0;
+      --  All bodies share the package's nominal byte array and enumeration.
+      Enum_Count  : Natural := 0;
+      Byte_Widths : Width_Vectors.Vector;
+      Result_Width : Byte_Width := -1;
       Result_Type : Scalar_Type := Int_Type;
       Root        : Natural := 0;
    end record;
@@ -83,12 +87,7 @@ package Compiler.IR is
       --  A record datum occupies the first Datum_Fields parameter bindings
       --  in declaration order. Zero denotes an ordinary scalar signature.
       Datum_Fields : Natural := 0;
-      --  Number of literals in the program's enumeration; zero if absent.
-      Enum_Count  : Natural := 0;
       Layout      : Layout_Vectors.Vector;
-      --  Indexed by symbol; -1 and an omitted tail mean unconstrained.
-      Byte_Widths : Width_Vectors.Vector;
-      Result_Width : Byte_Width := -1;
    end record;
 
    function Valid (P : Program) return Boolean;
