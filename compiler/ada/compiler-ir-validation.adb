@@ -177,7 +177,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         Scope (I) := N.Symbol;
                      when others => null;
                   end case;
-               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | Unary_Context_Query =>
+               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | SHA2_256_Op .. Blake2b_256_Op | Unary_Context_Query =>
                   if N.A not in 1 .. I - 1 or else N.B /= 0 or else N.C /= 0
                   then
                      return False;
@@ -191,8 +191,9 @@ package body Compiler.IR.Validation with SPARK_Mode is
                            when Widen_Op => N.Typ = Ledger_Type and then Operand = Int_Type,
                            when Narrow_Op => N.Typ = Int_Type and then Operand = Ledger_Type,
                            when Bytes_Length_Op => N.Typ = Int_Type and then Operand = Bytes_Type,
+                           when SHA2_256_Op .. Blake2b_256_Op => N.Typ = Bytes_Type and then Operand = Bytes_Type,
                            when Signed_By_Op | Pays_Own_Value_To_Op => Operand = Bytes_Type,
-                           when Before_Deadline_Op | At_Or_After_Op | Withdraws_Exactly_Op => Operand = Ledger_Type,
+                           when Before_Deadline_Op | At_Or_After_Op | Withdraws_Exactly_Op | Continues_With_Op => Operand = Ledger_Type,
                            when Certificate_Is_Op .. Purpose_Is_Op => Operand = Int_Type,
                            when others => False);
                   begin
@@ -215,6 +216,14 @@ package body Compiler.IR.Validation with SPARK_Mode is
                      return False;
                   end if;
                   Scope (I) := Natural'Max (Scope (N.A), Scope (N.B));
+               when Verify_Ed25519_Op =>
+                  if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C not in 1 .. I - 1
+                    or else N.Typ /= Bool_Type or else Nodes (N.A).Typ /= Bytes_Type
+                    or else Nodes (N.B).Typ /= Bytes_Type or else Nodes (N.C).Typ /= Bytes_Type
+                  then
+                     return False;
+                  end if;
+                  Scope (I) := Natural'Max (Scope (N.A), Natural'Max (Scope (N.B), Scope (N.C)));
                when If_Op =>
                   if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C not in 1 .. I - 1
                     or else Nodes (N.A).Typ /= Bool_Type

@@ -241,6 +241,24 @@ package body Compiler.Lowering is
                end if;
             when Bytes_Length_Op =>
                Unary ("[(builtin lengthOfByteString) ", N.A, "]");
+            when SHA2_256_Op => Unary ("[(builtin sha2_256) ", N.A, "]");
+            when Blake2b_224_Op => Unary ("[(builtin blake2b_224) ", N.A, "]");
+            when Blake2b_256_Op => Unary ("[(builtin blake2b_256) ", N.A, "]");
+            when Verify_Ed25519_Op =>
+               --  Evaluate every Ada actual once before the length guards. A
+               --  malformed key or signature has a total Boolean result.
+               Put ("[(lam k (lam m (lam s (force [(force (builtin ifThenElse)) " &
+                 "[(builtin equalsInteger) [(builtin lengthOfByteString) k] (con integer 32)] " &
+                 "(delay (force [(force (builtin ifThenElse)) " &
+                 "[(builtin equalsInteger) [(builtin lengthOfByteString) s] (con integer 64)] " &
+                 "(delay [(builtin verifyEd25519Signature) k m s]) (delay (con bool False))])) " &
+                 "(delay (con bool False))])))) ");
+               Push ("]");
+               Push (N.C);
+               Push (" ");
+               Push (N.B);
+               Push (" ");
+               Push (N.A);
             when Context_Query =>
                Queries (N.Kind) := True;
                if N.Kind = Mints_Exactly_Op then

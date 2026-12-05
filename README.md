@@ -285,6 +285,21 @@ alr -n exec -- python3 tests/m6/purpose_wire.py
 alr -n exec -- python3 tests/m6/purpose_ledger.py
 ```
 
+## Preserve state in a continuing output
+
+`examples/counter/counter.gpr` builds `Advance_Counter` for `plutus-v3-spending`. Lock an inline integer 0 at its enterprise script address. To advance, supply the next integer as the redeemer. The validator requires exactly one output at the same address, with the entire locked value and that integer as its inline datum. It rejects a second ordinary script input, a missing native token, and a second continuation. States 1 and 2 advance the same way. At state 3, redeemer 0 allows anyone to close the counter. This example is a public state machine.
+
+## Use hashes and detached signatures
+
+`Cardano.Crypto` exposes `SHA2_256`, `Blake2b_224`, `Blake2b_256` and `Verify_Ed25519` on `Cardano.Contexts.Bytes`. These lower to the corresponding Plutus builtins. A malformed key or signature length yields False. In `examples/crypto/crypto.gpr`, `Check_Signature` accepts the public key and 64-byte message from the datum and checks the signature in the redeemer. The signature covers those exact message bytes. For authorization bound to the actual transaction body, use `Cardano.Contexts.Signed_By` with the ledger's required-signer witnesses.
+
+Native Ada execution of these cryptographic operations links libsodium. Install `libsodium-dev` on Ubuntu or `libsodium` via Homebrew on macOS. If the native linker needs a search path on macOS, set `LIBRARY_PATH="$(brew --prefix libsodium)/lib"`. The on-chain compiler uses the bundled Ada specification for its legality check and the ledger builtins at runtime. Test the native and ledger outputs against independent Python hash computations and the published Ed25519 SHA(abc) example. [RFC 8032, section 7.1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1)
+
+```sh
+alr -n exec -- python3 tests/m6/counter_ledger.py
+alr -n exec -- python3 tests/m6/crypto_ledger.py
+```
+
 ## Run a signed lock and spend on a local Cardano network
 
 With the compiler and `uplc` on the paths configured above, install the pinned Cardano node 11.2.1 bundle in its own directory. It includes `cardano-testnet` and Cardano CLI 11.7.0.0 for Apple Silicon macOS and x86-64 Linux.

@@ -1,0 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Counter
+--  Abstract: Builds the public counter state-transition example.
+
+project Counter is
+   for Source_Dirs use (".", "../../library");
+   for Object_Dir use "../../obj/counter";
+end Counter;

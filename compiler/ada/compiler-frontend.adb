@@ -120,6 +120,7 @@ package body Compiler.Frontend is
       With_Interfaces : Boolean := False;
       Use_Interfaces  : Boolean := False;
       With_Cardano_Contexts : Boolean := False;
+      With_Cardano_Crypto : Boolean := False;
       Context_Name : Unbounded_String;
       Last_Byte_Width : Byte_Width := -1;
       With_Schema : Boolean := False;
@@ -222,16 +223,6 @@ package body Compiler.Frontend is
          Expect ("big_integers");
       end Ledger_Package;
 
-      ----------------------
-      -- Contexts_Package --
-      ----------------------
-      procedure Contexts_Package is
-      begin
-         Expect ("cardano");
-         Expect (".");
-         Expect ("contexts");
-      end Contexts_Package;
-
       -------------------
       -- Read_Contexts --
       -------------------
@@ -265,17 +256,27 @@ package body Compiler.Frontend is
                      Use_Schema := True;
                   end if;
                elsif Token = "cardano" then
-                  Contexts_Package;
-                  if Is_With then
-                     With_Cardano_Contexts := True;
-                  elsif Is_Type then
-                     Expect (".");
-                     if Token not in "bytes" | "key_hash" | "posix_time" then
-                        Fail (Current.First, "expected a Cardano.Contexts scalar type");
+                  Advance;
+                  Expect (".");
+                  if Token = "crypto" then
+                     if not Is_With then
+                        Fail (Current.First, "qualify cryptographic operations with Cardano.Crypto");
                      end if;
                      Advance;
+                     With_Cardano_Crypto := True;
                   else
-                     Fail (Current.First, "qualify ledger queries with Cardano.Contexts");
+                     Expect ("contexts");
+                     if Is_With then
+                        With_Cardano_Contexts := True;
+                     elsif Is_Type then
+                        Expect (".");
+                        if Token not in "bytes" | "key_hash" | "posix_time" then
+                           Fail (Current.First, "expected a Cardano.Contexts scalar type");
+                        end if;
+                        Advance;
+                     else
+                        Fail (Current.First, "qualify ledger queries with Cardano.Contexts");
+                     end if;
                   end if;
                elsif Token = "interfaces" then
                   Advance;
@@ -323,18 +324,32 @@ package body Compiler.Frontend is
         (Token = Name and then Following_Token = "." and then Datum_Name /= Name
          and then Context_Name /= Name and then Function_Name /= Name and then not Names.Contains (Name));
 
+      -----------------------
+      -- Qualified_Cardano --
+      -----------------------
+      function Qualified_Cardano (Child : String; Visible : Boolean) return Boolean is
+         Saved : constant Positive := Cursor;
+         Mark : constant Span := Current;
+      begin
+         if Visible and then Package_Prefix ("cardano") then
+            Advance;
+            Expect (".");
+            if Token = Child then
+               Advance;
+               Expect (".");
+               return True;
+            end if;
+            Current := Mark;
+            Cursor := Saved;
+         end if;
+         return False;
+      end Qualified_Cardano;
+
       ------------------------
       -- Qualified_Contexts --
       ------------------------
       function Qualified_Contexts return Boolean is
-      begin
-         if With_Cardano_Contexts and then Package_Prefix ("cardano") then
-            Contexts_Package;
-            Expect (".");
-            return True;
-         end if;
-         return False;
-      end Qualified_Contexts;
+        (Qualified_Cardano ("contexts", With_Cardano_Contexts));
 
       -------------------
       -- Context_Bytes --
@@ -668,6 +683,44 @@ package body Compiler.Frontend is
       function Expression return Positive;
       procedure Read_Helper_Spec;
 
+      -----------------
+      -- Read_Crypto --
+      -----------------
+      function Read_Crypto (Pos : Positive) return Positive is
+         Kind : Op_Kind;
+         First : Positive;
+         Second, Third : Natural := 0;
+      begin
+         if Token = "sha2_256" then
+            Kind := SHA2_256_Op;
+         elsif Token = "blake2b_224" then
+            Kind := Blake2b_224_Op;
+         elsif Token = "blake2b_256" then
+            Kind := Blake2b_256_Op;
+         elsif Token = "verify_ed25519" then
+            Kind := Verify_Ed25519_Op;
+         else
+            Fail (Current.First, "unknown Cardano.Crypto operation");
+         end if;
+         Enter_Nesting (Pos);
+         Advance;
+         Expect ("(");
+         First := Expression;
+         Require_Type (First, Bytes_Type, Pos);
+         if Kind = Verify_Ed25519_Op then
+            Expect (",");
+            Second := Expression;
+            Require_Type (Second, Bytes_Type, Pos);
+            Expect (",");
+            Third := Expression;
+            Require_Type (Third, Bytes_Type, Pos);
+         end if;
+         Expect (")");
+         Depth := Depth - 1;
+         return Append ((Kind => Kind, Typ => (if Kind = Verify_Ed25519_Op then Bool_Type else Bytes_Type),
+                         A => First, B => Second, C => Third, others => <>));
+      end Read_Crypto;
+
       ------------------------
       -- Read_Context_Query --
       ------------------------
@@ -688,6 +741,8 @@ package body Compiler.Frontend is
             Kind := At_Or_After_Op;
          elsif Token = "pays_own_value_to" then
             Kind := Pays_Own_Value_To_Op;
+         elsif Token = "continues_with" then
+            Kind := Continues_With_Op;
          elsif Token = "withdraws_exactly" then
             Kind := Withdraws_Exactly_Op;
          elsif Token = "certificate_is" then
@@ -1004,6 +1059,8 @@ package body Compiler.Frontend is
          if Context_Name = Word and then P.Context /= No_Context then
             Fail (Pos, Context_Type_Name (P.Context) &
               " can only be passed to a Cardano.Contexts query");
+         elsif not Qualified and then Qualified_Cardano ("crypto", With_Cardano_Crypto) then
+            return Read_Crypto (Pos);
          elsif not Qualified and then Qualified_Contexts then
             return Read_Context_Query (Pos);
          elsif Ledger_Name and then Word = "big_integer" and then Following_Token = "'" then

@@ -12,8 +12,8 @@ package Compiler.IR is
      (Int_Literal, Bool_Literal, Big_Literal, Enum_Literal, Variable,
       Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
-      If_Op, Bytes_Length_Op, Seq_Op, Helper_Call,
-      Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op,
+      If_Op, Bytes_Length_Op, SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Seq_Op, Helper_Call,
+      Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op, Continues_With_Op,
       Withdraws_Exactly_Op, Certificate_Is_Op, Voter_Is_Op, Proposal_Is_Op, Purpose_Is_Op, Mints_Exactly_Op);
 
    --  The ledger supplies the context. Mints_Exactly takes an asset name in A
@@ -36,7 +36,7 @@ package Compiler.IR is
    function Supports (Context : Context_Kind; Query : Context_Query) return Boolean is
      (case Context is
          when No_Context => False,
-         when Spending => Query in Signed_By_Op .. Pays_Own_Value_To_Op,
+         when Spending => Query in Signed_By_Op .. Continues_With_Op,
          when Minting => Query in Signed_By_Op | Mints_Exactly_Op,
          when Rewarding => Query in Signed_By_Op | Withdraws_Exactly_Op,
          when Certifying => Query in Signed_By_Op | Certificate_Is_Op,
