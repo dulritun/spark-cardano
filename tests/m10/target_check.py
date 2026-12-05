@@ -123,6 +123,8 @@ MAX_STEPS = 20_000
 
 
 class Evaluator:
+    signatures = BUILTINS
+
     def __init__(self, choices):
         self.choices = iter(choices)
         self.steps = 0
@@ -159,8 +161,8 @@ class Evaluator:
             raise Inconclusive("unexpected force")
         if args == ("error",):
             raise ScriptError()
-        if args[0] == "builtin" and len(args) == 2 and args[1] in BUILTINS:
-            return Builtin(args[1], BUILTINS[args[1]][0])
+        if args[0] == "builtin" and len(args) == 2 and args[1] in self.signatures:
+            return Builtin(args[1], self.signatures[args[1]][0])
         if args[:2] == ("con", "integer") and len(args) == 3:
             return int(args[2])
         if args[:2] == ("con", "bool") and args[2:] in (("True",), ("False",)):
@@ -197,7 +199,7 @@ class Evaluator:
         if not isinstance(fn, Builtin) or fn.forces:
             raise Inconclusive("unexpected function or uninstantiated builtin")
         args = fn.args + (arg,)
-        if len(args) < BUILTINS[fn.name][1]:
+        if len(args) < self.signatures[fn.name][1]:
             return Builtin(fn.name, 0, args)
         return self.builtin(fn.name, args)
 
