@@ -1,7 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Spark_Cardano_Ada (body)
 --  Abstract: Reads GNAT-checked Ada source and writes UPLC for a function or a
---    Plutus V3 spending or minting script, optionally with spending wire metadata.
+--    Plutus V3 policy, optionally exporting the checked wire metadata.
 
 with Ada.Command_Line;
 with Ada.Directories;
@@ -12,7 +12,8 @@ with Ada.Text_IO;
 with Compiler.Frontend;
 with Compiler.IR;
 with Compiler.Lowering;
-with Compiler.Minting;
+with Ada.Characters.Handling;
+with Compiler.Policy_Wrappers;
 with M2_Spending;
 
 --  The public driver supplies the snapshot that passed its GNAT legality check.
@@ -21,11 +22,18 @@ with M2_Spending;
 -----------------------
 procedure Spark_Cardano_Ada is
    Spec_Path : Unbounded_String;
-   type Target_Kind is (Raw_UPLC, Spending, Minting, Blueprint);
-   Target : Target_Kind := Raw_UPLC;
+   use Compiler.IR;
+   Target : Context_Kind := No_Context;
+   -----------------
+   -- Target_Name --
+   -----------------
+   function Target_Name (Kind : Context_Kind) return String is
+     ("--plutus-v3-" & Ada.Characters.Handling.To_Lower (Kind'Image));
    Parameters : Compiler.IR.Literal_Vectors.Vector;
-   Form       : Compiler.Minting.Parameter_Form := Compiler.Minting.Inline_Bytes;
+   Form       : Compiler.Policy_Wrappers.Parameter_Form := Compiler.Policy_Wrappers.Inline_Bytes;
+   Blueprint  : Boolean := False;
    Metadata   : aliased Unbounded_String;
+   use type Compiler.Policy_Wrappers.Parameter_Form;
 
    ----------
    -- Fail --
@@ -75,22 +83,26 @@ begin
 
    declare
       I : Positive := 2;
-      use type Compiler.Minting.Parameter_Form;
    begin
       while I <= Ada.Command_Line.Argument_Count loop
-         if Ada.Command_Line.Argument (I) = "--plutus-v3-spending" and then Target = Raw_UPLC then
-            Target := Spending;
-         elsif Ada.Command_Line.Argument (I) = "--cip57" and then Target = Raw_UPLC then
-            Target := Blueprint;
-         elsif Ada.Command_Line.Argument (I) = "--plutus-v3-minting" and then Target = Raw_UPLC then
-            Target := Minting;
+         if not Blueprint and then Target = No_Context and then
+           (for some Kind in Spending .. Multi => Ada.Command_Line.Argument (I) = Target_Name (Kind))
+         then
+            for Kind in Spending .. Multi loop
+               if Ada.Command_Line.Argument (I) = Target_Name (Kind) then
+                  Target := Kind;
+                  exit;
+               end if;
+            end loop;
+         elsif Ada.Command_Line.Argument (I) = "--cip57" and then not Blueprint and then Target = No_Context then
+            Blueprint := True;
          elsif Ada.Command_Line.Argument (I) in "--param-bytes" | "--param-data-bytes"
            and then I < Ada.Command_Line.Argument_Count
          then
             declare
-               F : constant Compiler.Minting.Parameter_Form :=
-                 (if Ada.Command_Line.Argument (I) = "--param-data-bytes" then Compiler.Minting.Plutus_Data
-                  else Compiler.Minting.Inline_Bytes);
+               F : constant Compiler.Policy_Wrappers.Parameter_Form :=
+                 (if Ada.Command_Line.Argument (I) = "--param-data-bytes" then Compiler.Policy_Wrappers.Plutus_Data
+                  else Compiler.Policy_Wrappers.Inline_Bytes);
             begin
                if not Parameters.Is_Empty and then F /= Form then
                   Fail ("choose one deployment parameter format");
@@ -116,40 +128,38 @@ begin
    declare
       Path : constant String := Ada.Command_Line.Argument (1);
       Unit : Compiler.IR.Program;
-      use type Compiler.IR.Context_Kind;
    begin
       Compiler.Frontend.Parse
         (Read_Source (Path), Unit_Name (Path, ".adb"), Unit,
          (if Length (Spec_Path) = 0 then "" else Read_Source (To_String (Spec_Path))),
          (if Length (Spec_Path) = 0 then "" else Unit_Name (To_String (Spec_Path), ".ads")),
-         (if Target = Blueprint then Metadata'Access else null));
+         (if Blueprint then Metadata'Access else null));
       if not Compiler.IR.Valid (Unit) then
          Fail ("internal error: compiler generated invalid typed IR");
          return;
       end if;
-      if not Parameters.Is_Empty and then Target /= Minting and then
-        (Target /= Blueprint or else Unit.Context /= Compiler.IR.Minting)
-      then
-         Fail ("deployment parameters require a minting policy");
+      if Blueprint then
+         Target := (if Unit.Context in Policy_Context_Kind then Unit.Context else Spending);
+      end if;
+      if Target not in Policy_Context_Kind and then not Parameters.Is_Empty then
+         Fail ("deployment parameters require a redeemer-only policy");
          return;
       end if;
-      case Target is
-         when Minting =>
-            Ada.Text_IO.Put_Line (Compiler.Minting.Render (Unit, Parameters, Form));
-         when Spending =>
-            Ada.Text_IO.Put_Line (M2_Spending.Render (Unit));
-         when Blueprint =>
-            declare
-               Program : constant String :=
-                 (if Unit.Context = Compiler.IR.Minting then
-                     Compiler.Minting.Render (Unit, Parameters, Compiler.Minting.Plutus_Data, Allow_Unapplied => True)
-                  else M2_Spending.Render (Unit));
-            begin
-               Ada.Text_IO.Put_Line (To_String (Metadata));
-               Ada.Text_IO.Put_Line (Program);
-            end;
-         when Raw_UPLC => Ada.Text_IO.Put_Line (Compiler.Lowering.Render (Unit));
-      end case;
+      declare
+         Program : constant String :=
+           (case Target is
+               when Policy_Context_Kind =>
+                  Compiler.Policy_Wrappers.Render
+                    (Unit, Target, Parameters, (if Blueprint then Compiler.Policy_Wrappers.Plutus_Data else Form),
+                     Allow_Unapplied => Blueprint),
+               when Spending   => M2_Spending.Render (Unit),
+               when No_Context => Compiler.Lowering.Render (Unit));
+      begin
+         if Blueprint then
+            Ada.Text_IO.Put_Line (To_String (Metadata));
+         end if;
+         Ada.Text_IO.Put_Line (Program);
+      end;
    end;
 exception
    when E : others =>

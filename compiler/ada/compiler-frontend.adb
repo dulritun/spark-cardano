@@ -418,6 +418,19 @@ package body Compiler.Frontend is
          Expect (".");
       end Read_Schema_Member;
 
+      -------------------------
+      -- Policy_Context_Type --
+      -------------------------
+      function Policy_Context_Type (Name : String) return Context_Kind is
+      begin
+         for Kind in Policy_Context_Kind loop
+            if Name = Ada.Characters.Handling.To_Lower (Context_Type_Name (Kind)) then
+               return Kind;
+            end if;
+         end loop;
+         return No_Context;
+      end Policy_Context_Type;
+
       ---------------
       -- Read_Type --
       ---------------
@@ -429,8 +442,9 @@ package body Compiler.Frontend is
       begin
          Last_Byte_Width := -1;
          if Contexts_Selected or else (not Selected and then Qualified_Contexts) then
-            if Token = "minting_context" then
-               Fail (Current.First, "Minting_Context is only allowed as the final entry formal");
+            if Policy_Context_Type (Token) /= No_Context then
+               Fail (Current.First, Context_Type_Name (Policy_Context_Type (Token)) &
+                 " is only allowed as the final entry formal");
             elsif Token = "spending_context" then
                Fail (Current.First, "Spending_Context is only allowed as the third entry formal");
             elsif Token = "posix_time" then
@@ -677,6 +691,16 @@ package body Compiler.Frontend is
             Kind := At_Or_After_Op;
          elsif Token = "pays_own_value_to" then
             Kind := Pays_Own_Value_To_Op;
+         elsif Token = "withdraws_exactly" then
+            Kind := Withdraws_Exactly_Op;
+         elsif Token = "certificate_is" then
+            Kind := Certificate_Is_Op;
+         elsif Token = "voter_is" then
+            Kind := Voter_Is_Op;
+         elsif Token = "proposal_is" then
+            Kind := Proposal_Is_Op;
+         elsif Token = "purpose_is" then
+            Kind := Purpose_Is_Op;
          elsif Token = "mints_exactly" then
             Kind := Mints_Exactly_Op;
          else
@@ -695,7 +719,7 @@ package body Compiler.Frontend is
          end loop;
          if Context_Name /= Token then
             Fail (Current.First, "expected the entry's " &
-              (if P.Context = Spending then "Spending_Context" else "Minting_Context") &
+              Context_Type_Name (P.Context) &
               " formal '" & To_String (Context_Name) & "'");
          end if;
          Advance;
@@ -710,6 +734,8 @@ package body Compiler.Frontend is
             if not Schema.Uses_Context_Bytes then
                Fail (Pos, "ledger byte queries require Cardano.Contexts.Bytes");
             end if;
+         elsif Kind in Certificate_Is_Op .. Purpose_Is_Op then
+            Require_Type (Argument, Int_Type, Pos);
          else
             Require_Type (Argument, Ledger_Type, Pos);
          end if;
@@ -979,7 +1005,7 @@ package body Compiler.Frontend is
          Expr : Positive;
       begin
          if Context_Name = Word and then P.Context /= No_Context then
-            Fail (Pos, (if P.Context = Minting then "Minting_Context" else "Spending_Context") &
+            Fail (Pos, Context_Type_Name (P.Context) &
               " can only be passed to a Cardano.Contexts query");
          elsif not Qualified and then Qualified_Contexts then
             return Read_Context_Query (Pos);
@@ -1691,14 +1717,15 @@ package body Compiler.Frontend is
                Context_Name := To_Unbounded_String (Text (Group.First_Element));
                P.Context := Spending;
                Advance;
-            elsif Contexts_Selected and then Token = "minting_context" then
+            elsif Contexts_Selected and then Policy_Context_Type (Token) /= No_Context then
                if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields /= 0
                  or else P.Symbols.Is_Empty
                then
-                  Fail (Current.First, "Minting_Context requires a redeemer before the final entry formal");
+                  Fail (Current.First, Context_Type_Name (Policy_Context_Type (Token)) &
+                    " requires a redeemer before the final entry formal");
                end if;
                Context_Name := To_Unbounded_String (Text (Group.First_Element));
-               P.Context := Minting;
+               P.Context := Policy_Context_Type (Token);
                Advance;
             elsif not Contexts_Selected and then Schema.Record_Names.Contains (Token) and then
               (Selected or else (Use_Schema and then Token not in "integer" | "boolean"))
@@ -1876,8 +1903,15 @@ package body Compiler.Frontend is
          Type_Fields (P.Symbols (I).Typ, Width_Of (P, I)) & "}");
 
    begin
-      if P.Context = Minting then
-         Append (Result, "{""purpose"":""mint"",""parameters"":[");
+      if P.Context in Policy_Context_Kind then
+         Append (Result, "{""purpose"":" &
+                 (case Policy_Context_Kind (P.Context) is
+                     when Minting    => """mint""",
+                     when Rewarding  => """withdraw""",
+                     when Certifying => """publish""",
+                     when Voting     => """vote""",
+                     when Proposing  => """propose""",
+                     when Multi      => """else""") & ",""parameters"":[");
          for I in 1 .. P.Parameters - 1 loop
             if I > 1 then
                Append (Result, ",");

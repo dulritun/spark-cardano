@@ -13,19 +13,36 @@ package Compiler.IR is
       Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
       If_Op, Bytes_Length_Op, Seq_Op, Helper_Call,
-      Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op, Mints_Exactly_Op);
+      Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op,
+      Withdraws_Exactly_Op, Certificate_Is_Op, Voter_Is_Op, Proposal_Is_Op, Purpose_Is_Op, Mints_Exactly_Op);
 
    --  The ledger supplies the context. Mints_Exactly takes an asset name in A
    --  and a signed ledger quantity in B; all other queries are unary.
    subtype Context_Query is Op_Kind range Signed_By_Op .. Mints_Exactly_Op;
-   subtype Unary_Context_Query is Context_Query range Signed_By_Op .. Pays_Own_Value_To_Op;
-   type Context_Kind is (No_Context, Spending, Minting);
+   subtype Unary_Context_Query is Context_Query range Signed_By_Op .. Purpose_Is_Op;
+   type Context_Kind is (No_Context, Spending, Minting, Rewarding, Certifying, Voting, Proposing, Multi);
+   subtype Policy_Context_Kind is Context_Kind range Minting .. Multi;
+   function Context_Type_Name (Kind : Context_Kind) return String is
+     (case Kind is
+         when No_Context => "",
+         when Spending => "Spending_Context",
+         when Minting => "Minting_Context",
+         when Rewarding => "Rewarding_Context",
+         when Certifying => "Certifying_Context",
+         when Voting => "Voting_Context",
+         when Proposing => "Proposing_Context",
+         when Multi => "Multi_Context");
 
    function Supports (Context : Context_Kind; Query : Context_Query) return Boolean is
      (case Context is
          when No_Context => False,
-         when Spending => Query in Unary_Context_Query,
-         when Minting => Query in Signed_By_Op | Mints_Exactly_Op)
+         when Spending => Query in Signed_By_Op .. Pays_Own_Value_To_Op,
+         when Minting => Query in Signed_By_Op | Mints_Exactly_Op,
+         when Rewarding => Query in Signed_By_Op | Withdraws_Exactly_Op,
+         when Certifying => Query in Signed_By_Op | Certificate_Is_Op,
+         when Voting => Query in Signed_By_Op | Voter_Is_Op,
+         when Proposing => Query in Signed_By_Op | Proposal_Is_Op,
+         when Multi => Query in Signed_By_Op | Purpose_Is_Op)
      with SPARK_Mode;
 
    --  Operands refer to earlier nodes. Zero denotes an absent operand.

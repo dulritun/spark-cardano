@@ -40,7 +40,7 @@ def contract_blueprint(entry, version, metadata, program, applied):
                     maximum = 32 if deployment else INT_MAX
                 else:
                     if deployment and width > 32:
-                        raise ValueError("minting deployment parameters must permit at most 32 bytes")
+                        raise ValueError("policy deployment parameters must permit at most 32 bytes")
                     key, maximum = f"Bytes{width}", width
                 value = {"dataType": "bytes", "maxLength": maximum}
                 if width >= 0:
@@ -73,7 +73,13 @@ def contract_blueprint(entry, version, metadata, program, applied):
         return {"anyOf": constructors}
 
     def argument(item, deployment=False):
-        return {"title": item["name"], "purpose": purpose, "schema": reference(item, deployment)}
+        result = {"title": item["name"]}
+        # CIP-57's optional purpose field currently enumerates only these
+        # four strings. The validator title identifies a V3 governance entry.
+        if purpose in ("spend", "mint", "withdraw", "publish"):
+            result["purpose"] = purpose
+        result["schema"] = reference(item, deployment)
+        return result
 
     code = serialized_code(program)
     script_hash = hashlib.blake2b(b"\x03" + bytes.fromhex(code), digest_size=28).hexdigest()
@@ -81,7 +87,7 @@ def contract_blueprint(entry, version, metadata, program, applied):
     if purpose == "spend":
         validator["datum"] = argument(wire["datum"])
     validator["redeemer"] = argument(wire["redeemer"])
-    if purpose == "mint" and applied < len(wire["parameters"]):
+    if purpose != "spend" and applied < len(wire["parameters"]):
         validator["parameters"] = [argument(item, deployment=True) for item in wire["parameters"][applied:]]
     validator.update(compiledCode=code, hash=script_hash)
     blueprint = {"$schema": SCHEMA_URI, "preamble": {"title": entry, "version": version, "plutusVersion": "v3"},

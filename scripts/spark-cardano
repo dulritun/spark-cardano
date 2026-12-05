@@ -16,6 +16,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_LIBRARY = ROOT / "library"
+POLICY_TARGETS = tuple("plutus-v3-" + purpose for purpose in
+                       ("minting", "rewarding", "certifying", "voting", "proposing", "multi"))
 sys.path.insert(0, str(ROOT / "compiler"))
 
 
@@ -221,14 +223,14 @@ def main():
     cli.add_argument("-o", "--output", type=Path, help="output file (default: stdout)")
     cli.add_argument("--backend", choices=("ada", "python"), default="ada",
                      help="compiler implementation (default: ada)")
-    cli.add_argument("--target", choices=("uplc", "plutus-v3-spending", "plutus-v3-minting", "cip57"), default="uplc",
+    cli.add_argument("--target", choices=("uplc", "plutus-v3-spending", *POLICY_TARGETS, "cip57"), default="uplc",
                      help="textual UPLC, a Plutus V3 script envelope, or a CIP-57 contract blueprint")
     cli.add_argument("--contract-version", help="contract version for the CIP-57 preamble (default: 0.0.0)")
     parameters = cli.add_mutually_exclusive_group()
     parameters.add_argument("--param-data-bytes", action="append", default=[], metavar="HEX",
-                            help="apply a CIP-57 byte parameter to a blueprint or minting policy")
+                            help="apply a CIP-57 byte parameter to a blueprint or redeemer-only policy")
     parameters.add_argument("--param-bytes", action="append", default=[], metavar="HEX",
-                     help="apply a 0–32 byte minting deployment parameter, in formal order")
+                     help="apply a 0–32 byte policy deployment parameter, in formal order")
     options = cli.parse_args(sys.argv[2:] if project_mode else sys.argv[1:])
     source_path = options.input
     entry = None
@@ -237,10 +239,10 @@ def main():
             raise ValueError("--contract-version requires --target cip57 and a nonempty version")
         if options.target != "uplc" and options.backend != "ada":
             raise ValueError(f"the Plutus V3 {options.target.rsplit('-', 1)[-1]} target requires the Ada backend")
-        if options.param_bytes and options.target != "plutus-v3-minting":
-            raise ValueError("--param-bytes requires --target plutus-v3-minting")
-        if options.param_data_bytes and options.target not in ("plutus-v3-minting", "cip57"):
-            raise ValueError("--param-data-bytes requires a minting policy or its CIP-57 blueprint")
+        if options.param_bytes and options.target not in POLICY_TARGETS:
+            raise ValueError("--param-bytes requires --target plutus-v3-minting or another redeemer-only policy target")
+        if options.param_data_bytes and options.target not in (*POLICY_TARGETS, "cip57"):
+            raise ValueError("--param-data-bytes requires a redeemer-only policy or its CIP-57 blueprint")
         if project_mode:
             from gpr_project import resolve_entry
             entries = sorted(name.lower() for name in options.entry)

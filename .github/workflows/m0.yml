@@ -75,6 +75,8 @@ jobs:
           alr -n exec -- python3 tests/m5/escrow_ledger.py
           alr -n exec -- python3 tests/m6/mint_context_check.py
           alr -n exec -- python3 tests/m6/mint_ledger.py
+          alr -n exec -- python3 tests/m6/purpose_wire.py
+          alr -n exec -- python3 tests/m6/purpose_ledger.py
       - name: Validate CIP-57 blueprints and consume them in Conway transactions
         shell: bash
         run: |

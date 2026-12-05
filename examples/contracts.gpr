@@ -5,6 +5,7 @@
 
 with "escrow/escrow.gpr";
 with "minting/minting.gpr";
+with "purposes/purposes.gpr";
 project Contracts is
    for Source_Dirs use ();
    for Object_Dir use "../obj/contracts";

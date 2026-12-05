@@ -197,7 +197,7 @@ The profile supports one byte-array type per schema and fixed subtypes with stat
 
 ### Export a CIP-57 contract blueprint
 
-An off-chain transaction builder can read the script and its datum and redeemer schemas from one `plutus.json` file. Select spending or minting entries from a GPR project, or pass a standalone `.adb` file. The Ada backend and the pinned UPLC serializer are required. Omitting `-o` writes the blueprint to stdout. [CIP-57 specification](https://cips.cardano.org/cip/CIP-0057)
+An off-chain transaction builder can read the script and its datum and redeemer schemas from one `plutus.json` file. Select spending, minting, withdrawal, certificate, voting, proposal, or multi-purpose entries from a GPR project, or pass a standalone `.adb` file. The Ada backend and the pinned UPLC serializer are required. Omitting `-o` writes the blueprint to stdout. [CIP-57 specification](https://cips.cardano.org/cip/CIP-0057)
 
 ```sh
 alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
@@ -225,6 +225,8 @@ alr -n exec -- spc build examples/contracts.gpr --entry Issued_Token --target pl
 ```
 
 The `hash` in each blueprint identifies precisely the code in that document. Applying a parameter changes the code and hash. Deploy after all parameters have been applied. The original `--param-bytes` target embeds constants directly in the wrapper and reproduces existing M6 policies. Keep the original parameter convention when rebuilding an existing policy ID.
+
+The `Approve_Withdrawal`, `Approve_Certificate`, `Approve_Vote`, `Approve_Proposal` and `Approve_Multiple` entries use the same parameter and project export commands. A single multi-purpose policy can serve each of the six Conway script purposes. For `.vote`, `.propose` and `.else` (multi-purpose), the blueprint identifies the handler in its title and omits the optional argument-level `purpose` because the pinned CIP-57 schema enumerates only `spend`, `mint`, `withdraw` and `publish`. [CIP-57 argument schema](https://github.com/cardano-foundation/CIPs/blob/2536aeb5097b033e8cdb06e16b5b2939cf20839b/CIP-0057/schemas/plutus-blueprint-argument.json)
 
 ### Navigate, format, test and document the project
 
@@ -300,6 +302,33 @@ cardano-cli hash script --script-file issued_token.plutus
 Supply `--param-bytes` once for each leading byte-string formal in declaration order. Each takes 0–32 hexadecimal-encoded bytes, with exactly 28 bytes for `Cardano.Contexts.Key_Hash`. Here `535043` encodes the asset name `SPC`. The remaining formals are an integer or enumeration redeemer and a final `Cardano.Contexts.Minting_Context`. A minting policy returns `Boolean`. On-chain, Cardano supplies its single script-context argument with the redeemer and executing policy ID.
 
 `Cardano.Contexts.Mints_Exactly (Ctx, Name, Quantity)` checks that the executing policy’s mint entry contains exactly one asset with the supplied name and signed nonzero quantity. Other policies can mint or burn in the same transaction. The example limits each authorized operation to one unit. The issuer can sign further transactions, so the example has no lifetime supply cap. [Ledger queries](library/cardano-contexts.ads)
+
+
+## Compile another Conway script purpose
+
+A typed entry takes deployment byte parameters, an integer or enumeration redeemer, and its final opaque context. All four examples require the issuer in the transaction's required signers. Cardano separately verifies its signature. From the project root use the issuer's 28-byte verification key hash.
+
+```sh
+alr -n exec -- spc build examples/purposes/purposes.gpr --entry Approve_Withdrawal \
+  --target plutus-v3-rewarding --param-bytes "$ISSUER_HASH" -o withdrawal.plutus
+```
+
+| Target | Example | What the example approves |
+| --- | --- | --- |
+| `plutus-v3-rewarding` | `Approve_Withdrawal` | A zero reward withdrawal for the executing script credential. |
+| `plutus-v3-certifying` | `Approve_Certificate` | A stake deregistration certificate. |
+| `plutus-v3-voting` | `Approve_Vote` | A vote by a script DRep. |
+| `plutus-v3-proposing` | `Approve_Proposal` | A protocol parameter change carrying this guardrail script. |
+| `plutus-v3-multi` | `Approve_Multiple` | The redeemer equals the executing purpose's V3 ordinal. One deployed script and hash can serve all six purposes. |
+
+The specialized policies require integer redeemer 0. The multi-purpose example uses 0 for mint, 1 for spend, 2 for withdrawal, 3 for certificate, 4 for vote and 5 for proposal. Its spending invocation permits an absent datum. Use the spending target to decode typed datums. Consult the V3 constructors for the ordinals accepted by `Certificate_Is`, `Voter_Is` and `Proposal_Is`. The ledger supplies the trusted ScriptInfo and TxInfo; nested fields unused by these queries are opaque. These examples demonstrate authorization and constructor selection. They do not implement a constitution's financial or voting policy. [Plutus V3 contexts](https://plutus.cardano.intersectmbo.org/haddock/latest/plutus-ledger-api/PlutusLedgerApi-V3-Contexts.html)
+
+Run the native and serialized boundary tests and the offline ledger evaluations with the pinned CLI and protocol fixtures on the path.
+
+```sh
+alr -n exec -- python3 tests/m6/purpose_wire.py
+alr -n exec -- python3 tests/m6/purpose_ledger.py
+```
 
 ## Run a signed lock and spend on a local Cardano network
 

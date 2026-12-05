@@ -3,6 +3,7 @@
 --  Abstract: Lowers queries over ledger-supplied spending and minting contexts.
 
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Compiler.Script_Info;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
 
 package body Compiler.Ledger_Context is
@@ -26,6 +27,9 @@ package body Compiler.Ledger_Context is
          when Before_Deadline_Op   => "beforeDeadline",
          when At_Or_After_Op       => "atOrAfter",
          when Pays_Own_Value_To_Op => "paysOwnValueTo",
+         when Withdraws_Exactly_Op  => "withdrawsExactly",
+         when Certificate_Is_Op | Voter_Is_Op | Proposal_Is_Op => "hasVariant",
+         when Purpose_Is_Op        => "hasPurpose",
          when Mints_Exactly_Op     => "mintsExactly");
 
    ------------
@@ -214,6 +218,21 @@ package body Compiler.Ledger_Context is
             Bind ("noMore", "(lam remaining " & No_More & ")", Search)))) & "))";
    end Mint_Matches;
 
+   ------------------------
+   -- Withdrawal_Matches --
+   ------------------------
+   function Withdrawal_Matches return String is
+      Key : constant String := "[(force (force (builtin fstPair))) item]";
+      Amount : constant String := "[(builtin unIData) [(force (force (builtin sndPair))) item]]";
+      Own : constant String := Equal_Data (Key, "ownCredential");
+      No_Duplicate : constant String := Apply_List ("rest", True_Term, Branch (Own, False_Term, Next));
+      Found : constant String := Both ("[(builtin equalsInteger) " & Amount & " amount]", "[unique " & Rest & "]");
+   begin
+      return "(lam amount " & Both ("[(builtin lessThanEqualsInteger) " & Zero & " amount]",
+        Bind ("unique", "(lam rest " & No_Duplicate & ")",
+          Apply_List ("[(builtin unMapData) withdrawalData]", False_Term, Branch (Own, Found, Next)))) & ")";
+   end Withdrawal_Matches;
+
    -----------------
    -- With_Formal --
    -----------------
@@ -233,6 +252,10 @@ package body Compiler.Ledger_Context is
                      when Before_Deadline_Op   => Interval_Query (Upper => True),
                      when At_Or_After_Op       => Interval_Query (Upper => False),
                      when Pays_Own_Value_To_Op => Payout_Search,
+                     when Withdraws_Exactly_Op  => Withdrawal_Matches,
+                     when Certificate_Is_Op | Voter_Is_Op | Proposal_Is_Op =>
+                        "(lam expected [(builtin equalsInteger) expected variantTag])",
+                     when Purpose_Is_Op => "(lam expected [(builtin equalsInteger) expected purposeTag])",
                      when Mints_Exactly_Op     => Mint_Matches);
             begin
                Term := +Bind (Query_Name (Kind), Definition, To_String (Term));
@@ -249,6 +272,9 @@ package body Compiler.Ledger_Context is
          Fields (1) := +"inputData";
          Fields (3) := +"outputData";
       end if;
+      if Used (Withdraws_Exactly_Op) then
+         Fields (7) := +"withdrawalData";
+      end if;
       if Used (Mints_Exactly_Op) then
          Fields (5) := +"mintData";
       end if;
@@ -258,6 +284,10 @@ package body Compiler.Ledger_Context is
            Bind ("ownPolicy", Checked_Bytes ("[(builtin unBData) policyData]", 28), To_String (Term)));
          return "(lam mintingContext " & Constructor ("mintingContext", "0",
            (+"txInfo", +"", +"mintingInfo"), To_String (Term)) & ")";
+      end if;
+      if Context in Rewarding .. Multi then
+         return "(lam policyContext " & Constructor ("policyContext", "0",
+           (+"txInfo", +"", +"purposeInfo"), Script_Info.With_Purpose (Context, To_String (Term))) & ")";
       end if;
       Term := +Constructor ("spendingInfo", "1", (+"ownRef", +"datumOption"),
         Constructor ("datumOption", "0", (1 => +""), To_String (Term)));

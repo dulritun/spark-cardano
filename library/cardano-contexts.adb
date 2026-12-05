@@ -34,6 +34,14 @@ package body Cardano.Contexts with SPARK_Mode => Off is
       begin
          return (Info, Own_Policy);
       end For_Minting;
+      ----------------
+      -- For_Policy --
+      ----------------
+      function For_Policy
+        (Info : Transaction_Info; Kind : Script_Purpose; Variant : Natural := 0;
+         Withdrawal : Integers.Valid_Big_Integer := Integers.To_Big_Integer (0))
+         return Policy_Context is
+        ((Kind, Info, Variant, Withdrawal));
    end Model;
 
    ---------------
@@ -51,6 +59,42 @@ package body Cardano.Contexts with SPARK_Mode => Off is
    begin
       return Ctx.Info.Required_Signers.Contains (Key);
    end Signed_By;
+
+   ---------------
+   -- Signed_By --
+   ---------------
+   function Signed_By (Ctx : Policy_Context; Key : Key_Hash) return Boolean is
+     (Ctx.Info.Required_Signers.Contains (Key));
+
+   ----------------
+   -- Purpose_Is --
+   ----------------
+   function Purpose_Is (Ctx : Multi_Context; Tag : Integer) return Boolean is
+     (Script_Purpose'Pos (Ctx.Kind) = Tag);
+
+   -----------------------
+   -- Withdraws_Exactly --
+   -----------------------
+   function Withdraws_Exactly (Ctx : Rewarding_Context; Lovelace : Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer) return Boolean is
+     (Ctx.Withdrawal = Lovelace and then Lovelace >= 0);
+
+   --------------------
+   -- Certificate_Is --
+   --------------------
+   function Certificate_Is (Ctx : Certifying_Context; Tag : Integer) return Boolean is
+     (Ctx.Variant = Tag);
+
+   --------------
+   -- Voter_Is --
+   --------------
+   function Voter_Is (Ctx : Voting_Context; Tag : Integer) return Boolean is
+     (Ctx.Variant = Tag);
+
+   -----------------
+   -- Proposal_Is --
+   -----------------
+   function Proposal_Is (Ctx : Proposing_Context; Tag : Integer) return Boolean is
+     (Ctx.Variant = Tag);
 
    -------------------
    -- Mints_Exactly --

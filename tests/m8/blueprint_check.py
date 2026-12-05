@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "tests/m5"))
 import escrow_ledger
 sys.path.insert(0, str(ROOT / "tests/m6"))
 import mint_ledger
+import purpose_ledger
 from evaluate import checked, evaluate, run, save
 
 FIXTURES = ROOT / "tests/m2/fixtures"
@@ -224,6 +225,40 @@ def minting_checks(directory, validate, aiken):
     assert run("spc", "build", project, *target, *entries[:2], "--entry", "ESCROW").returncode
 
 
+def other_purpose_checks(directory, validate, aiken):
+    names = {"rewarding": "withdraw", "certifying": "publish", "voting": "vote", "proposing": "propose",
+             "multi": "else"}
+    for target, entry in purpose_ledger.ENTRIES.items():
+        command = ["spc", "build", ROOT / "examples/contracts.gpr", "--entry", entry]
+        template = json.loads(checked(*command, "--target", "cip57"))
+        applied = json.loads(checked(*command, "--target", "cip57", "--param-data-bytes", purpose_ledger.ISSUER))
+        if validate:
+            validate(template)
+            validate(applied)
+        name = names[target]
+        original, = template["validators"]
+        assert original["title"] == entry.lower() + "." + name and "datum" not in original
+        parameter, = original["parameters"]
+        assert parameter["title"] == "issuer" and resolve(template, parameter["schema"])["minLength"] == 28
+        for item in (parameter, original["redeemer"]):
+            assert item.get("purpose") == (name if name in ("withdraw", "publish") else None)
+        final, = applied["validators"]
+        assert "parameters" not in final and original["hash"] != final["hash"]
+        env = directory / (target + ".plutus")
+        checked(*command, "--target", "plutus-v3-" + target, "--param-data-bytes", purpose_ledger.ISSUER, "-o", env)
+        assert final["compiledCode"] == json.loads(env.read_bytes())["cborHex"]
+        if aiken:
+            blueprint = save(directory / "plutus.json", template)
+            subprocess.run([aiken, "blueprint", "apply", "581c" + purpose_ledger.ISSUER, "-o", "applied.json"],
+                           cwd=directory, check=True, capture_output=True)
+            (directory / "applied.json").replace(blueprint)
+            env = save(env, json.loads(checked(aiken, "blueprint", "convert", directory)))
+        assert final["hash"] == checked("cardano-cli", "hash", "script", "--script-file", env)
+        cases = list(purpose_ledger.ledger_cases(env, target, directory))
+        assert cases and all(case["expected"] == case["actual"]["result"] for case in cases)
+        print(f"{entry}: {len(cases)} blueprint-compiled Conway decisions passed.", flush=True)
+
+
 def output_checks(directory):
     source = directory / "datum_matches.adb"
     shutil.copyfile(FIXTURES / source.name, source)
@@ -255,6 +290,7 @@ def main():
         spending_checks(directory, validate)
         output_checks(directory)
         minting_checks(directory, validate, options.aiken)
+        other_purpose_checks(directory, validate, options.aiken)
     print("CIP-57 project, spending, parameterized minting and 18 Conway minting decisions passed.")
 
 

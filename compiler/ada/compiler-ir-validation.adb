@@ -107,7 +107,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
         or else Parameters > Symbols'Length or else Datum_Fields > Parameters
         or else (Context = Spending and then
                    (if Datum_Fields = 0 then Parameters /= 2 else Parameters - Datum_Fields /= 1))
-        or else (Context = Minting and then (Datum_Fields /= 0 or else Parameters = 0))
+        or else (Context in Policy_Context_Kind and then (Datum_Fields /= 0 or else Parameters = 0))
         or else (for some N of Nodes =>
                    N.Kind in Context_Query and then (not Supports (Context, N.Kind) or else N.Typ /= Bool_Type))
         or else (not Has_Layout and then (for some I in 1 .. Datum_Fields =>
@@ -192,7 +192,8 @@ package body Compiler.IR.Validation with SPARK_Mode is
                            when Narrow_Op => N.Typ = Int_Type and then Operand = Ledger_Type,
                            when Bytes_Length_Op => N.Typ = Int_Type and then Operand = Bytes_Type,
                            when Signed_By_Op | Pays_Own_Value_To_Op => Operand = Bytes_Type,
-                           when Before_Deadline_Op | At_Or_After_Op => Operand = Ledger_Type,
+                           when Before_Deadline_Op | At_Or_After_Op | Withdraws_Exactly_Op => Operand = Ledger_Type,
+                           when Certificate_Is_Op .. Purpose_Is_Op => Operand = Int_Type,
                            when others => False);
                   begin
                      if not Typed then

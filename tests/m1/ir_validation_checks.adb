@@ -58,7 +58,7 @@ begin
       Formals : Binding_Array := ((Bytes_Type, 0), (Int_Type, 0));
    begin
       pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type));  --  No context formal.
-      for Kind in Unary_Context_Query loop
+      for Kind in Signed_By_Op .. Pays_Own_Value_To_Op loop
          Query (2).Kind := Kind;
          Query (1).Typ := (if Kind in Signed_By_Op | Pays_Own_Value_To_Op then Bytes_Type else Ledger_Type);
          Formals (1).Typ := Query (1).Typ;
