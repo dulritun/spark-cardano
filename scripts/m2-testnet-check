@@ -119,6 +119,8 @@ def main():
                                 escrow, address, wallet / "utxo.skey"], check=True, env=env)
                 subprocess.run([sys.executable, ROOT / "tests/m6/signed_counter.py", work / "counter", address,
                                 wallet / "utxo.skey"], check=True, env=env)
+                subprocess.run([sys.executable, ROOT / "tests/m6/signed_crypto.py", work / "crypto", address,
+                                wallet / "utxo.skey"], check=True, env=env)
                 subprocess.run([sys.executable, purpose_test, "run", work / "purposes", address,
                                 wallet / "utxo.skey", *issuer], check=True, env=env)
                 subprocess.run([sys.executable, ROOT / "tests/m6/signed_mint.py", work / "mint-test",
