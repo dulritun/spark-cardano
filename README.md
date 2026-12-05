@@ -240,7 +240,7 @@ With GNATdoc 26.0.0 on the path, generate the project's HTML reference from the 
 alr -n exec -- gnatdoc -P examples/contracts.gpr --generate=body -O obj/contract-docs
 ```
 
-Use `spc test` for ledger examples, seeded property cases and replaying a minimized failure. Use `spc bench` to measure compiled script size and execution costs. [Ledger testing and benchmarks](docs/ledger-testing.md)
+Use `spc test` and `spc bench` to check and measure a validator in any of the six Conway script purposes. A multi-purpose suite can run one compiled script across all six. Generated failures shrink to a replayable case in the same role. [Ledger testing and benchmarks](docs/ledger-testing.md)
 
 ### Pure package helpers
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # File: author_workflow_check.py
 # Abstract: Exercise unit cases, generation, shrinking, replay and ledger cost
-#   reporting through the compiler command with a deliberately weakened validator.
+#   reporting across all six Conway purposes through the public compiler command.
 
 import hashlib
 import json
@@ -12,6 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 SUITES = ROOT / "examples/ledger-tests"
 CLI = ROOT / "scripts/spc"
+PURPOSE_PROJECT = ROOT / "examples/purposes/purposes.gpr"
 
 
 def command(*args, status=0):
@@ -22,6 +23,97 @@ def command(*args, status=0):
         assert not result.stdout and "Traceback" not in result.stderr
         return result.stderr
     return json.loads(result.stdout)
+
+
+def policy_suite(path, entry, purpose, samples, project=PURPOSE_PROJECT):
+    path.write_text(
+        f"PROJECT = {str(project)!r}\nENTRY = {entry!r}\nPURPOSE = {purpose!r}\n"
+        "PARAMETERS = ['11' * 28]\n"
+        f"EXAMPLES = {samples!r}\n"
+        "def transaction(sample):\n"
+        "    return {'redeemer': {'int': 0}, 'signers': PARAMETERS, **sample}\n"
+    )
+
+
+def governance_cases(work):
+    suite = work / "governance.py"
+    for role, entry, field, good, bad in (
+        ("withdraw", "Approve_Withdrawal", "amount", 0, 1),
+        ("certify", "Approve_Certificate", "certificate", "deregister", "register"),
+        ("vote", "Approve_Vote", "voter", "drep", "committee"),
+        ("propose", "Approve_Proposal", "proposal", "parameters", "treasury"),
+    ):
+        accepted = {"purpose": role, field: good, "expected": "accepted"}
+        policy_suite(suite, entry, role, [accepted, {field: bad, "expected": "rejected"},
+                                         {field: good, "signers": [], "expected": "rejected"}])
+        with suite.open("a") as dst:
+            dst.write("BENCHMARKS = {'approved': EXAMPLES[0]}\n")
+        result = command("test", suite, "--cases", "0")
+        assert result["purpose"] == role and result["status"] == "passed" and result["cases"] == 3
+        measured = command("bench", suite)
+        row, = measured["benchmarks"]
+        assert row["transactionPurpose"] == role and measured["scriptHash"] == result["scriptHash"]
+        assert row["steps"] > 0 and row["memory"] > 0
+        invalid = -1 if role == "withdraw" else "unsupported"
+        policy_suite(suite, entry, role, [{field: invalid, "expected": "rejected"}])
+        assert field in command("test", suite, "--cases", "0", status=2)
+
+    policy_suite(suite, "Approve_Vote", "vote", [{"voter": "committee", "expected": "accepted"}])
+    with suite.open("a") as dst:
+        dst.write("BENCHMARKS = {'committee': EXAMPLES[0]}\n")
+    assert "requires an accepted transaction" in command("bench", suite, status=2)
+
+    multi = SUITES / "multi_purpose.py"
+    result = command("test", multi, "--cases", "6", "--seed", "17")
+    assert result["purpose"] == "multi" and result["status"] == "passed" and result["cases"] >= 18
+    measured = command("bench", multi)
+    rows = measured["benchmarks"]
+    assert len(rows) == 6 and {r["transactionPurpose"] for r in rows} == {
+        "spend", "mint", "withdraw", "certify", "vote", "propose"}
+    assert measured["scriptHash"] == result["scriptHash"]
+    assert all(r["steps"] > 0 and r["memory"] > 0 for r in rows)
+
+    for entry, role, fields in (
+        ("Approve_Multiple", "multi", {}),
+        ("Approve_Multiple", "multi", {"purpose": "multi"}),
+        ("Approve_Multiple", "multi", {"purpose": "unknown"}),
+        ("Approve_Vote", "vote", {"purpose": "withdraw"}),
+    ):
+        policy_suite(suite, entry, role, [{"expected": "accepted", **fields}])
+        assert "purpose" in command("test", suite, "--cases", "0", status=2).lower()
+
+
+def governance_replay(work):
+    project = work / "governance.gpr"
+    project.write_text(f'with "{ROOT / "library/cardano_contracts.gpr"}";\n'
+                       'project Governance is for Source_Dirs use ("."); end Governance;\n')
+    source = (PURPOSE_PROJECT.parent / "approve_multiple.adb").read_text()
+    ada = work / "approve_multiple.adb"
+    ada.write_text(source.replace("Cardano.Contexts.Purpose_Is (Ctx, Action)", "Action >= 0"))
+    suite = work / "vote.py"
+    policy_suite(suite, "Approve_Multiple", "multi", [], project)
+    with suite.open("a") as dst:
+        dst.write("def generate(rng):\n"
+                  "    return {'purpose': 'vote', 'redeemer': {'int': rng.randint(6, 20)}, 'expected': 'rejected'}\n"
+                  "def shrink(sample):\n"
+                  "    if sample['redeemer']['int'] > 1:\n"
+                  "        yield {**sample, 'purpose': 'withdraw', 'redeemer': {'int': 1}}\n"
+                  "        yield {**sample, 'redeemer': {'int': 1}}\n")
+    failed = command("test", suite, "--seed", "17", "--cases", "1", status=1)
+    assert failed["origin"] == "generated" and failed["transactionPurpose"] == "vote"
+    assert failed["original"]["redeemer"]["int"] > 1
+    assert failed["sample"]["purpose"] == "vote" and failed["sample"]["redeemer"] == {"int": 1}
+    assert (failed["expected"], failed["actual"]) == ("rejected", "accepted")
+    casefile = work / "vote-failure.json"
+    casefile.write_text(json.dumps(failed))
+    replayed = command("test", suite, "--replay", casefile, status=1)
+    assert replayed["transactionPurpose"] == "vote" and replayed["sample"] == failed["sample"]
+    casefile.write_text(json.dumps({**failed, "transactionPurpose": "withdraw"}))
+    assert "transactionPurpose" in command("test", suite, "--replay", casefile, status=2)
+    casefile.write_text(json.dumps(failed))
+    ada.write_text(source)
+    fixed = command("test", suite, "--replay", casefile)
+    assert fixed["status"] == "passed" and fixed["scriptHash"] != failed["scriptHash"]
 
 
 def check(work):
@@ -69,5 +161,8 @@ def check(work):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="spc-author-workflow-") as temp:
-        check(Path(temp))
-    print("Spending and minting unit/property/benchmark cases passed, including minimized replay and fix.")
+        work = Path(temp)
+        check(work)
+        governance_cases(work)
+        governance_replay(work)
+    print("Six-purpose author tests and benchmarks passed, including minimized spending and voting replays.")

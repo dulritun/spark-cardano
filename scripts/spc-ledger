@@ -17,6 +17,12 @@ from types import ModuleType, SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests/m2/oracle"))
 from evaluate import HISTORY_SHA, PROFILE_SHA, checked, evaluate
+sys.path.insert(0, str(ROOT / "tests/m6"))
+from purpose_ledger import ROLES, evaluate_purpose
+
+TARGETS = {role: target for target, role in ROLES.items()} | {"multi": "multi"}
+FIXTURE_FIELDS = {"spend": {"datum"}, "mint": {"quantity", "asset_name"}, "withdraw": {"amount"},
+                  "certify": {"certificate"}, "vote": {"voter"}, "propose": {"proposal"}}
 
 
 def load_suite(path):
@@ -37,11 +43,10 @@ def load_suite(path):
 
 def build(suite, script, suite_path, suite_digest):
     purpose = suite.get("PURPOSE", "spend")
-    targets = {"spend": "plutus-v3-spending", "mint": "plutus-v3-minting"}
-    if purpose not in targets:
-        raise ValueError("PURPOSE must be 'spend' or 'mint'")
+    if not isinstance(purpose, str) or purpose not in TARGETS:
+        raise ValueError("PURPOSE must be one of " + ", ".join(TARGETS))
     project = suite_path.parent / suite["PROJECT"]
-    cmd = [ROOT / "scripts/spc", "build", project, "--entry", suite["ENTRY"], "--target", targets[purpose]]
+    cmd = [ROOT / "scripts/spc", "build", project, "--entry", suite["ENTRY"], "--target", "plutus-v3-" + TARGETS[purpose]]
     for parameter in suite.get("PARAMETERS", ()):
         cmd += ["--param-bytes", parameter]
     checked(*cmd, "-o", script)
@@ -54,21 +59,31 @@ def build(suite, script, suite_path, suite_digest):
 
 def measure(suite, sample, script, work):
     tx = dict(suite["transaction"](sample))
-    expected = tx.pop("expected")
+    expected = tx.pop("expected", None)
     if expected not in ("accepted", "rejected"):
         raise ValueError("transaction must specify expected as accepted or rejected")
-    purpose = suite.get("PURPOSE", "spend")
-    allowed = {"redeemer", "signers"} | ({"datum"} if purpose == "spend" else {"quantity", "asset_name"})
+    target = suite.get("PURPOSE", "spend")
+    if target == "multi" and "purpose" not in tx:
+        raise ValueError("a multi-purpose transaction must specify its purpose")
+    purpose = tx.pop("purpose", target)
+    if not isinstance(purpose, str) or purpose not in FIXTURE_FIELDS:
+        raise ValueError("transaction purpose must be one of " + ", ".join(FIXTURE_FIELDS))
+    if target != "multi" and purpose != target:
+        raise ValueError(f"transaction purpose {purpose!r} differs from suite PURPOSE {target!r}")
+    allowed = {"redeemer", "signers"} | FIXTURE_FIELDS[purpose]
     if not tx.keys() <= allowed:
         raise ValueError(f"unknown {purpose} fixture fields: {sorted(tx.keys() - allowed)}")
     if "redeemer" not in tx:
         raise ValueError("transaction must provide a redeemer")
-    tx.setdefault("datum", None)
-    args = SimpleNamespace(envelope=script, purpose=purpose, steps=None, memory=None, **tx)
-    result = evaluate(args, work)
+    if purpose in ("spend", "mint"):
+        tx.setdefault("datum", None)
+        args = SimpleNamespace(envelope=script, purpose=purpose, steps=None, memory=None, **tx)
+        result = evaluate(args, work)
+    else:
+        result = evaluate_purpose(script, purpose, tx, work)
     if result.get("reason") == "budget":
         raise ValueError("script exceeded the pinned transaction budget")
-    return expected, result
+    return purpose, expected, result
 
 
 def minimize(sample, signature, alternatives, evaluate_sample):
@@ -86,8 +101,8 @@ def minimize(sample, signature, alternatives, evaluate_sample):
             if identity in seen:
                 continue
             seen.add(identity)
-            expected, result = evaluate_sample(candidate)
-            if (expected, result["result"]) == signature:
+            purpose, expected, result = evaluate_sample(candidate)
+            if (purpose, expected, result["result"]) == signature:
                 sample = candidate
                 break
         else:
@@ -104,6 +119,8 @@ def test(options, suite, info, evaluate_sample):
                 raise ValueError(f"replay is missing required field {field}")
             if stored[field] != info[field]:
                 raise ValueError(f"replay mismatch for {field}")
+        if info["purpose"] == "multi" and "transactionPurpose" not in stored:
+            raise ValueError("replay is missing required field transactionPurpose")
         if "sample" not in stored:
             raise ValueError("replay is missing required field sample")
         cases = [("replay", stored["sample"])]
@@ -114,16 +131,19 @@ def test(options, suite, info, evaluate_sample):
     if not cases:
         raise ValueError("test suite has no cases")
     for index, (origin, sample) in enumerate(cases):
-        expected, result = evaluate_sample(sample)
+        purpose, expected, result = evaluate_sample(sample)
+        if origin == "replay" and (info["purpose"] == "multi" or "transactionPurpose" in stored):
+            if stored.get("transactionPurpose") != purpose:
+                raise ValueError("replay mismatch for transactionPurpose")
         if expected == result["result"]:
             continue
-        signature = (expected, result["result"])
+        signature = (purpose, expected, result["result"])
         reduced = sample
         if origin == "generated":
             reduced = minimize(sample, signature, suite["shrink"], evaluate_sample)
         return 1, {**info, "status": "failed", "origin": origin, "caseIndex": index,
                    "seed": options.seed if origin == "generated" else None, "original": sample,
-                   "sample": reduced, "expected": expected, "actual": result["result"]}
+                   "sample": reduced, "transactionPurpose": purpose, "expected": expected, "actual": result["result"]}
     return 0, {**info, "status": "passed", "cases": len(cases),
                "seed": None if options.replay else options.seed}
 
@@ -131,10 +151,13 @@ def test(options, suite, info, evaluate_sample):
 def bench(suite, info, evaluate_sample):
     rows = []
     for label, sample in suite["BENCHMARKS"].items():
-        expected, result = evaluate_sample(sample)
+        purpose, expected, result = evaluate_sample(sample)
         if expected != "accepted" or result["result"] != "accepted":
             raise ValueError(f"benchmark {label!r} requires an accepted transaction and a measured budget")
-        rows.append({"name": label, "sample": sample, "steps": result["steps"], "memory": result["memory"]})
+        if any(type(result.get(unit)) is not int or result[unit] <= 0 for unit in ("steps", "memory")):
+            raise ValueError(f"benchmark {label!r} returned an invalid execution budget")
+        rows.append({"name": label, "sample": sample, "transactionPurpose": purpose,
+                     "steps": result["steps"], "memory": result["memory"]})
     if not rows:
         raise ValueError("benchmark suite has no workloads")
     return 0, {**info, "benchmarks": rows}
