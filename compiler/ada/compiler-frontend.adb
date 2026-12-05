@@ -79,6 +79,7 @@ package body Compiler.Frontend is
    package Components is new Ada.Containers.Vectors (Positive, Component);
 
    type Record_Schema is record
+      Name         : Unbounded_String;
       Discriminant : Unbounded_String;
       Tag_Type     : Scalar_Type := Bool_Type;
       Fields       : Components.Vector;
@@ -94,6 +95,8 @@ package body Compiler.Frontend is
       Helper_Names : Name_Map.Map;
       Enum_Name    : Unbounded_String;
       Positions    : Name_Map.Map;  --  Indexed from one, in declaration order.
+      Datum_Record : Natural := 0;
+      Datum_Formal : Unbounded_String;
       Record_Names : Name_Map.Map;
       Records      : Record_Schemas.Vector;
       Byte_Types   : Width_Map.Map;
@@ -1506,6 +1509,7 @@ package body Compiler.Frontend is
          end if;
          Expect ("end");
          Expect ("record");
+         Def.Name := Name;
          Schema.Records.Append (Def);
          Schema.Record_Names.Insert (To_String (Name), Schema.Records.Last_Index);
       end Read_Record;
@@ -1617,6 +1621,8 @@ package body Compiler.Frontend is
          Def : Record_Schema renames Schema.Records.Constant_Reference (Def_Id).Element.all;
       begin
          Datum_Name := To_Unbounded_String (Text (Formal));
+         Schema.Datum_Record := Def_Id;
+         Schema.Datum_Formal := Datum_Name;
          if Length (Def.Discriminant) = 0 and then
            (for all F of Def.Fields => F.Nested = 0 and then F.Typ in Int_Type | Ledger_Type)
          then
@@ -1809,12 +1815,89 @@ package body Compiler.Frontend is
       end if;
    end Parse_Unit;
 
+   -------------------
+   -- Wire_Metadata --
+   -------------------
+   function Wire_Metadata (Schema : Package_Schema; P : Program) return Unbounded_String is
+      use type Name_Map.Cursor;
+      Result : Unbounded_String;
+
+      --  Names are normalized ASCII Ada identifiers from the lexer. Strings
+      --  requiring JSON escaping cannot enter this metadata.
+      ------------
+      -- Quoted --
+      ------------
+      function Quoted (Name : Unbounded_String) return String is
+        ('"' & To_String (Name) & '"');
+
+      -----------------
+      -- Type_Fields --
+      -----------------
+      function Type_Fields (T : Scalar_Type; Width : Byte_Width) return String is
+        ("""type"":" & (case T is
+            when Int_Type => """int32""", when Ledger_Type => """integer""",
+            when Bytes_Type => """bytes"",""width"":" & Integer'Image (Width),
+            when Enum_Type => """enum""",
+            when Bool_Type => """boolean"""));
+
+      ------------
+      -- Formal --
+      ------------
+      function Formal (I : Positive) return String is
+        ("{""name"":" & Quoted (P.Symbols (I).Name) & "," &
+         Type_Fields (P.Symbols (I).Typ, Width_Of (P, I)) & "}");
+
+   begin
+      Append (Result, "{""datum"":" &
+                (if Schema.Datum_Record = 0 then Formal (1) else
+                   "{""name"":" & Quoted (Schema.Datum_Formal) & ",""record"":" &
+                   Natural'Image (Schema.Datum_Record) & "}") &
+                ",""redeemer"":" & Formal (P.Parameters) & ",""enumName"":" & Quoted (Schema.Enum_Name) &
+                ",""enum"":{");
+      for Pos in Schema.Positions.Iterate loop
+         if Pos /= Schema.Positions.First then
+            Append (Result, ",");
+         end if;
+         Append (Result, '"' & Name_Map.Key (Pos) & """:" & Integer'Image (Name_Map.Element (Pos) - 1));
+      end loop;
+      Append (Result, "},""package"":" & Quoted (Schema.Package_Name) & ",""records"":[");
+      for I in 1 .. Schema.Records.Last_Index loop
+         declare
+            Def : Record_Schema renames Schema.Records.Constant_Reference (I).Element.all;
+         begin
+            if I > 1 then
+               Append (Result, ",");
+            end if;
+            Append (Result, "{""name"":" & Quoted (Def.Name) & ",""tags"":" &
+                    (if Length (Def.Discriminant) = 0 then "null"
+                     elsif Def.Tag_Type = Bool_Type then """boolean""" else """enum""") &
+                    ",""fields"":[");
+            for J in 1 .. Def.Fields.Last_Index loop
+               declare
+                  F : Component renames Def.Fields.Constant_Reference (J).Element.all;
+               begin
+                  if J > 1 then
+                     Append (Result, ",");
+                  end if;
+                  Append (Result, "{""name"":" & Quoted (F.Name) & ",""tag"":" & Integer'Image (F.When_Tag) &
+                          (if F.Nested = 0 then "," & Type_Fields (F.Typ, F.Width)
+                           else ",""record"":" & Natural'Image (F.Nested)) & "}");
+               end;
+            end loop;
+            Append (Result, "]}");
+         end;
+      end loop;
+      Append (Result, "]}");
+      return Result;
+   end Wire_Metadata;
+
    -----------
    -- Parse --
    -----------
    procedure Parse
      (Source, Unit_Name : String; P : out Program;
-      Spec_Source : String := ""; Spec_Unit : String := "")
+      Spec_Source : String := ""; Spec_Unit : String := "";
+      Spending_Schema : access Unbounded_String := null)
    is
       Schema : Package_Schema;
    begin
@@ -1823,5 +1906,8 @@ package body Compiler.Frontend is
       end if;
       Parse_Unit (Source, Unit_Name, False, Schema, P);
       P.Helpers := Schema.Helpers;
+      if Spending_Schema /= null and then P.Parameters >= 2 then
+         Spending_Schema.all := Wire_Metadata (Schema, P);
+      end if;
    end Parse;
 end Compiler.Frontend;

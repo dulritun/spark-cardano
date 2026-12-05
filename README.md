@@ -195,6 +195,19 @@ alr -n exec -- spc build tests/m2/contracts.gpr --entry Escrow_Data_Matches \
 
 The profile supports one byte-array type per schema and fixed subtypes with static bounds `1 .. N`. Unconstrained byte arrays can be scalar parameters. Byte fields in records require a fixed length. Declare nested record types before their enclosing types. The frontend limits expanded composite layouts to 1,024 nodes and 32 record levels.
 
+### Export a CIP-57 spending blueprint
+
+An off-chain transaction builder can read the script and its datum and redeemer schemas from one `plutus.json` file. Select one spending entry from a GPR project, or pass its standalone `.adb` file. The Ada backend and the pinned UPLC serializer are required. Omitting `-o` writes the blueprint to stdout. [CIP-57 specification](https://cips.cardano.org/cip/CIP-0057)
+
+```sh
+alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
+  --target cip57 --contract-version 1.0.0 -o plutus.json
+```
+
+`validators[0]` describes `escrow.spend`. Resolve each argument’s `schema.$ref` against `definitions` using JSON Pointer. The escrow datum is constructor 0 with the buyer’s 28-byte hash, the seller’s 28-byte hash, and an arbitrary-precision deadline, in that order. The redeemer schema maps `release` and `refund` to integer ordinals 0 and 1. The ledger supplies the spending context separately. The preamble’s contract version defaults to `0.0.0` for unversioned projects.
+
+`compiledCode` is the same hex string emitted as `cborHex` by `--target plutus-v3-spending`. `hash` is the Cardano script hash for those Plutus V3 bytes. To export a Cardano CLI text envelope from an existing blueprint with Aiken, run `aiken blueprint convert . > escrow.plutus` in the directory containing `plutus.json`. The schemas describe admissible wire shapes. The compiled validator enforces the transaction’s signer, payout and time conditions.
+
 ### Pure package helpers
 
 Declare pure expression functions in the imported package specification, after any types and helpers they use. A helper can take positional scalar arguments and return an `Integer`, `Big_Integer`, `Boolean`, byte string, or the package’s enumeration. Fixed-length byte subtypes are checked on entry and return. Pass individual components when calling a helper with values from a record. Its expression can call earlier helpers in the same package. The compiler checks argument and result types and rejects recursion. Each argument is evaluated once when the call executes, including unused arguments. Calls in untaken branches and skipped short-circuit operands stay unevaluated. The emitted script includes only helpers reachable from the entry and its evaluated local declarations.

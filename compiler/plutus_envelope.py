@@ -19,7 +19,7 @@ def pinned_uplc_version():
     return version
 
 
-def spending_envelope(program):
+def serialized_code(program):
     pinned_uplc_version()
     # The upstream hex format is ledger-serialized UPLC (CBOR-wrapped Flat).
     result = subprocess.run(
@@ -28,8 +28,12 @@ def spending_envelope(program):
     )
     if result.returncode:
         raise ValueError("Plutus V3 serialization failed\n" + result.stderr.rstrip())
+    return result.stdout.strip()
+
+
+def spending_envelope(program):
     return json.dumps({
         "type": "PlutusScriptV3",
         "description": "spark-cardano spending validator",
-        "cborHex": result.stdout.strip(),
+        "cborHex": serialized_code(program),
     }, indent=2) + "\n"

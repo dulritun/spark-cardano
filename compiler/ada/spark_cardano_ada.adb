@@ -21,6 +21,8 @@ with M2_Spending;
 procedure Spark_Cardano_Ada is
    Spec_Path : Unbounded_String;
    Spending  : Boolean := False;
+   Blueprint : Boolean := False;
+   Metadata  : aliased Unbounded_String;
 
    ----------
    -- Fail --
@@ -72,7 +74,8 @@ begin
       I : Positive := 2;
    begin
       while I <= Ada.Command_Line.Argument_Count loop
-         if Ada.Command_Line.Argument (I) = "--plutus-v3-spending" and then not Spending then
+         if Ada.Command_Line.Argument (I) in "--plutus-v3-spending" | "--cip57" and then not Spending then
+            Blueprint := Ada.Command_Line.Argument (I) = "--cip57";
             Spending := True;
          elsif Ada.Command_Line.Argument (I) in "--schema-spec" | "--record-spec"
            and then Length (Spec_Path) = 0
@@ -81,7 +84,7 @@ begin
             I := I + 1;
             Spec_Path := To_Unbounded_String (Ada.Command_Line.Argument (I));
          else
-            Fail ("expected [--schema-spec PACKAGE.ads] [--plutus-v3-spending]");
+            Fail ("expected [--schema-spec PACKAGE.ads] [--plutus-v3-spending | --cip57]");
             return;
          end if;
          I := I + 1;
@@ -94,13 +97,21 @@ begin
       Compiler.Frontend.Parse
         (Read_Source (Path), Unit_Name (Path, ".adb"), Unit,
          (if Length (Spec_Path) = 0 then "" else Read_Source (To_String (Spec_Path))),
-         (if Length (Spec_Path) = 0 then "" else Unit_Name (To_String (Spec_Path), ".ads")));
+         (if Length (Spec_Path) = 0 then "" else Unit_Name (To_String (Spec_Path), ".ads")),
+         (if Blueprint then Metadata'Access else null));
       if not Compiler.IR.Valid (Unit) then
          Fail ("internal error: compiler generated invalid typed IR");
          return;
       end if;
       if Spending then
-         Ada.Text_IO.Put_Line (M2_Spending.Render (Unit));
+         declare
+            Program : constant String := M2_Spending.Render (Unit);
+         begin
+            if Blueprint then
+               Ada.Text_IO.Put_Line (To_String (Metadata));
+            end if;
+            Ada.Text_IO.Put_Line (Program);
+         end;
       else
          Ada.Text_IO.Put_Line (Compiler.Lowering.Render (Unit));
       end if;

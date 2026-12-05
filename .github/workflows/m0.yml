@@ -72,6 +72,20 @@ jobs:
           alr -n exec -- python3 tests/m5/context_check.py
           alr -n exec -- python3 tests/m5/wire_context_check.py
           alr -n exec -- python3 tests/m5/escrow_ledger.py
+      - name: Validate CIP-57 blueprints and consume them in Conway transactions
+        shell: bash
+        run: |
+          export PATH="$RUNNER_TEMP/m1-tools:$RUNNER_TEMP/m2-tools:$PATH"
+          cip_rev=2536aeb5097b033e8cdb06e16b5b2939cf20839b
+          schemas="$RUNNER_TEMP/cip57-schemas"
+          mkdir -p "$schemas"
+          for name in plutus-blueprint plutus-blueprint-argument plutus-blueprint-parameter plutus-builtin plutus-data; do
+            curl --fail --location --retry 3 --output "$schemas/$name.json" \
+              "https://raw.githubusercontent.com/cardano-foundation/CIPs/$cip_rev/CIP-0057/schemas/$name.json"
+          done
+          python3 -m venv "$RUNNER_TEMP/cip57-venv"
+          "$RUNNER_TEMP/cip57-venv/bin/pip" install --disable-pip-version-check jsonschema==4.23.0
+          alr -n exec -- "$RUNNER_TEMP/cip57-venv/bin/python" tests/m8/blueprint_check.py --schema-dir "$schemas"
       - name: Verify signed spends on a disposable Conway network
         shell: bash
         run: |
