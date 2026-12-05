@@ -285,6 +285,31 @@ alr -n exec -- python3 tests/m6/purpose_wire.py
 alr -n exec -- python3 tests/m6/purpose_ledger.py
 ```
 
+## Read the full Conway transaction
+
+A policy taking `Cardano.Transactions.Transaction_Context` can read all sixteen Plutus V3 `TxInfo` fields. The interface preserves the ledger's constructors, list order, map entries, arbitrary-size integers and byte strings as immutable `Cardano.Data.Value` objects. It also exposes the raw redeemer and executing `Script_Info`. `examples/transaction/inspect_transaction.adb` checks the purpose, an issuer's required signer and the structure of every field. [Transaction projections](library/cardano-transactions.ads) · [Plutus V3 ledger interface](https://plutus.cardano.intersectmbo.org/haddock/latest/plutus-ledger-api/PlutusLedgerApi-V3-Contexts.html)
+
+| Transaction data | Accessors in `Cardano.Transactions` |
+| --- | --- |
+| UTxOs | `Inputs`, `Reference_Inputs`, `Outputs` |
+| Value, time and identity | `Fee`, `Mint`, `Valid_Range`, `Transaction_Id` |
+| Stake and governance | `Certificates`, `Withdrawals`, `Votes`, `Proposals`, `Treasury_Amount`, `Treasury_Donation` |
+| Script data and signers | `Required_Signers`, `Redeemers`, `Datums` |
+
+The specialized spending interface provides `Before_Deadline` and `At_Or_After` for validity intervals. Use the raw `Valid_Range` projection for other interval logic.
+
+Use `Cardano.Data.Kind` to select a Data variant, `Tag` for its constructor number, and `Count` for the number of fields, elements or pairs. `Element`, `Map_Key` and `Map_Value` take zero-based indices. `Contains` searches a list. `Has_Key` tests for a map key before a required `Lookup`. `Quantity` reads a nested multi-asset map and yields zero for a missing policy or name. Map lookups return the first matching key. Wrong kinds, missing required entries and invalid indices raise a native exception and fail on-chain evaluation. Use short-circuit conditions when a validator accepts untrusted datum or redeemer shapes. [Plutus Data operations](library/cardano-data.ads)
+
+`Empty_List`, `Prepend`, `Empty_Map`, `Prepend_Entry` and `Make_Constructor` build ordered Data. `Bytes_Data` and `Integer_Data` wrap scalar values. `As_Bytes` and `As_Integer` extract them. The `Inspect_Assets` spending example checks an amount in a raw multi-asset datum. It demonstrates collection handling and permits any signer who supplies the matching amount.
+
+```sh
+scripts/spc build examples/transaction/transaction.gpr --entry Inspect_Transaction \
+  --target plutus-v3-multi --param-bytes "$issuer_hash" -o transaction.plutus
+scripts/spc build examples/transaction/transaction.gpr --entry Inspect_Assets \
+  --target plutus-v3-spending -o assets.plutus
+alr -n exec -- python3 tests/m6/data_check.py
+```
+
 ## Preserve state in a continuing output
 
 `examples/counter/counter.gpr` builds `Advance_Counter` for `plutus-v3-spending`. Lock an inline integer 0 at its enterprise script address. To advance, supply the next integer as the redeemer. The validator requires exactly one output at the same address, with the entire locked value and that integer as its inline datum. It rejects a second ordinary script input, a missing native token, and a second continuation. States 1 and 2 advance the same way. At state 3, redeemer 0 allows anyone to close the counter. This example is a public state machine.

@@ -2,6 +2,7 @@
 --  Unit: Compiler.Ledger_Context (body)
 --  Abstract: Lowers queries over ledger-supplied spending and minting contexts.
 
+with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Compiler.Script_Info;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
@@ -302,6 +303,14 @@ package body Compiler.Ledger_Context is
       end if;
       if Used (Mints_Exactly_Op) then
          Fields (5) := +"mintData";
+      end if;
+      if Context = Raw_Transaction then
+         for I in Fields'Range loop
+            Fields (I) := +"field" & Ada.Strings.Fixed.Trim (Integer'Image (I - 1), Ada.Strings.Both);
+         end loop;
+         Term := +Constructor ("txInfo", "0", Fields, To_String (Term));
+         return "(lam rawContext " & Constructor ("rawContext", "0", (+"txInfo", +"field16", +"purposeInfo"),
+           Bind ("field17", "purposeInfo", Script_Info.With_Purpose (Multi, To_String (Term)))) & ")";
       end if;
       Term := +Constructor ("txInfo", "0", Fields, To_String (Term));
       if Context = Minting then

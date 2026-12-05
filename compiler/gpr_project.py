@@ -145,7 +145,7 @@ def resolve_entry(project: Path, entry: str) -> ProjectEntry:
         for language, part, path, attrs in _source_map(project, work, options, env):
             inputs.add(path)
             name = attrs.get("U", "").lower()
-            if language == "ada" and name in ("cardano", "cardano.contexts", "cardano.crypto"):
+            if language == "ada" and name in ("cardano", "cardano.contexts", "cardano.crypto", "cardano.data", "cardano.transactions"):
                 context_units.append((name, part, path))
             if language == "ada" and part == "SPEC" and name and "I" not in attrs:
                 specifications.setdefault(name, []).append(path)

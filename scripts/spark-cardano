@@ -70,11 +70,15 @@ def context_sources(source_path, source, schema_snapshot, project):
     texts = [source]
     if schema_snapshot:
         texts.append(schema_snapshot[1].decode("utf-8"))
-    if not any(re.search(r"\bcardano\s*\.\s*(?:contexts|crypto)\b", re.sub(r"--[^\r\n]*", "", text),
+    if not any(re.search(r"\bcardano\s*\.\s*(?:contexts|crypto|data|transactions)\b", re.sub(r"--[^\r\n]*", "", text),
                          re.IGNORECASE | re.ASCII) for text in texts):
         return ()
     bundled = {
         ("cardano", "SPEC"): CONTRACT_LIBRARY / "cardano.ads",
+        ("cardano.data", "SPEC"): CONTRACT_LIBRARY / "cardano-data.ads",
+        ("cardano.data", "IMPL"): CONTRACT_LIBRARY / "cardano-data.adb",
+        ("cardano.transactions", "SPEC"): CONTRACT_LIBRARY / "cardano-transactions.ads",
+        ("cardano.transactions", "IMPL"): CONTRACT_LIBRARY / "cardano-transactions.adb",
         ("cardano.crypto", "SPEC"): CONTRACT_LIBRARY / "cardano-crypto.ads",
         ("cardano.crypto", "IMPL"): CONTRACT_LIBRARY / "cardano-crypto.adb",
         ("cardano.contexts", "SPEC"): CONTRACT_LIBRARY / "cardano-contexts.ads",
@@ -84,7 +88,7 @@ def context_sources(source_path, source, schema_snapshot, project):
         candidates = project.context_units
     else:
         candidates = [(unit, part, source_path.with_name(unit.replace(".", "-") + ext))
-                      for unit in ("cardano", "cardano.contexts", "cardano.crypto")
+                      for unit in ("cardano", "cardano.contexts", "cardano.crypto", "cardano.data", "cardano.transactions")
                       for part, ext in (("SPEC", ".ads"), ("IMPL", ".adb"))]
     for unit, part, path in candidates:
         if path.exists() and ((unit, part) not in bundled or not path.samefile(bundled[unit, part])):

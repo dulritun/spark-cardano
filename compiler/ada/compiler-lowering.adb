@@ -8,6 +8,7 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
 with Compiler.Composite_Data;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
+with Compiler.Raw_Data;
 with Compiler.Ledger_Context;
 
 package body Compiler.Lowering is
@@ -194,7 +195,7 @@ package body Compiler.Lowering is
          Builtin : constant String :=
            (case N.Kind is
                when Eq_Op | Ne_Op =>
-                 (if P.Nodes (Left).Typ = Bytes_Type then "equalsByteString" else "equalsInteger"),
+                 (if P.Nodes (Left).Typ = Bytes_Type then "equalsByteString" elsif P.Nodes (Left).Typ = Data_Type then "equalsData" else "equalsInteger"),
                when Lt_Op | Gt_Op => "lessThanInteger",
                when Le_Op | Ge_Op => "lessThanEqualsInteger",
                when others       => raise Program_Error);
@@ -241,6 +242,26 @@ package body Compiler.Lowering is
                end if;
             when Bytes_Length_Op =>
                Unary ("[(builtin lengthOfByteString) ", N.A, "]");
+            when Raw_Field_Op =>
+               Put ("field" & Decimal (N.Value));
+            when Data_Operation =>
+               if N.A = 0 then
+                  Put (Raw_Data.Operation (N.Kind));
+               else
+                  Put ("[" & Raw_Data.Operation (N.Kind) & " ");
+                  Push ("]");
+               end if;
+               if N.C /= 0 then
+                  Push (N.C);
+                  Push (" ");
+               end if;
+               if N.B /= 0 then
+                  Push (N.B);
+                  Push (" ");
+               end if;
+               if N.A /= 0 then
+                  Push (N.A);
+               end if;
             when SHA2_256_Op => Unary ("[(builtin sha2_256) ", N.A, "]");
             when Blake2b_224_Op => Unary ("[(builtin blake2b_224) ", N.A, "]");
             when Blake2b_256_Op => Unary ("[(builtin blake2b_256) ", N.A, "]");

@@ -18,13 +18,13 @@ package body Compiler.Policy_Wrappers is
       use IR;
       Policy : Unbounded_String;
    begin
-      if P.Context /= Target or else P.Datum_Fields /= 0
+      if (P.Context /= Target and then not (P.Context = Raw_Transaction and Target = Multi)) or else P.Datum_Fields /= 0
         or else P.Result_Type /= Bool_Type or else P.Parameters = 0
-        or else P.Symbols (P.Parameters).Typ not in Int_Type | Ledger_Type | Enum_Type
+        or else P.Symbols (P.Parameters).Typ not in Int_Type | Ledger_Type | Enum_Type | Data_Type
         or else (for some I in 1 .. P.Parameters - 1 => P.Symbols (I).Typ /= Bytes_Type)
       then
          raise Constraint_Error with Ada.Characters.Handling.To_Lower (Target'Image) &
-           " entry requires leading byte parameters, an integer or enum redeemer, a final " &
+           " entry requires leading byte parameters, an integer, enum or raw Data redeemer, a final " &
            Context_Type_Name (Target) & ", and a Boolean result";
       end if;
       if Parameters.Last_Index /= P.Parameters - 1 then
@@ -50,8 +50,9 @@ package body Compiler.Policy_Wrappers is
       Append (Policy, " redeemer context]");
       declare
          Decision : constant String := Require (To_String (Policy), "(con unit ())");
-         Redeemer : constant String := Decode_Integer
-           ("redeemerData", "redeemer", Decision, P.Symbols (P.Parameters).Typ);
+         Redeemer : constant String :=
+           (if P.Symbols (P.Parameters).Typ = Data_Type then Bind ("redeemer", "redeemerData", Decision)
+            else Decode_Integer ("redeemerData", "redeemer", Decision, P.Symbols (P.Parameters).Typ));
       begin
          --  Render_Term checks the TxInfo and script purpose through
          --  its final context formal, even when the predicate is a constant.

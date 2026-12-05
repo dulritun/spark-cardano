@@ -127,6 +127,7 @@ begin
          when Minting => Ada.Text_IO.Put_Line (Compiler.Minting.Render (Unit, Parameters));
          when Rewarding .. Multi => Ada.Text_IO.Put_Line (Compiler.Policy_Wrappers.Render (Unit, Target, Parameters));
          when Spending => Ada.Text_IO.Put_Line (M2_Spending.Render (Unit));
+         when Raw_Transaction => raise Program_Error;
          when No_Context => Ada.Text_IO.Put_Line (Compiler.Lowering.Render (Unit));
       end case;
    end;

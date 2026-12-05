@@ -7,12 +7,15 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
 
 package Compiler.IR is
-   type Scalar_Type is (Int_Type, Bool_Type, Ledger_Type, Enum_Type, Bytes_Type);
+   type Scalar_Type is (Int_Type, Bool_Type, Ledger_Type, Enum_Type, Bytes_Type, Data_Type);
    type Op_Kind is
      (Int_Literal, Bool_Literal, Big_Literal, Enum_Literal, Variable,
       Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
-      If_Op, Bytes_Length_Op, SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Seq_Op, Helper_Call,
+      If_Op, Bytes_Length_Op, SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Seq_Op, Helper_Call, Raw_Field_Op,
+      Integer_Data_Op, Bytes_Data_Op, As_Integer_Op, As_Bytes_Op, Kind_Op, Tag_Op, Count_Op,
+      Element_Op, Map_Key_Op, Map_Value_Op, Has_Key_Op, Lookup_Op, Contains_Op, Quantity_Op,
+      Empty_List_Op, Empty_Map_Op, Prepend_Op, Prepend_Entry_Op, Make_Constructor_Op,
       Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op, Continues_With_Op,
       Withdraws_Exactly_Op, Certificate_Is_Op, Voter_Is_Op, Proposal_Is_Op, Purpose_Is_Op, Mints_Exactly_Op);
 
@@ -20,7 +23,7 @@ package Compiler.IR is
    --  and a signed ledger quantity in B; all other queries are unary.
    subtype Context_Query is Op_Kind range Signed_By_Op .. Mints_Exactly_Op;
    subtype Unary_Context_Query is Context_Query range Signed_By_Op .. Purpose_Is_Op;
-   type Context_Kind is (No_Context, Spending, Minting, Rewarding, Certifying, Voting, Proposing, Multi);
+   type Context_Kind is (No_Context, Spending, Minting, Rewarding, Certifying, Voting, Proposing, Multi, Raw_Transaction);
    subtype Policy_Context_Kind is Context_Kind range Minting .. Multi;
    function Context_Type_Name (Kind : Context_Kind) return String is
      (case Kind is
@@ -31,7 +34,8 @@ package Compiler.IR is
          when Certifying => "Certifying_Context",
          when Voting => "Voting_Context",
          when Proposing => "Proposing_Context",
-         when Multi => "Multi_Context");
+         when Multi => "Multi_Context",
+         when Raw_Transaction => "Cardano.Transactions.Transaction_Context");
 
    function Supports (Context : Context_Kind; Query : Context_Query) return Boolean is
      (case Context is
@@ -42,8 +46,39 @@ package Compiler.IR is
          when Certifying => Query in Signed_By_Op | Certificate_Is_Op,
          when Voting => Query in Signed_By_Op | Voter_Is_Op,
          when Proposing => Query in Signed_By_Op | Proposal_Is_Op,
-         when Multi => Query in Signed_By_Op | Purpose_Is_Op)
+         when Multi => Query in Signed_By_Op | Purpose_Is_Op,
+         when Raw_Transaction => False)
      with SPARK_Mode;
+
+   subtype Data_Operation is Op_Kind range Integer_Data_Op .. Make_Constructor_Op;
+
+   --  The parser and independent IR validator enforce these same source types.
+
+   function Data_Result (Kind : Data_Operation) return Scalar_Type is
+     (case Kind is
+         when Integer_Data_Op | Bytes_Data_Op | Element_Op | Map_Key_Op | Map_Value_Op | Lookup_Op
+           | Empty_List_Op .. Make_Constructor_Op => Data_Type,
+         when As_Integer_Op | Tag_Op | Quantity_Op => Ledger_Type,
+         when As_Bytes_Op => Bytes_Type,
+         when Kind_Op | Count_Op => Int_Type,
+         when Has_Key_Op | Contains_Op => Bool_Type) with SPARK_Mode;
+
+   function Data_Arity (Kind : Data_Operation) return Natural is
+     (case Kind is
+         when Integer_Data_Op .. Count_Op => 1,
+         when Element_Op .. Contains_Op => 2,
+         when Empty_List_Op | Empty_Map_Op => 0,
+         when Prepend_Op | Make_Constructor_Op => 2,
+         when Quantity_Op | Prepend_Entry_Op => 3) with SPARK_Mode;
+
+   function Data_Operand (Kind : Data_Operation; Position : Positive) return Scalar_Type is
+     (case Kind is
+         when Integer_Data_Op => Ledger_Type,
+         when Bytes_Data_Op => Bytes_Type,
+         when Make_Constructor_Op => (if Position = 1 then Ledger_Type else Data_Type),
+         when Element_Op .. Map_Value_Op => (if Position = 1 then Data_Type else Int_Type),
+         when Quantity_Op => (if Position = 1 then Data_Type else Bytes_Type),
+         when others => Data_Type) with SPARK_Mode;
 
    --  Operands refer to earlier nodes. Zero denotes an absent operand.
    --  Bool_Literal uses Value 0 or 1. Enum_Literal uses its zero-based
