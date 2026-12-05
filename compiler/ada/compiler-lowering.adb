@@ -8,6 +8,7 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
 with Compiler.Composite_Data;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
+with Compiler.Spending_Context;
 
 package body Compiler.Lowering is
    use Compiler.IR;
@@ -129,6 +130,8 @@ package body Compiler.Lowering is
    ---------------
    function Unit_Term (P : Program; Numbers : Helper_Numbers) return String is
       Output : Unbounded_String;
+      Parameter_Prefix : Unbounded_String;
+      Queries : Spending_Context.Query_Set := (others => False);
       Stack  : Piece_Vectors.Vector;
       Needs_Check : constant Boolean :=
         (for some N of P.Nodes =>
@@ -238,6 +241,9 @@ package body Compiler.Lowering is
                end if;
             when Bytes_Length_Op =>
                Unary ("[(builtin lengthOfByteString) ", N.A, "]");
+            when Context_Query =>
+               Queries (N.Kind) := True;
+               Unary ("[" & Spending_Context.Query_Name (N.Kind) & " ", N.A, "]");
             when Seq_Op =>
                --  UPLC evaluates the strict argument before entering the body.
                Binary ("[(lam ignored ", N.B, ") ", N.A, "]");
@@ -329,6 +335,12 @@ package body Compiler.Lowering is
             Put ("[");
          end if;
          Put ("(lam " & Binder (I) & " ");
+         if P.Has_Spending_Context and then I = P.Parameters then
+            --  The ledger context follows the ordinary formals. Render the
+            --  body first to discover precisely which query definitions it needs.
+            Parameter_Prefix := Output;
+            Output := Null_Unbounded_String;
+         end if;
       end loop;
       if P.Result_Width >= 0 then
          Put ("[(lam returned " & Checked_Bytes ("returned", P.Result_Width) & ") ");
@@ -338,6 +350,9 @@ package body Compiler.Lowering is
          Put ("]");
       end if;
       for I in reverse 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
+         if P.Has_Spending_Context and then I = P.Parameters then
+            Output := Parameter_Prefix & Spending_Context.With_Formal (Queries, To_String (Output));
+         end if;
          Put (")");
          if I <= P.Parameters and then P.Symbols (I).Typ = Enum_Type then
             Put (" " & Enum_Ordinal ("ordinal", P.Enum_Count) & "])");

@@ -12,7 +12,12 @@ package Compiler.IR is
      (Int_Literal, Bool_Literal, Big_Literal, Enum_Literal, Variable,
       Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
-      If_Op, Bytes_Length_Op, Seq_Op, Helper_Call);
+      If_Op, Bytes_Length_Op, Seq_Op, Helper_Call,
+      Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op);
+
+   --  Each query reads the spending entry's ledger context and its typed
+   --  argument in A. Contexts cannot be constructed from scalar expressions.
+   subtype Context_Query is Op_Kind range Signed_By_Op .. Pays_Own_Value_To_Op;
 
    --  Operands refer to earlier nodes. Zero denotes an absent operand.
    --  Bool_Literal uses Value 0 or 1. Enum_Literal uses its zero-based
@@ -88,6 +93,9 @@ package Compiler.IR is
       --  in declaration order. Zero denotes an ordinary scalar signature.
       Datum_Fields : Natural := 0;
       Layout      : Layout_Vectors.Vector;
+      --  The explicit final Spending_Context formal is supplied by the
+      --  ledger, separately from the datum/redeemer bindings in Parameters.
+      Has_Spending_Context : Boolean := False;
    end record;
 
    function Valid (P : Program) return Boolean;

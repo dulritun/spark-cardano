@@ -95,7 +95,8 @@ package body Compiler.IR.Validation with SPARK_Mode is
      (Nodes : Node_Array; Symbols : Binding_Array; Parameters, Root : Natural;
       Result_Type : Scalar_Type; Literal_Count, Datum_Fields, Enum_Count : Natural := 0;
       Has_Layout : Boolean := False;
-      Calls : Call_Array := (1 .. 0 => <>); Arguments : Argument_Array := (1 .. 0 => 1))
+      Calls : Call_Array := (1 .. 0 => <>); Arguments : Argument_Array := (1 .. 0 => 1);
+      Has_Spending_Context : Boolean := False)
       return Boolean
    is
       --  Highest binding referenced anywhere in a node's expression.
@@ -104,6 +105,10 @@ package body Compiler.IR.Validation with SPARK_Mode is
    begin
       if Root not in Nodes'Range or else Nodes (Root).Typ /= Result_Type
         or else Parameters > Symbols'Length or else Datum_Fields > Parameters
+        or else (Has_Spending_Context and then
+                   (if Datum_Fields = 0 then Parameters /= 2 else Parameters - Datum_Fields /= 1))
+        or else (for some N of Nodes =>
+                   N.Kind in Context_Query and then (not Has_Spending_Context or else N.Typ /= Bool_Type))
         or else (not Has_Layout and then (for some I in 1 .. Datum_Fields =>
                    Symbols (I).Typ not in Int_Type | Ledger_Type))
         or else (for some N of Nodes =>
@@ -171,7 +176,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         Scope (I) := N.Symbol;
                      when others => null;
                   end case;
-               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op =>
+               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | Context_Query =>
                   if N.A not in 1 .. I - 1 or else N.B /= 0 or else N.C /= 0
                   then
                      return False;
@@ -185,6 +190,8 @@ package body Compiler.IR.Validation with SPARK_Mode is
                            when Widen_Op => N.Typ = Ledger_Type and then Operand = Int_Type,
                            when Narrow_Op => N.Typ = Int_Type and then Operand = Ledger_Type,
                            when Bytes_Length_Op => N.Typ = Int_Type and then Operand = Bytes_Type,
+                           when Signed_By_Op | Pays_Own_Value_To_Op => Operand = Bytes_Type,
+                           when Before_Deadline_Op | At_Or_After_Op => Operand = Ledger_Type,
                            when others => False);
                   begin
                      if not Typed then

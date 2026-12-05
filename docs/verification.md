@@ -139,3 +139,21 @@ The escrow-data fixture exercises fixed-length key hashes, ledger integers, a ne
 The composite tests exercise fixed lengths on local bindings and function returns, byte-string redeemers, common and variant fields, inactive field access, and alternatives skipped at runtime. Eight native Ada versus UPLC helper cases check nested calls, positional arguments, overflow, unused arguments, and evaluation inside short-circuit operands. A separate rejection case checks that recursive helpers preserve the previous build output. [Composite tests](../tests/m2/composite_profile_check.py) · [Helper tests](../tests/m2/helper_check.py)
 
 GNATprove checks the layout validation contract in the selected compiler units. Its accepted-layout invariant requires nested components to refer to an earlier parent. Tests exercise strict decoding of active components and errors on evaluated projections into inactive alternatives. [Validation contract](../compiler/ada/compiler-ir-validation.ads) · [Malformed intermediate representation tests](../tests/m1/ir_validation_checks.adb)
+
+## M5 native Ada escrow
+
+The compiler accepts an explicit third spending-context formal. The escrow checks the buyer's authorization and routes the entire value of its own input to the seller before the deadline or back to the buyer at or after it. The native Ada model executes the same policy on typed transaction inputs, outputs, multi-asset values, signers and intervals. The spending target takes its context directly from the ledger. [Policy](../examples/escrow/escrow.adb) · [Ledger interface](../library/cardano-contexts.ads)
+
+From the repository root with the pinned toolchain and offline evaluator on `PATH`:
+
+```sh
+alr -n exec -- gnatprove -P examples/escrow/escrow.gpr -u escrow.adb --mode=prove --level=1 --checks-as-errors=on
+alr -n exec -- python3 tests/m2/context_frontend_check.py
+alr -n exec -- python3 tests/m5/context_check.py
+alr -n exec -- python3 tests/m5/wire_context_check.py
+alr -n exec -- python3 tests/m5/escrow_ledger.py
+```
+
+The native/UPLC suite compares the policy on 25 transactions, including an exclusive upper bound exactly at the deadline, a missing signer, an incorrect recipient, a changed asset quantity and two script inputs claiming one payout. The wire suite exercises the serialized wrapper with malformed transaction data and checks how the payout query behaves under negation. The offline Conway suite evaluates the generated envelope with ledger-produced contexts, including distinct policies issuing tokens of the same name. [Native and UPLC cases](../tests/m5/context_check.py) · [Wire cases](../tests/m5/wire_context_check.py) · [Conway ledger cases](../tests/m5/escrow_ledger.py)
+
+The selected compiler proofs include an intermediate-representation invariant requiring an explicit context formal for a context query. The separate escrow source proof checks termination and run-time obligations under the Ada library's query interface. The differential and ledger tests exercise the implementations of those queries and the emitted bytes. In the signed network suite the ledger must reject a transaction listing the buyer without the matching key witness, and the script must reject a transaction authorized only by the seller. [Signed tests](../tests/m2/testnet/escrow.py)

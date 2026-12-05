@@ -15,6 +15,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+CONTRACT_LIBRARY = ROOT / "library"
 sys.path.insert(0, str(ROOT / "compiler"))
 
 
@@ -62,7 +63,33 @@ def schema_specification(source, source_path, project):
     return next(iter(candidates.items()), None)
 
 
-def compile_source(unit_filename, source, backend, target, schema_spec=None):
+def context_sources(source_path, source, schema_snapshot, project):
+    # GNAT and the on-chain intrinsics must refer to the same package. Include
+    # GPR naming exceptions when checking for a project-local replacement.
+    texts = [source]
+    if schema_snapshot:
+        texts.append(schema_snapshot[1].decode("utf-8"))
+    if not any(re.search(r"\bcardano\s*\.\s*contexts\b", re.sub(r"--[^\r\n]*", "", text),
+                         re.IGNORECASE | re.ASCII) for text in texts):
+        return ()
+    bundled = {
+        ("cardano", "SPEC"): CONTRACT_LIBRARY / "cardano.ads",
+        ("cardano.contexts", "SPEC"): CONTRACT_LIBRARY / "cardano-contexts.ads",
+        ("cardano.contexts", "IMPL"): CONTRACT_LIBRARY / "cardano-contexts.adb",
+    }
+    if project:
+        candidates = project.context_units
+    else:
+        candidates = [(unit, part, source_path.with_name(unit.replace(".", "-") + ext))
+                      for unit in ("cardano", "cardano.contexts")
+                      for part, ext in (("SPEC", ".ads"), ("IMPL", ".adb"))]
+    for unit, part, path in candidates:
+        if path.exists() and ((unit, part) not in bundled or not path.samefile(bundled[unit, part])):
+            raise ValueError(f"'{unit}' is a reserved Cardano contract library unit: {path}")
+    return tuple(bundled.values())
+
+
+def compile_source(unit_filename, source, backend, target, schema_snapshot=None):
     env = dict(os.environ, LC_ALL="C")
     version = subprocess.run(
         ["gnatmake", "--version"], env=env, capture_output=True, text=True, check=True
@@ -77,13 +104,13 @@ def compile_source(unit_filename, source, backend, target, schema_spec=None):
     with tempfile.TemporaryDirectory() as work:
         snapshot = Path(work) / unit_filename
         snapshot.write_text(source, encoding="utf-8")
-        if schema_spec:
-            name, path = schema_spec
+        if schema_snapshot:
+            name, content = schema_snapshot
             schema = Path(work) / (name + ".ads")
-            schema.write_bytes(path.read_bytes())
+            schema.write_bytes(content)
         result = subprocess.run(
             ["gnatmake", "-q", "-f", "-u", "-c", "-gnatc", "-gnat2022",
-             "-gnata", "-gnato11", "-gnatW8", "./" + unit_filename],
+             "-gnata", "-gnato11", "-gnatW8", "-I" + str(CONTRACT_LIBRARY), "./" + unit_filename],
             cwd=work, env=env, capture_output=True, text=True, errors="replace",
         )
         if result.returncode:
@@ -91,7 +118,7 @@ def compile_source(unit_filename, source, backend, target, schema_spec=None):
         if backend == "ada":
             driver = build_ada_driver(env)
             command = [driver, snapshot]
-            if schema_spec:
+            if schema_snapshot:
                 command.extend(["--schema-spec", schema])
             if target == "plutus-v3-spending":
                 command.append("--plutus-v3-spending")
@@ -167,15 +194,18 @@ def main():
             inputs = (source_path,)
         source = source_path.read_text(encoding="utf-8")
         schema_spec = schema_specification(source, source_path, entry) if options.backend == "ada" else None
+        schema_snapshot = None
         if schema_spec:
             inputs = (*inputs, schema_spec[1])
+            schema_snapshot = (schema_spec[0], schema_spec[1].read_bytes())
+        inputs = (*inputs, *context_sources(source_path, source, schema_snapshot, entry))
         if options.output is not None and options.output.exists() and any(
             options.output.samefile(path) for path in inputs
         ):
             if project_mode:
                 raise ValueError("output would overwrite a project input")
             raise ValueError("source and output must be different files")
-        program = compile_source(unit_filename, source, options.backend, options.target, schema_spec)
+        program = compile_source(unit_filename, source, options.backend, options.target, schema_snapshot)
         if options.output is None:
             sys.stdout.write(program)
         else:

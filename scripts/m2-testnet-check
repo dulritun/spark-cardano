@@ -67,6 +67,9 @@ def main():
         for entry in dict.fromkeys(case[0] for case in cases):
             subprocess.run(["spc", "build", TESTS / "contracts.gpr", "--entry", entry,
                             "--target", "plutus-v3-spending", "-o", work / f"{entry}.plutus"], check=True)
+        escrow = work / "Escrow.plutus"
+        subprocess.run(["spc", "build", ROOT / "examples/escrow/escrow.gpr", "--entry", "Escrow",
+                        "--target", "plutus-v3-spending", "-o", escrow], check=True)
         network = work / "network"
         magic = "42"
         subprocess.run([testnet, "create-env", "--num-pool-nodes", "1", "--testnet-magic", magic,
@@ -103,6 +106,8 @@ def main():
                     subprocess.run([sys.executable, TESTS / "testnet" / "spend.py", case_dir,
                                     work / f"{entry}.plutus", address, wallet / "utxo.skey",
                                     json.dumps(datum), str(redeemer), json.dumps(rejected)], check=True, env=env)
+                subprocess.run([sys.executable, TESTS / "testnet/escrow.py", work / "native-escrow",
+                                escrow, address, wallet / "utxo.skey"], check=True, env=env)
             finally:
                 stop_node(process)
 

@@ -96,8 +96,10 @@ package body Compiler.Frontend is
       Positions    : Name_Map.Map;  --  Indexed from one, in declaration order.
       Record_Names : Name_Map.Map;
       Records      : Record_Schemas.Vector;
-      Bytes_Name   : Unbounded_String;
       Byte_Types   : Width_Map.Map;
+      --  Byte expressions share one Ada nominal array type. A schema may
+      --  declare that type itself or import Cardano.Contexts.Bytes.
+      Uses_Context_Bytes : Boolean := False;
    end record;
 
    ----------------
@@ -117,6 +119,8 @@ package body Compiler.Frontend is
       Use_Ledger  : Boolean := False;
       With_Interfaces : Boolean := False;
       Use_Interfaces  : Boolean := False;
+      With_Cardano_Contexts : Boolean := False;
+      Context_Name : Unbounded_String;
       Last_Byte_Width : Byte_Width := -1;
       With_Schema : Boolean := False;
       Use_Schema  : Boolean := False;
@@ -218,6 +222,16 @@ package body Compiler.Frontend is
          Expect ("big_integers");
       end Ledger_Package;
 
+      ----------------------
+      -- Contexts_Package --
+      ----------------------
+      procedure Contexts_Package is
+      begin
+         Expect ("cardano");
+         Expect (".");
+         Expect ("contexts");
+      end Contexts_Package;
+
       -------------------
       -- Read_Contexts --
       -------------------
@@ -249,6 +263,19 @@ package body Compiler.Frontend is
                      Advance;
                   else
                      Use_Schema := True;
+                  end if;
+               elsif Token = "cardano" then
+                  Contexts_Package;
+                  if Is_With then
+                     With_Cardano_Contexts := True;
+                  elsif Is_Type then
+                     Expect (".");
+                     if Token not in "bytes" | "key_hash" | "posix_time" then
+                        Fail (Current.First, "expected a Cardano.Contexts scalar type");
+                     end if;
+                     Advance;
+                  else
+                     Fail (Current.First, "qualify ledger queries with Cardano.Contexts");
                   end if;
                elsif Token = "interfaces" then
                   Advance;
@@ -294,7 +321,36 @@ package body Compiler.Frontend is
       --------------------
       function Package_Prefix (Name : String) return Boolean is
         (Token = Name and then Following_Token = "." and then Datum_Name /= Name
-         and then Function_Name /= Name and then not Names.Contains (Name));
+         and then Context_Name /= Name and then Function_Name /= Name and then not Names.Contains (Name));
+
+      ------------------------
+      -- Qualified_Contexts --
+      ------------------------
+      function Qualified_Contexts return Boolean is
+      begin
+         if With_Cardano_Contexts and then Package_Prefix ("cardano") then
+            Contexts_Package;
+            Expect (".");
+            return True;
+         end if;
+         return False;
+      end Qualified_Contexts;
+
+      -------------------
+      -- Context_Bytes --
+      -------------------
+      function Context_Bytes return Byte_Width is
+         Is_Key : constant Boolean := Token = "key_hash";
+      begin
+         if not Schema.Uses_Context_Bytes and then not Schema.Byte_Types.Is_Empty then
+            Fail (Current.First, "only one byte array type is supported");
+         elsif not Is_Key and then Token /= "bytes" then
+            Fail (Current.First, "expected Cardano.Contexts.Bytes or Cardano.Contexts.Key_Hash");
+         end if;
+         Schema.Uses_Context_Bytes := True;
+         Advance;
+         return (if Is_Key then 28 else -1);
+      end Context_Bytes;
 
       ----------------------
       -- Qualified_Ledger --
@@ -320,7 +376,7 @@ package body Compiler.Frontend is
             Fail (Item.First, "expected an Ada identifier");
          elsif not Is_Spec and then Name in "integer" | "boolean" | "true" | "false" then
             Fail (Item.First, "shadowing predefined name '" & Name & "' is unsupported");
-         elsif Name = To_String (Function_Name) or else Datum_Name = Name
+         elsif Name = To_String (Function_Name) or else Datum_Name = Name or else Context_Name = Name
            or else Names.Contains (Name)
          then
             Fail (Item.First, "duplicate name '" & Name & "'");
@@ -362,13 +418,23 @@ package body Compiler.Frontend is
       ---------------
       -- Read_Type --
       ---------------
-      function Read_Type (Already_Selected : Boolean := False) return Scalar_Type is
+      function Read_Type
+        (Already_Selected : Boolean := False; Contexts_Selected : Boolean := False) return Scalar_Type is
          Selected  : constant Boolean := Already_Selected or else Schema_Prefix;
          Qualified : Boolean := False;
          T : Scalar_Type;
       begin
          Last_Byte_Width := -1;
-         if not Selected and then Package_Prefix ("standard") then
+         if Contexts_Selected or else (not Selected and then Qualified_Contexts) then
+            if Token = "spending_context" then
+               Fail (Current.First, "Spending_Context is only allowed as the third entry formal");
+            elsif Token = "posix_time" then
+               Advance;
+               return Ledger_Type;
+            end if;
+            Last_Byte_Width := Context_Bytes;
+            return Bytes_Type;
+         elsif not Selected and then Package_Prefix ("standard") then
             Advance;
             Expect (".");
             if Token = "integer" then
@@ -585,6 +651,56 @@ package body Compiler.Frontend is
 
       function Expression return Positive;
       procedure Read_Helper_Spec;
+
+      ------------------------
+      -- Read_Context_Query --
+      ------------------------
+      function Read_Context_Query (Pos : Positive) return Positive is
+         Kind : Context_Query;
+         Argument : Positive;
+         Parentheses : Natural := 0;
+      begin
+         if not P.Has_Spending_Context then
+            Fail (Pos, "a ledger query requires a Spending_Context entry formal");
+         end if;
+         if Token = "signed_by" then
+            Kind := Signed_By_Op;
+         elsif Token = "before_deadline" then
+            Kind := Before_Deadline_Op;
+         elsif Token = "at_or_after" then
+            Kind := At_Or_After_Op;
+         elsif Token = "pays_own_value_to" then
+            Kind := Pays_Own_Value_To_Op;
+         else
+            Fail (Current.First, "unknown Cardano.Contexts query");
+         end if;
+         Enter_Nesting (Pos);
+         Advance;
+         Expect ("(");
+         while Token = "(" loop
+            Enter_Nesting (Current.First);
+            Parentheses := Parentheses + 1;
+            Advance;
+         end loop;
+         if Context_Name /= Token then
+            Fail (Current.First, "expected the entry's Spending_Context formal '" & To_String (Context_Name) & "'");
+         end if;
+         Advance;
+         for I in 1 .. Parentheses loop
+            Expect (")");
+         end loop;
+         Depth := Depth - Parentheses;
+         Expect (",");
+         Argument := Expression;
+         Require_Type (Argument,
+                       (if Kind in Signed_By_Op | Pays_Own_Value_To_Op then Bytes_Type else Ledger_Type), Pos);
+         if Kind in Signed_By_Op | Pays_Own_Value_To_Op and then not Schema.Uses_Context_Bytes then
+            Fail (Pos, "ledger key hashes require Cardano.Contexts.Bytes");
+         end if;
+         Expect (")");
+         Depth := Depth - 1;
+         return Append ((Kind => Kind, Typ => Bool_Type, A => Argument, others => <>));
+      end Read_Context_Query;
 
       --------------------
       -- Visible_Helper --
@@ -841,7 +957,11 @@ package body Compiler.Frontend is
             and then Datum_Name /= Word and then not Names.Contains (Word));
          Expr : Positive;
       begin
-         if Ledger_Name and then Word = "big_integer" and then Following_Token = "'" then
+         if Context_Name = Word and then P.Has_Spending_Context then
+            Fail (Pos, "Spending_Context can only be passed to a Cardano.Contexts query");
+         elsif not Qualified and then Qualified_Contexts then
+            return Read_Context_Query (Pos);
+         elsif Ledger_Name and then Word = "big_integer" and then Following_Token = "'" then
             Enter_Nesting (Pos);
             Advance;
             Expect ("'");
@@ -1147,7 +1267,7 @@ package body Compiler.Frontend is
       procedure Byte_Array (Name : Unbounded_String) is
          Width : Byte_Width := -1;
       begin
-         if Length (Schema.Bytes_Name) /= 0 then
+         if not Schema.Byte_Types.Is_Empty or else Schema.Uses_Context_Bytes then
             Fail (Current.First, "only one byte array type is supported");
          end if;
          Expect ("array");
@@ -1181,7 +1301,6 @@ package body Compiler.Frontend is
             Fail (Current.First, "byte arrays require Interfaces.Unsigned_8 elements");
          end if;
          Expect ("unsigned_8");
-         Schema.Bytes_Name := Name;
          Schema.Byte_Types.Insert (To_String (Name), Width);
       end Byte_Array;
 
@@ -1195,15 +1314,22 @@ package body Compiler.Frontend is
          Expect ("subtype");
          Item := New_Name;
          Expect ("is");
-         if Schema.Bytes_Name /= Token or else not Schema.Byte_Types.Contains (Token)
-           or else Schema.Byte_Types.Element (Token) /= -1
-         then
-            Fail (Current.First, "expected an unconstrained byte array type");
+         if Qualified_Contexts then
+            Width := Context_Bytes;
+         elsif not Schema.Byte_Types.Contains (Token) then
+            Fail (Current.First, "expected a byte array type");
+         else
+            Width := Schema.Byte_Types.Element (Token);
+            Advance;
          end if;
-         Advance;
-         Expect ("(");
-         Width := Byte_Range;
-         Expect (")");
+         if Token = "(" then
+            if Width >= 0 then
+               Fail (Current.First, "expected an unconstrained byte array type");
+            end if;
+            Advance;
+            Width := Byte_Range;
+            Expect (")");
+         end if;
          Schema.Byte_Types.Insert (Text (Item), Width);
       end Byte_Subtype;
 
@@ -1511,13 +1637,16 @@ package body Compiler.Frontend is
       procedure Parameters is
          Group : Spans.Vector;
          T : Scalar_Type;
-         Selected : Boolean;
+         Selected, Contexts_Selected : Boolean;
       begin
          if Token /= "(" then
             return;
          end if;
          Advance;
          loop
+            if P.Has_Spending_Context then
+               Fail (Current.First, "Spending_Context must be the last formal");
+            end if;
             Group := Name_Group;
             if Token = "in" then
                Advance;
@@ -1526,7 +1655,18 @@ package body Compiler.Frontend is
             if Selected then
                Read_Schema_Member;
             end if;
-            if Schema.Record_Names.Contains (Token) and then
+            Contexts_Selected := not Selected and then Qualified_Contexts;
+            if Contexts_Selected and then Token = "spending_context" then
+               if Is_Spec or else Group.Last_Index /= 1 or else
+                 (if P.Datum_Fields = 0 then P.Symbols.Last_Index /= 2
+                  else P.Symbols.Last_Index - P.Datum_Fields /= 1)
+               then
+                  Fail (Current.First, "Spending_Context must be the third entry formal, after datum and redeemer");
+               end if;
+               Context_Name := To_Unbounded_String (Text (Group.First_Element));
+               P.Has_Spending_Context := True;
+               Advance;
+            elsif not Contexts_Selected and then Schema.Record_Names.Contains (Token) and then
               (Selected or else (Use_Schema and then Token not in "integer" | "boolean"))
             then
                if not P.Symbols.Is_Empty or else Group.Last_Index /= 1 then
@@ -1535,7 +1675,7 @@ package body Compiler.Frontend is
                Bind_Record (Group.First_Element, Schema.Record_Names.Element (Token));
                Advance;
             else
-               T := Read_Type (Already_Selected => Selected);
+               T := Read_Type (Already_Selected => Selected, Contexts_Selected => Contexts_Selected);
                for Item of Group loop
                   Bind (Item, T, Width => Last_Byte_Width);
                end loop;

@@ -12,11 +12,11 @@ def run(work, *args, source=None, check=True):
     return result
 
 
-def apply_constants(work, program, *constants):
+def apply_constants(work, program, *constants, version="1.0.0"):
     arguments = []
     for index, constant in enumerate(constants):
         path = work / f"argument-{index}.uplc"
-        path.write_text(f"(program 1.0.0 (con {constant}))", encoding="ascii")
+        path.write_text(f"(program {version} (con {constant}))", encoding="ascii")
         arguments.append(path)
     applied = run(work, "uplc", "apply", program, *arguments, "--of", "textual")
     return run(work, "uplc", "evaluate", "--if", "textual", "--builtin-semantics-variant", "G",

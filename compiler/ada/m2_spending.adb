@@ -32,8 +32,10 @@ package body M2_Spending is
          --  The predicate's record formal decodes its own constructor. A
          --  scalar datum needs decoding from Data before predicate application.
          Datum_Arg : constant String := (if P.Datum_Fields = 0 then "datum" else "datumData");
+         Context_Arg : constant String := (if P.Has_Spending_Context then " context" else "");
          Decision : constant String := Require
-           ("[" & Compiler.Lowering.Render_Term (P) & " " & Datum_Arg & " redeemer]", "(con unit ())");
+           ("[" & Compiler.Lowering.Render_Term (P) & " " & Datum_Arg & " redeemer" &
+            Context_Arg & "]", "(con unit ())");
          Redeemer : constant String :=
            (if P.Symbols (P.Parameters).Typ = Compiler.IR.Bytes_Type then
                Bind ("redeemer", "[(builtin unBData) redeemerData]", Decision)
@@ -44,8 +46,9 @@ package body M2_Spending is
                 Bind ("datum", "[(builtin unBData) datumData]", Redeemer)
             else Decode_Integer ("datumData", "datum", Redeemer, P.Symbols (1).Typ));
          --  Just datum, SpendingScript outRef maybeDatum, and
-         --  ScriptContext txInfo redeemer scriptInfo, respectively. The
-         --  ledger supplies txInfo and outRef; this entry uses neither.
+         --  ScriptContext txInfo redeemer scriptInfo, respectively. A
+         --  context-aware predicate receives this same ledger-supplied
+         --  context as its third argument.
          Present_Datum : constant String :=
            Constructor ("maybeDatum", "0", (1 => +"datumData"), Arguments);
          Spending : constant String :=

@@ -1,0 +1,11 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Cardano_Contracts
+--  Abstract: Makes the native ledger interface available to Ada contract projects.
+
+project Cardano_Contracts is
+   for Source_Dirs use (".");
+   for Object_Dir use "../obj/cardano-contracts";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato11");
+   end Compiler;
+end Cardano_Contracts;

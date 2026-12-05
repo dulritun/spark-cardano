@@ -56,6 +56,7 @@ jobs:
           alr -n exec -- scripts/m1-check --backend python
           alr -n exec -- scripts/ledger-integer-check
           alr -n exec -- scripts/project-check
+          alr -n exec -- gnatprove -P examples/escrow/escrow.gpr -u escrow.adb --mode=prove --level=1 --checks-as-errors=on
       - name: Evaluate serialized Plutus V3 spending scripts offline
         shell: bash
         run: |
@@ -67,6 +68,10 @@ jobs:
           alr -n exec -- python3 tests/m2/escrow_data_check.py
           alr -n exec -- python3 tests/m2/composite_profile_check.py
           alr -n exec -- python3 tests/m2/helper_check.py
+          alr -n exec -- python3 tests/m2/context_frontend_check.py
+          alr -n exec -- python3 tests/m5/context_check.py
+          alr -n exec -- python3 tests/m5/wire_context_check.py
+          alr -n exec -- python3 tests/m5/escrow_ledger.py
       - name: Verify signed spends on a disposable Conway network
         shell: bash
         run: |
