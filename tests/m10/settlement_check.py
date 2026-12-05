@@ -11,6 +11,16 @@ from target_check import (BUILTINS, Closure, Data, Evaluator, Inconclusive,
                           Pair, ScriptError, Split, Term, Unknown, constr, parse)
 
 
+class SettlementViolation(ValueError):
+    """A returning forbidden path or a true result from a rejection-only walker."""
+
+    def __init__(self, action, fault, reason):
+        self.action = action
+        self.fault = fault
+        self.reason = reason
+        super().__init__(f"escrow action {action}: {fault}: {reason}")
+
+
 @dataclass(eq=False)
 class SymbolicInteger:
     """An arbitrary integer. Only these ledger-implied relations are known."""
@@ -110,7 +120,7 @@ class SettlementEvaluator(Evaluator):
 
     def script_context(self):
         fields = [Unknown(f"TxInfo[{i}]") for i in range(16)]
-        if self.fault in ("payout", "otherScript"):
+        if self.fault in ("payout", "otherScript", "deadline"):
             fields[0] = Data("list", ListVariable("inputs", contains_other_script=self.fault == "otherScript"))
             fields[2] = Data("list", ListVariable("outputs"))
         fields[7] = constr(0, SymbolicBound("lower"), SymbolicBound("upper"))
@@ -181,8 +191,10 @@ class SettlementEvaluator(Evaluator):
                 result = self.term(fn.body, {**fn.environment, fn.parameter: items})
             finally:
                 self.active_frames.pop()
-            if type(result) is not bool or (false_only and result):
-                raise Inconclusive(f"{arg.kind} list failed its induction obligation")
+            if type(result) is not bool:
+                raise Inconclusive(f"{arg.kind} walker returned an unmodeled result type")
+            if false_only and result:
+                raise SettlementViolation(self.action, self.fault, f"{arg.kind} walker returned true")
             return result
         return super().apply(fn, arg)
 
@@ -265,6 +277,13 @@ class SettlementEvaluator(Evaluator):
         value = args[0]
         if name == "unConstrData" and isinstance(value, SymbolicBound):
             return self.bound(value.side).payload
+        if name == "headList" and isinstance(value, ListVariable):
+            # A direct projection of an empty list always errors. Otherwise
+            # its head may be any element admitted by the list domain. Losing
+            # aliasing with a separately traversed copy is an overapproximation.
+            if not value.contains_other_script and self.choice():
+                raise ScriptError()
+            return self.element(value.kind)
         if name == "headList" and isinstance(value, Cons):
             return value.head
         if name == "tailList" and isinstance(value, Cons):
@@ -315,12 +334,27 @@ def prove_case(program, action, fault):
             rejected += 1
             tails.update(evaluator.visited_tails)
         else:
-            raise Inconclusive(f"escrow action {action} can succeed with incorrect {fault}")
+            raise SettlementViolation(action, fault, "script returned in forbidden domain")
     required = {"payout": {"signers", "inputs", "outputs"}, "otherScript": {"signers", "inputs"},
                 "deadline": {"signers"}}.get(fault, set())
     if not required <= tails:
         raise Inconclusive(f"missing list induction for action {action} {fault}: {required-tails}")
     return rejected
+
+
+def check_mutation(program, action, fault, reason):
+    """Return evidence only for the named symbolic policy violation.
+
+    Inconclusive results (including checker limits and missing inductions)
+    propagate. The caller independently confirms the concrete CEK witness.
+    """
+    try:
+        prove_case(program, action, fault)
+    except SettlementViolation as violation:
+        if (violation.action, violation.fault, violation.reason) != (action, fault, reason):
+            raise ValueError(f"unexpected settlement mutation result: {violation}") from violation
+        return {"action": ("Release", "Refund")[action], "property": fault, "symbolicResult": reason}
+    raise ValueError(f"settlement proof accepted mutation for action {action} {fault}")
 
 
 def prove_settlement(decoded):

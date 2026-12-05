@@ -18,7 +18,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests/m10"))
-from settlement_check import prove_case, prove_settlement
+from settlement_check import check_mutation, prove_settlement
 from target_check import Inconclusive, parse, prove_unsigned_rejection
 sys.path.insert(0, str(ROOT / "tests/m5"))
 from context_check import Spend, apply_constants, context
@@ -134,6 +134,7 @@ def change_once(tree, name, before, after):
 
 
 def negative_controls(tree, work, original):
+    run(sys.executable, tree / "tests/m10/mutation_diagnostics_check.py", cwd=tree)
     original_body = (tree / BODY).read_bytes()
     change_once(tree, BODY, "and then Cardano.Contexts.Signed_By (Ctx, D.Buyer)", "and then True")
     # Fresh proof artifacts make the failure independent of incremental caches.
@@ -189,6 +190,12 @@ def negative_controls(tree, work, original):
         ("Allows another script input", lowerer, 'Is_Key : constant String := "[(builtin equalsInteger) inputTag " & Zero & "]";',
          "Is_Key : constant String := True_Term;", "otherScript", Spend(inputs="script-after")),
     ]
+    evidence = [{"mutation": "Weakened Ada authorization", "property": "authorization",
+                 "result": "GNATprove reports a failed named contract case"},
+                {"mutation": "Incorrect signer field", "property": "authorization",
+                 "result": "authorization checker encountered unmodeled operand of unListData"}]
+    reasons = {"payout": "outputs walker returned true", "deadline": "script returned in forbidden domain",
+               "otherScript": "inputs walker returned true"}
     for name, file, before, after, fault, spend in controls:
         witness(work, original, spend, accept=False)
         path = tree / file
@@ -199,12 +206,11 @@ def negative_controls(tree, work, original):
         _, _, broken = build(tree, work)
         path.write_bytes(preserved)
         witness(work, broken, spend, accept=True)
-        try:
-            prove_case(parse(broken), spend.action, fault)
-        except Inconclusive:
-            continue
-        raise ValueError(f"settlement proof accepted the mutation: {name}")
-    return ["Weakened Ada authorization", "Incorrect signer field"] + [row[0] for row in controls]
+        result = check_mutation(parse(broken), spend.action, fault, reasons[fault])
+        result.update(mutation=name, originalCEK="error", mutatedCEK="unit",
+                      witnessContextSha256=sha256(context(spend).encode("ascii")).hexdigest())
+        evidence.append(result)
+    return evidence
 
 
 def main():
@@ -259,7 +265,9 @@ def main():
                 "datum": "The parties differ and the deadline is positive."},
             "settlementDomain": "Canonical Conway V3 Spending contexts with a present escrow datum, arbitrary finite signer, input and output lists, and canonical ledger Value maps.",
             "settlementRejectedSymbolicPaths": settlement,
-            "negativeControlsChecked": args.negative_controls, "verifiedNegativeControls": controls,
+            "negativeControlsChecked": args.negative_controls,
+            "verifiedNegativeControls": [item["mutation"] for item in controls],
+            "negativeControlEvidence": controls,
         }
         print(json.dumps(report, sort_keys=True, indent=2))
 
