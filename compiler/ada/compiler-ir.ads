@@ -7,15 +7,16 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
 
 package Compiler.IR is
-   type Scalar_Type is (Int_Type, Bool_Type, Ledger_Type);
+   type Scalar_Type is (Int_Type, Bool_Type, Ledger_Type, Enum_Type);
    type Op_Kind is
-     (Int_Literal, Bool_Literal, Big_Literal, Variable,
+     (Int_Literal, Bool_Literal, Big_Literal, Enum_Literal, Variable,
       Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
       If_Op);
 
    --  Operands refer to earlier nodes. Zero denotes an absent operand.
-   --  Bool_Literal uses Value 0 or 1. Symbol indexes the bindings for
+   --  Bool_Literal uses Value 0 or 1. Enum_Literal uses its zero-based
+   --  position in the single supported enumeration. Symbol indexes the bindings for
    --  Variable, or the canonical decimal literal pool for Big_Literal.
    type Node is record
       Kind    : Op_Kind;
@@ -46,6 +47,8 @@ package Compiler.IR is
       --  A record datum occupies the first Datum_Fields parameter bindings
       --  in declaration order. Zero denotes an ordinary scalar signature.
       Datum_Fields : Natural := 0;
+      --  Number of literals in the program's enumeration; zero if absent.
+      Enum_Count  : Natural := 0;
       Result_Type : Scalar_Type := Int_Type;
       Root        : Natural := 0;
    end record;

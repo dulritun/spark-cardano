@@ -3,7 +3,6 @@
 # Abstract: Compare native Ada, raw UPLC and serialized spending decisions for a record datum.
 
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -11,17 +10,11 @@ from types import SimpleNamespace
 from context_examples import constr
 from oracle.evaluate import evaluate
 from payment_cases import AMOUNT, POLICY_CASES, WIRE_CASES, ledger_cases, record
+from uplc_tools import apply_constants, run
 
 TESTS = Path(__file__).resolve().parent
 FIXTURES = TESTS / "fixtures"
 PROJECT = TESTS / "contracts.gpr"
-
-
-def run(work, *args, source=None, check=True):
-    p = subprocess.run(args, cwd=work, input=source, capture_output=True, text=True)
-    if check and p.returncode:
-        raise RuntimeError(f"{args[0]} exited {p.returncode}\n{p.stdout}{p.stderr}")
-    return p
 
 
 def data_term(value):
@@ -35,13 +28,7 @@ def data_term(value):
 
 
 def apply_record(work, program, datum, requested):
-    first = work / "datum.uplc"
-    second = work / "requested.uplc"
-    first.write_text(f"(program 1.0.0 (con data ({data_term(datum)})))", encoding="ascii")
-    second.write_text(f"(program 1.0.0 (con integer {requested}))", encoding="ascii")
-    applied = run(work, "uplc", "apply", program, first, second, "--of", "textual")
-    return run(work, "uplc", "evaluate", "--if", "textual", "--builtin-semantics-variant", "G",
-               source=applied.stdout, check=False)
+    return apply_constants(work, program, f"data ({data_term(datum)})", f"integer {requested}")
 
 
 def check(work):

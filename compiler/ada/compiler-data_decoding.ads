@@ -18,8 +18,9 @@ package Compiler.Data_Decoding is
      (Value, Tag : String; Fields : Field_Names; Continuation : String) return String;
 
    --  Decode integer Data to Name in Continuation and enforce the Ada
-   --  signed 32-bit range when the component has type Integer.
+   --  signed 32-bit range when the component has type Integer. Enum_Type
+   --  decodes the integer position. The predicate checks its enumeration range.
    function Decode_Integer
      (Data, Name, Continuation : String; Typ : IR.Scalar_Type) return String
-     with Pre => Typ in IR.Int_Type | IR.Ledger_Type;
+     with Pre => Typ in IR.Int_Type | IR.Ledger_Type | IR.Enum_Type;
 end Compiler.Data_Decoding;

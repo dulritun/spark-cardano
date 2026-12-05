@@ -37,6 +37,30 @@ begin
       pragma Assert (not Well_Formed (Constant_Result, Formals, 3, 1, Bool_Type, Datum_Fields => 2));
    end;
 
+   declare
+      Actions : Node_Array :=
+        ((Kind => Variable, Typ => Enum_Type, Symbol => 2, others => <>),
+         (Kind => Enum_Literal, Typ => Enum_Type, Value => 1, others => <>),
+         (Kind => Eq_Op, Typ => Bool_Type, A => 1, B => 2, others => <>));
+      Formals : constant Binding_Array := ((Int_Type, 0), (Enum_Type, 0));
+      Constant_Result : constant Node_Array :=
+        (1 => (Kind => Bool_Literal, Typ => Bool_Type, Value => 1, others => <>));
+   begin
+      pragma Assert (Well_Formed (Actions, Formals, 2, 3, Bool_Type, Enum_Count => 2));
+      pragma Assert (not Well_Formed (Actions, Formals, 2, 3, Bool_Type, Enum_Count => 1));
+      pragma Assert (not Well_Formed (Constant_Result, Formals, 2, 1, Bool_Type));
+      Actions (2).Value := -1;
+      pragma Assert (not Well_Formed (Actions, Formals, 2, 3, Bool_Type, Enum_Count => 2));
+      Actions (2).Value := 0;
+      Actions (2).Typ := Int_Type;
+      pragma Assert (not Well_Formed (Actions, Formals, 2, 3, Bool_Type, Enum_Count => 2));
+      Actions (2).Kind := Int_Literal;
+      pragma Assert (not Well_Formed (Actions, Formals, 2, 3, Bool_Type, Enum_Count => 2));
+      Actions (2) := (Kind => Enum_Literal, Typ => Enum_Type, Value => 0, others => <>);
+      Actions (3) := (Kind => Add_Op, Typ => Enum_Type, A => 1, B => 2, others => <>);
+      pragma Assert (not Well_Formed (Actions, Formals, 2, 3, Enum_Type, Enum_Count => 2));
+   end;
+
    Nodes (1).Symbol := 2;  --  The local refers to itself through its initializer.
    pragma Assert (not Well_Formed (Nodes, Bindings, 1, 4, Int_Type));
    Nodes (1).Symbol := 3;  --  Unbound variable.
