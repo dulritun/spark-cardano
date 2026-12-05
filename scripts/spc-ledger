@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# File: spc-ledger
+# Abstract: Test generated transaction cases, shrink and replay failures, and
+#   measure compiled validators against a pinned offline Conway protocol.
+
+import argparse
+import json
+from pathlib import Path
+import random
+import runpy
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests/m2/oracle"))
+from evaluate import HISTORY_SHA, PROFILE_SHA, checked, evaluate
+
+
+def build(suite, script, suite_path):
+    purpose = suite.get("PURPOSE", "spend")
+    targets = {"spend": "plutus-v3-spending", "mint": "plutus-v3-minting"}
+    if purpose not in targets:
+        raise ValueError("PURPOSE must be 'spend' or 'mint'")
+    project = suite_path.parent / suite["PROJECT"]
+    cmd = [ROOT / "scripts/spc", "build", project, "--entry", suite["ENTRY"], "--target", targets[purpose]]
+    for parameter in suite.get("PARAMETERS", ()):
+        cmd += ["--param-bytes", parameter]
+    checked(*cmd, "-o", script)
+    info = {"entry": suite["ENTRY"], "purpose": purpose,
+            "scriptHash": checked("cardano-cli", "hash", "script", "--script-file", script),
+            "serializedBytes": len(bytes.fromhex(json.loads(script.read_bytes())["cborHex"])),
+            "protocolParametersSha256": PROFILE_SHA, "eraHistorySha256": HISTORY_SHA}
+    return info
+
+
+def measure(suite, sample, script, work):
+    tx = dict(suite["transaction"](sample))
+    expected = tx.pop("expected")
+    if expected not in ("accepted", "rejected"):
+        raise ValueError("transaction must specify expected as accepted or rejected")
+    purpose = suite.get("PURPOSE", "spend")
+    allowed = {"redeemer", "signers"} | ({"datum"} if purpose == "spend" else {"quantity", "asset_name"})
+    if not tx.keys() <= allowed:
+        raise ValueError(f"unknown {purpose} fixture fields: {sorted(tx.keys() - allowed)}")
+    if "redeemer" not in tx:
+        raise ValueError("transaction must provide a redeemer")
+    tx.setdefault("datum", None)
+    args = SimpleNamespace(envelope=script, purpose=purpose, steps=None, memory=None, **tx)
+    result = evaluate(args, work)
+    if result.get("reason") == "budget":
+        raise ValueError("script exceeded the pinned transaction budget")
+    return expected, result
+
+
+def minimize(sample, signature, alternatives, evaluate_sample):
+    # Only adopt a reduction that still demonstrates the same discrepancy.
+    # A visited set terminates cycles in an author's reduction relation.
+    fingerprint = lambda x: json.dumps(x, sort_keys=True, allow_nan=False)
+    seen = {fingerprint(sample)}
+    attempts = 0
+    while True:
+        for candidate in alternatives(sample):
+            attempts += 1
+            if attempts > 1000:
+                raise ValueError("shrinker exceeded 1000 attempts; check its reduction relation")
+            identity = fingerprint(candidate)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            expected, result = evaluate_sample(candidate)
+            if (expected, result["result"]) == signature:
+                sample = candidate
+                break
+        else:
+            return sample
+
+
+def test(options, suite, info, evaluate_sample):
+    if options.replay:
+        stored = json.loads(options.replay.read_bytes())
+        if (stored.get("entry"), stored.get("purpose")) != (info["entry"], info["purpose"]):
+            raise ValueError("replay belongs to a different entry or purpose")
+        cases = [("replay", stored["sample"])]
+    else:
+        rng = random.Random(options.seed)
+        examples = [("unit", x) for x in suite.get("EXAMPLES", ())]
+        cases = examples + [("generated", suite["generate"](rng)) for _ in range(options.cases)]
+    if not cases:
+        raise ValueError("test suite has no cases")
+    for index, (origin, sample) in enumerate(cases):
+        expected, result = evaluate_sample(sample)
+        if expected == result["result"]:
+            continue
+        signature = (expected, result["result"])
+        reduced = sample
+        if origin == "generated":
+            reduced = minimize(sample, signature, suite["shrink"], evaluate_sample)
+        return 1, {**info, "status": "failed", "origin": origin, "caseIndex": index,
+                   "seed": options.seed if origin == "generated" else None, "original": sample,
+                   "sample": reduced, "expected": expected, "actual": result["result"]}
+    return 0, {**info, "status": "passed", "cases": len(cases),
+               "seed": None if options.replay else options.seed}
+
+
+def bench(suite, info, evaluate_sample):
+    rows = []
+    for label, sample in suite["BENCHMARKS"].items():
+        expected, result = evaluate_sample(sample)
+        if expected != "accepted" or result["result"] != "accepted":
+            raise ValueError(f"benchmark {label!r} requires an accepted transaction and a measured budget")
+        rows.append({"name": label, "sample": sample, "steps": result["steps"], "memory": result["memory"]})
+    if not rows:
+        raise ValueError("benchmark suite has no workloads")
+    return 0, {**info, "benchmarks": rows}
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    modes = cli.add_subparsers(dest="mode", required=True)
+    runner = modes.add_parser("test", help="run examples and generated cases, or replay a saved failure")
+    runner.add_argument("suite", type=Path)
+    runner.add_argument("--seed", type=int, default=0)
+    runner.add_argument("--cases", type=int, default=24, help="number of generated cases, in addition to examples")
+    runner.add_argument("--replay", type=Path, help="JSON report from a previous failure")
+    modes.add_parser("bench", help="measure accepted workloads with the Conway cost model").add_argument(
+        "suite", type=Path)
+    options = cli.parse_args()
+    if options.mode == "test" and options.cases < 0:
+        cli.error("--cases must be nonnegative")
+    suite_path = options.suite.resolve()
+    suite = runpy.run_path(str(suite_path))
+    with tempfile.TemporaryDirectory(prefix="spc-ledger-") as directory:
+        work = Path(directory)
+        envelope = work / "validator.plutus"
+        info = build(suite, envelope, suite_path)
+        def evaluate_sample(sample):
+            return measure(suite, sample, envelope, work)
+        if options.mode == "test":
+            status, output = test(options, suite, info, evaluate_sample)
+        else:
+            status, output = bench(suite, info, evaluate_sample)
+        print(json.dumps(output, indent=2, allow_nan=False))
+        return status
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+        print(f"spc-ledger: {exc}", file=sys.stderr)
+        sys.exit(2)
