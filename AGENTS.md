@@ -32,6 +32,16 @@ For a compiler change, include a small input program and its expected result. Fo
 
 Identify the requirement a change implements before editing compiler behavior. Run the relevant tests and, for changes affecting SPARK contracts or proof obligations, run the proof controls. Report the commands used, their results, any unproved obligations, and any checks skipped. Limit proof claims to the properties and code actually verified.
 
+### Aiken comparison before merge
+
+For each PR that changes on-chain behavior, datum or redeemer encoding, or compiler lowering that can affect a validator, automatically run an independent Aiken comparison against the candidate commit. Extend the matching reference in the workspace’s `private/comparisons/` directory, or add one for a new feature. For changes with no effect on a validator, record “Aiken comparison not applicable” in the PR and give the reason.
+
+Build both validators from source. Pin the Aiken compiler, any libraries it uses, and the ledger evaluator and protocol profile. Express the same policy and intended on-chain encoding in both languages. Write down the expected outcome for each shared case before comparing results. Run both serialized scripts on equivalent transactions with the same datum, redeemer and relevant context. Cover successful paths, rejected actions, boundary values and malformed inputs affected by the change.
+
+Keep the reference source, rerun command and detailed results in the private comparison directory. In the PR, record the tested commit, tool versions, script hashes, case counts and any differences. Include script size, CPU and memory when evaluating a cost change. Investigate disagreements against the specified behavior. Document intentional differences with a regression case and rationale. Keep the PR open while an applicable comparison is pending or a difference is unexplained.
+
+The offline comparison can run alongside Daybreak Blue and Ubuntu CI. Run the signed local and public Preview stages in the order specified below.
+
 ### Automatic Daybreak Blue review after major milestones
 
 As soon as a major milestone is implemented, automatically launch a fresh Daybreak Blue sub-agent (`gpt-daybreak-blue-latest`) from the implementation chat for a read-only security scan and code review. The review can run in parallel with testing. Apply this rule to completed roadmap milestones and substantial features such as a new validator handler, on-chain data decoder, authorization rule, or change to compiler lowering that affects checked behavior.
