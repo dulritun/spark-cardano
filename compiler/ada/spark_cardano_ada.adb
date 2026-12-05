@@ -12,7 +12,9 @@ with Ada.Text_IO;
 with Compiler.Frontend;
 with Compiler.IR;
 with Compiler.Lowering;
+with Ada.Characters.Handling;
 with Compiler.Minting;
+with Compiler.Policy_Wrappers;
 with M2_Spending;
 
 --  The public driver supplies the snapshot that passed its GNAT legality check.
@@ -21,8 +23,13 @@ with M2_Spending;
 -----------------------
 procedure Spark_Cardano_Ada is
    Spec_Path : Unbounded_String;
-   type Target_Kind is (Raw_UPLC, Spending, Minting);
-   Target : Target_Kind := Raw_UPLC;
+   use Compiler.IR;
+   Target : Context_Kind := No_Context;
+   -----------------
+   -- Target_Name --
+   -----------------
+   function Target_Name (Kind : Context_Kind) return String is
+     ("--plutus-v3-" & Ada.Characters.Handling.To_Lower (Kind'Image));
    Parameters : Compiler.IR.Literal_Vectors.Vector;
 
    ----------
@@ -75,10 +82,15 @@ begin
       I : Positive := 2;
    begin
       while I <= Ada.Command_Line.Argument_Count loop
-         if Ada.Command_Line.Argument (I) = "--plutus-v3-spending" and then Target = Raw_UPLC then
-            Target := Spending;
-         elsif Ada.Command_Line.Argument (I) = "--plutus-v3-minting" and then Target = Raw_UPLC then
-            Target := Minting;
+         if Target = No_Context and then
+           (for some Kind in Spending .. Multi => Ada.Command_Line.Argument (I) = Target_Name (Kind))
+         then
+            for Kind in Spending .. Multi loop
+               if Ada.Command_Line.Argument (I) = Target_Name (Kind) then
+                  Target := Kind;
+                  exit;
+               end if;
+            end loop;
          elsif Ada.Command_Line.Argument (I) = "--param-bytes" and then I < Ada.Command_Line.Argument_Count then
             I := I + 1;
             Parameters.Append (To_Unbounded_String (Ada.Command_Line.Argument (I)));
@@ -107,14 +119,15 @@ begin
          Fail ("internal error: compiler generated invalid typed IR");
          return;
       end if;
-      if Target /= Minting and then not Parameters.Is_Empty then
+      if Target not in Policy_Context_Kind and then not Parameters.Is_Empty then
          Fail ("deployment parameters require the minting target");
          return;
       end if;
       case Target is
          when Minting => Ada.Text_IO.Put_Line (Compiler.Minting.Render (Unit, Parameters));
+         when Rewarding .. Multi => Ada.Text_IO.Put_Line (Compiler.Policy_Wrappers.Render (Unit, Target, Parameters));
          when Spending => Ada.Text_IO.Put_Line (M2_Spending.Render (Unit));
-         when Raw_UPLC => Ada.Text_IO.Put_Line (Compiler.Lowering.Render (Unit));
+         when No_Context => Ada.Text_IO.Put_Line (Compiler.Lowering.Render (Unit));
       end case;
    end;
 exception

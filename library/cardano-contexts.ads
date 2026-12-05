@@ -15,6 +15,13 @@ package Cardano.Contexts with SPARK_Mode is
    subtype POSIX_Time is Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer;
    type Spending_Context is private;
    type Minting_Context is private;
+   type Script_Purpose is (Minting, Spending, Rewarding, Certifying, Voting, Proposing);
+   type Policy_Context (Kind : Script_Purpose) is private;
+   subtype Multi_Context is Policy_Context;
+   subtype Rewarding_Context is Policy_Context (Rewarding);
+   subtype Certifying_Context is Policy_Context (Certifying);
+   subtype Voting_Context is Policy_Context (Voting);
+   subtype Proposing_Context is Policy_Context (Proposing);
 
    --  Test the required signer hashes in the transaction body. The ledger
    --  independently requires a valid witness from each listed signer.
@@ -23,6 +30,17 @@ package Cardano.Contexts with SPARK_Mode is
 
    function Signed_By (Ctx : Minting_Context; Key : Key_Hash) return Boolean
      with Global => null;
+
+   function Signed_By (Ctx : Policy_Context; Key : Key_Hash) return Boolean
+     with Global => null;
+   --  The V3 ScriptInfo discriminant (minting = 0 through proposing = 5).
+   function Purpose_Is (Ctx : Multi_Context; Tag : Integer) return Boolean with Global => null;
+   --  Select the withdrawal for the current script credential.
+   function Withdraws_Exactly (Ctx : Rewarding_Context; Lovelace : Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer) return Boolean with Global => null;
+   --  Compare the V3 TxCert, Voter or GovernanceAction constructor index.
+   function Certificate_Is (Ctx : Certifying_Context; Tag : Integer) return Boolean with Global => null;
+   function Voter_Is (Ctx : Voting_Context; Tag : Integer) return Boolean with Global => null;
+   function Proposal_Is (Ctx : Proposing_Context; Tag : Integer) return Boolean with Global => null;
 
    --  The mint entry for the executing policy must contain exactly this one
    --  name (up to 32 bytes) and signed nonzero quantity.
@@ -101,6 +119,10 @@ package Cardano.Contexts with SPARK_Mode is
         return Spending_Context;
       function For_Minting (Info : Transaction_Info; Own_Policy : Key_Hash)
         return Minting_Context;
+      function For_Policy
+        (Info : Transaction_Info; Kind : Script_Purpose; Variant : Natural := 0;
+         Withdrawal : Integers.Valid_Big_Integer := Integers.To_Big_Integer (0))
+         return Policy_Context;
    end Model;
 
 private
@@ -108,6 +130,11 @@ private
    type Spending_Context is record
       Info      : Model.Transaction_Info;
       Own_Input : Model.Output_Reference;
+   end record;
+   type Policy_Context (Kind : Script_Purpose) is record
+      Info       : Model.Transaction_Info;
+      Variant    : Natural;
+      Withdrawal : Model.Integers.Valid_Big_Integer;
    end record;
    type Minting_Context is record
       Info       : Model.Transaction_Info;

@@ -31,7 +31,8 @@ def script_envelope(program, target):
     return json.dumps({
         "type": "PlutusScriptV3",
         "description": {"plutus-v3-spending": "spark-cardano spending validator",
-                        "plutus-v3-minting": "spark-cardano minting policy"}[target],
+                        "plutus-v3-minting": "spark-cardano minting policy"}.get(
+                            target, "spark-cardano " + target.removeprefix("plutus-v3-") + " validator"),
         "cborHex": result.stdout.strip(),
     }, indent=2) + "\n"
 

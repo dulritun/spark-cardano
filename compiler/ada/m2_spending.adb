@@ -17,7 +17,7 @@ package body M2_Spending is
       use type Compiler.IR.Scalar_Type;
       use type Compiler.IR.Context_Kind;
    begin
-      if P.Context = Compiler.IR.Minting or else P.Result_Type /= Compiler.IR.Bool_Type
+      if P.Context in Compiler.IR.Policy_Context_Kind or else P.Result_Type /= Compiler.IR.Bool_Type
         or else (if P.Datum_Fields = 0 then P.Parameters /= 2
                  else P.Parameters - P.Datum_Fields /= 1)
         or else (P.Datum_Fields = 0 and then

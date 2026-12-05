@@ -16,6 +16,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_LIBRARY = ROOT / "library"
+POLICY_TARGETS = ('plutus-v3-minting', 'plutus-v3-rewarding', 'plutus-v3-certifying', 'plutus-v3-voting', 'plutus-v3-proposing', 'plutus-v3-multi')
 sys.path.insert(0, str(ROOT / "compiler"))
 
 
@@ -173,18 +174,18 @@ def main():
     cli.add_argument("-o", "--output", type=Path, help="output file (default: stdout)")
     cli.add_argument("--backend", choices=("ada", "python"), default="ada",
                      help="compiler implementation (default: ada)")
-    cli.add_argument("--target", choices=("uplc", "plutus-v3-spending", "plutus-v3-minting"), default="uplc",
+    cli.add_argument("--target", choices=("uplc", "plutus-v3-spending", *POLICY_TARGETS), default="uplc",
                      help="textual UPLC or a Plutus V3 script envelope (default: uplc)")
     cli.add_argument("--param-bytes", action="append", default=[], metavar="HEX",
-                     help="apply a 0–32 byte minting deployment parameter, in formal order")
+                     help="apply a 0–32 byte policy deployment parameter, in formal order")
     options = cli.parse_args(sys.argv[2:] if project_mode else sys.argv[1:])
     source_path = options.input
     entry = None
     try:
         if options.target != "uplc" and options.backend != "ada":
             raise ValueError(f"the Plutus V3 {options.target.rsplit('-', 1)[-1]} target requires the Ada backend")
-        if options.param_bytes and options.target != "plutus-v3-minting":
-            raise ValueError("--param-bytes requires --target plutus-v3-minting")
+        if options.param_bytes and options.target not in POLICY_TARGETS:
+            raise ValueError("--param-bytes requires --target plutus-v3-minting or another redeemer-only policy target")
         if project_mode:
             from gpr_project import resolve_entry
             entry = resolve_entry(options.input, options.entry)
