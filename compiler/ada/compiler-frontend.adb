@@ -426,7 +426,9 @@ package body Compiler.Frontend is
       begin
          Last_Byte_Width := -1;
          if Contexts_Selected or else (not Selected and then Qualified_Contexts) then
-            if Token = "spending_context" then
+            if Token = "minting_context" then
+               Fail (Current.First, "Minting_Context is only allowed as the final entry formal");
+            elsif Token = "spending_context" then
                Fail (Current.First, "Spending_Context is only allowed as the third entry formal");
             elsif Token = "posix_time" then
                Advance;
@@ -658,10 +660,11 @@ package body Compiler.Frontend is
       function Read_Context_Query (Pos : Positive) return Positive is
          Kind : Context_Query;
          Argument : Positive;
+         Quantity : Natural := 0;
          Parentheses : Natural := 0;
       begin
-         if not P.Has_Spending_Context then
-            Fail (Pos, "a ledger query requires a Spending_Context entry formal");
+         if P.Context = No_Context then
+            Fail (Pos, "a ledger query requires a ledger context entry formal");
          end if;
          if Token = "signed_by" then
             Kind := Signed_By_Op;
@@ -671,8 +674,13 @@ package body Compiler.Frontend is
             Kind := At_Or_After_Op;
          elsif Token = "pays_own_value_to" then
             Kind := Pays_Own_Value_To_Op;
+         elsif Token = "mints_exactly" then
+            Kind := Mints_Exactly_Op;
          else
             Fail (Current.First, "unknown Cardano.Contexts query");
+         end if;
+         if not Supports (P.Context, Kind) then
+            Fail (Pos, "query cannot use this script purpose");
          end if;
          Enter_Nesting (Pos);
          Advance;
@@ -683,7 +691,9 @@ package body Compiler.Frontend is
             Advance;
          end loop;
          if Context_Name /= Token then
-            Fail (Current.First, "expected the entry's Spending_Context formal '" & To_String (Context_Name) & "'");
+            Fail (Current.First, "expected the entry's " &
+              (if P.Context = Spending then "Spending_Context" else "Minting_Context") &
+              " formal '" & To_String (Context_Name) & "'");
          end if;
          Advance;
          for I in 1 .. Parentheses loop
@@ -692,14 +702,22 @@ package body Compiler.Frontend is
          Depth := Depth - Parentheses;
          Expect (",");
          Argument := Expression;
-         Require_Type (Argument,
-                       (if Kind in Signed_By_Op | Pays_Own_Value_To_Op then Bytes_Type else Ledger_Type), Pos);
-         if Kind in Signed_By_Op | Pays_Own_Value_To_Op and then not Schema.Uses_Context_Bytes then
-            Fail (Pos, "ledger key hashes require Cardano.Contexts.Bytes");
+         if Kind in Signed_By_Op | Pays_Own_Value_To_Op | Mints_Exactly_Op then
+            Require_Type (Argument, Bytes_Type, Pos);
+            if not Schema.Uses_Context_Bytes then
+               Fail (Pos, "ledger byte queries require Cardano.Contexts.Bytes");
+            end if;
+         else
+            Require_Type (Argument, Ledger_Type, Pos);
+         end if;
+         if Kind = Mints_Exactly_Op then
+            Expect (",");
+            Quantity := Expression;
+            Require_Type (Quantity, Ledger_Type, Pos);
          end if;
          Expect (")");
          Depth := Depth - 1;
-         return Append ((Kind => Kind, Typ => Bool_Type, A => Argument, others => <>));
+         return Append ((Kind => Kind, Typ => Bool_Type, A => Argument, B => Quantity, others => <>));
       end Read_Context_Query;
 
       --------------------
@@ -957,8 +975,9 @@ package body Compiler.Frontend is
             and then Datum_Name /= Word and then not Names.Contains (Word));
          Expr : Positive;
       begin
-         if Context_Name = Word and then P.Has_Spending_Context then
-            Fail (Pos, "Spending_Context can only be passed to a Cardano.Contexts query");
+         if Context_Name = Word and then P.Context /= No_Context then
+            Fail (Pos, (if P.Context = Minting then "Minting_Context" else "Spending_Context") &
+              " can only be passed to a Cardano.Contexts query");
          elsif not Qualified and then Qualified_Contexts then
             return Read_Context_Query (Pos);
          elsif Ledger_Name and then Word = "big_integer" and then Following_Token = "'" then
@@ -1644,8 +1663,8 @@ package body Compiler.Frontend is
          end if;
          Advance;
          loop
-            if P.Has_Spending_Context then
-               Fail (Current.First, "Spending_Context must be the last formal");
+            if P.Context /= No_Context then
+               Fail (Current.First, "a ledger context must be the last formal");
             end if;
             Group := Name_Group;
             if Token = "in" then
@@ -1664,7 +1683,16 @@ package body Compiler.Frontend is
                   Fail (Current.First, "Spending_Context must be the third entry formal, after datum and redeemer");
                end if;
                Context_Name := To_Unbounded_String (Text (Group.First_Element));
-               P.Has_Spending_Context := True;
+               P.Context := Spending;
+               Advance;
+            elsif Contexts_Selected and then Token = "minting_context" then
+               if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields /= 0
+                 or else P.Symbols.Is_Empty
+               then
+                  Fail (Current.First, "Minting_Context requires a redeemer before the final entry formal");
+               end if;
+               Context_Name := To_Unbounded_String (Text (Group.First_Element));
+               P.Context := Minting;
                Advance;
             elsif not Contexts_Selected and then Schema.Record_Names.Contains (Token) and then
               (Selected or else (Use_Schema and then Token not in "integer" | "boolean"))

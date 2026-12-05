@@ -13,11 +13,20 @@ package Compiler.IR is
       Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
       If_Op, Bytes_Length_Op, Seq_Op, Helper_Call,
-      Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op);
+      Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op, Mints_Exactly_Op);
 
-   --  Each query reads the spending entry's ledger context and its typed
-   --  argument in A. Contexts cannot be constructed from scalar expressions.
-   subtype Context_Query is Op_Kind range Signed_By_Op .. Pays_Own_Value_To_Op;
+   --  The ledger supplies the context. Mints_Exactly takes an asset name in A
+   --  and a signed ledger quantity in B; all other queries are unary.
+   subtype Context_Query is Op_Kind range Signed_By_Op .. Mints_Exactly_Op;
+   subtype Unary_Context_Query is Context_Query range Signed_By_Op .. Pays_Own_Value_To_Op;
+   type Context_Kind is (No_Context, Spending, Minting);
+
+   function Supports (Context : Context_Kind; Query : Context_Query) return Boolean is
+     (case Context is
+         when No_Context => False,
+         when Spending => Query in Unary_Context_Query,
+         when Minting => Query in Signed_By_Op | Mints_Exactly_Op)
+     with SPARK_Mode;
 
    --  Operands refer to earlier nodes. Zero denotes an absent operand.
    --  Bool_Literal uses Value 0 or 1. Enum_Literal uses its zero-based
@@ -93,9 +102,8 @@ package Compiler.IR is
       --  in declaration order. Zero denotes an ordinary scalar signature.
       Datum_Fields : Natural := 0;
       Layout      : Layout_Vectors.Vector;
-      --  The explicit final Spending_Context formal is supplied by the
-      --  ledger, separately from the datum/redeemer bindings in Parameters.
-      Has_Spending_Context : Boolean := False;
+      --  The ledger supplies the final opaque formal separately from Parameters.
+      Context : Context_Kind := No_Context;
    end record;
 
    function Valid (P : Program) return Boolean;

@@ -15,8 +15,9 @@ package body M2_Spending is
    ------------
    function Render (P : Compiler.IR.Program) return String is
       use type Compiler.IR.Scalar_Type;
+      use type Compiler.IR.Context_Kind;
    begin
-      if P.Result_Type /= Compiler.IR.Bool_Type
+      if P.Context = Compiler.IR.Minting or else P.Result_Type /= Compiler.IR.Bool_Type
         or else (if P.Datum_Fields = 0 then P.Parameters /= 2
                  else P.Parameters - P.Datum_Fields /= 1)
         or else (P.Datum_Fields = 0 and then
@@ -32,7 +33,7 @@ package body M2_Spending is
          --  The predicate's record formal decodes its own constructor. A
          --  scalar datum needs decoding from Data before predicate application.
          Datum_Arg : constant String := (if P.Datum_Fields = 0 then "datum" else "datumData");
-         Context_Arg : constant String := (if P.Has_Spending_Context then " context" else "");
+         Context_Arg : constant String := (if P.Context = Compiler.IR.Spending then " context" else "");
          Decision : constant String := Require
            ("[" & Compiler.Lowering.Render_Term (P) & " " & Datum_Arg & " redeemer" &
             Context_Arg & "]", "(con unit ())");

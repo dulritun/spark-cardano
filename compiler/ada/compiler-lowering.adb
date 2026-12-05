@@ -8,7 +8,7 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
 with Compiler.Composite_Data;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
-with Compiler.Spending_Context;
+with Compiler.Ledger_Context;
 
 package body Compiler.Lowering is
    use Compiler.IR;
@@ -131,7 +131,7 @@ package body Compiler.Lowering is
    function Unit_Term (P : Program; Numbers : Helper_Numbers) return String is
       Output : Unbounded_String;
       Parameter_Prefix : Unbounded_String;
-      Queries : Spending_Context.Query_Set := (others => False);
+      Queries : Ledger_Context.Query_Set := (others => False);
       Stack  : Piece_Vectors.Vector;
       Needs_Check : constant Boolean :=
         (for some N of P.Nodes =>
@@ -243,7 +243,11 @@ package body Compiler.Lowering is
                Unary ("[(builtin lengthOfByteString) ", N.A, "]");
             when Context_Query =>
                Queries (N.Kind) := True;
-               Unary ("[" & Spending_Context.Query_Name (N.Kind) & " ", N.A, "]");
+               if N.Kind = Mints_Exactly_Op then
+                  Binary ("[" & Ledger_Context.Query_Name (N.Kind) & " ", N.A, " ", N.B, "]");
+               else
+                  Unary ("[" & Ledger_Context.Query_Name (N.Kind) & " ", N.A, "]");
+               end if;
             when Seq_Op =>
                --  UPLC evaluates the strict argument before entering the body.
                Binary ("[(lam ignored ", N.B, ") ", N.A, "]");
@@ -335,7 +339,7 @@ package body Compiler.Lowering is
             Put ("[");
          end if;
          Put ("(lam " & Binder (I) & " ");
-         if P.Has_Spending_Context and then I = P.Parameters then
+         if P.Context /= No_Context and then I = P.Parameters then
             --  The ledger context follows the ordinary formals. Render the
             --  body first to discover precisely which query definitions it needs.
             Parameter_Prefix := Output;
@@ -350,8 +354,8 @@ package body Compiler.Lowering is
          Put ("]");
       end if;
       for I in reverse 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
-         if P.Has_Spending_Context and then I = P.Parameters then
-            Output := Parameter_Prefix & Spending_Context.With_Formal (Queries, To_String (Output));
+         if P.Context /= No_Context and then I = P.Parameters then
+            Output := Parameter_Prefix & Ledger_Context.With_Formal (P.Context, Queries, To_String (Output));
          end if;
          Put (")");
          if I <= P.Parameters and then P.Symbols (I).Typ = Enum_Type then
@@ -426,7 +430,7 @@ package body Compiler.Lowering is
       Root : constant Node := P.Nodes (P.Root);
    begin
       --  Retain the proved single-threshold lowering for precisely x + k.
-      if P.Datum_Fields = 0 and then P.Parameters = 1
+      if P.Context = No_Context and then P.Datum_Fields = 0 and then P.Parameters = 1
         and then P.Symbols.Last_Index = 1 and then Root.Kind = Add_Op
         and then Root.Typ = Int_Type
         and then P.Nodes (Root.A).Kind = Variable and then P.Nodes (Root.A).Symbol = 1

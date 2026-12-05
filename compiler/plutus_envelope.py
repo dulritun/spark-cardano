@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # File: plutus_envelope.py
-# Abstract: Encode a Plutus V3 spending script in a Cardano text envelope.
+# Abstract: Encode a Plutus V3 script in a Cardano text envelope.
 
 """Serialize the Ada compiler's V3 program with the pinned Plutus CLI."""
 
@@ -19,7 +19,7 @@ def pinned_uplc_version():
     return version
 
 
-def spending_envelope(program):
+def script_envelope(program, target):
     pinned_uplc_version()
     # The upstream hex format is ledger-serialized UPLC (CBOR-wrapped Flat).
     result = subprocess.run(
@@ -30,6 +30,11 @@ def spending_envelope(program):
         raise ValueError("Plutus V3 serialization failed\n" + result.stderr.rstrip())
     return json.dumps({
         "type": "PlutusScriptV3",
-        "description": "spark-cardano spending validator",
+        "description": {"plutus-v3-spending": "spark-cardano spending validator",
+                        "plutus-v3-minting": "spark-cardano minting policy"}[target],
         "cborHex": result.stdout.strip(),
     }, indent=2) + "\n"
+
+
+def spending_envelope(program):
+    return script_envelope(program, "plutus-v3-spending")

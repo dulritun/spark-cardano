@@ -157,3 +157,15 @@ alr -n exec -- python3 tests/m5/escrow_ledger.py
 The native/UPLC suite compares the policy on 25 transactions, including an exclusive upper bound exactly at the deadline, a missing signer, an incorrect recipient, a changed asset quantity and two script inputs claiming one payout. The wire suite exercises the serialized wrapper with malformed transaction data and checks how the payout query behaves under negation. The offline Conway suite evaluates the generated envelope with ledger-produced contexts, including distinct policies issuing tokens of the same name. [Native and UPLC cases](../tests/m5/context_check.py) · [Wire cases](../tests/m5/wire_context_check.py) · [Conway ledger cases](../tests/m5/escrow_ledger.py)
 
 The selected compiler proofs include an intermediate-representation invariant requiring an explicit context formal for a context query. The separate escrow source proof checks termination and run-time obligations under the Ada library's query interface. The differential and ledger tests exercise the implementations of those queries and the emitted bytes. In the signed network suite the ledger must reject a transaction listing the buyer without the matching key witness, and the script must reject a transaction authorized only by the seller. [Signed tests](../tests/m2/testnet/escrow.py)
+
+## M6 minting policies
+
+The `plutus-v3-minting` target applies the deployment’s byte-string parameters and decodes the redeemer and minting purpose from a Plutus V3 script context. The example authorizes the issuer to mint or burn exactly one unit of its configured asset name per transaction. [Policy](../examples/minting/issued_token.adb) · [Wrapper](../compiler/ada/compiler-minting.adb)
+
+```sh
+alr -n exec -- gnatprove -P examples/minting/minting.gpr -u issued_token.adb --mode=prove --level=1 --checks-as-errors=on
+alr -n exec -- python3 tests/m6/mint_context_check.py
+alr -n exec -- python3 tests/m6/mint_ledger.py
+```
+
+The source proof covers termination and run-time checks under the library query interface. The native Ada, raw UPLC and serialized-policy suite compares the same mint and burn decisions across all three execution paths. It also checks malformed wire data, strict purpose and redeemer decoding, deployment parameter widths and preservation of previous output after a rejected build. The offline Conway suite exercises a ledger-generated context, including unrelated policies and competing assets under the policy being tested. [Native and wire checks](../tests/m6/mint_context_check.py) · [Ledger checks](../tests/m6/mint_ledger.py)

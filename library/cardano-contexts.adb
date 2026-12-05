@@ -1,6 +1,6 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Cardano.Contexts (body)
---  Abstract: Evaluates spending queries against native Ada ledger values.
+--  Abstract: Evaluates spending and minting queries against native Ada ledger values.
 
 package body Cardano.Contexts with SPARK_Mode => Off is
    use Model;
@@ -25,6 +25,15 @@ package body Cardano.Contexts with SPARK_Mode => Off is
       begin
          return (Info, Own_Input);
       end For_Spending;
+
+      -----------------
+      -- For_Minting --
+      -----------------
+      function For_Minting (Info : Transaction_Info; Own_Policy : Key_Hash)
+        return Minting_Context is
+      begin
+         return (Info, Own_Policy);
+      end For_Minting;
    end Model;
 
    ---------------
@@ -34,6 +43,50 @@ package body Cardano.Contexts with SPARK_Mode => Off is
    begin
       return Ctx.Info.Required_Signers.Contains (Key);
    end Signed_By;
+
+   ---------------
+   -- Signed_By --
+   ---------------
+   function Signed_By (Ctx : Minting_Context; Key : Key_Hash) return Boolean is
+   begin
+      return Ctx.Info.Required_Signers.Contains (Key);
+   end Signed_By;
+
+   -------------------
+   -- Mints_Exactly --
+   -------------------
+   function Mints_Exactly
+     (Ctx : Minting_Context; Name : Bytes; Quantity : Integers.Valid_Big_Integer)
+      return Boolean
+   is
+      Found : Boolean := False;
+   begin
+      if Name'Length > 32 or else Quantity = 0 then
+         return False;
+      end if;
+      for Position in Ctx.Info.Mint.Iterate loop
+         declare
+            Asset : constant Asset_Id := Tokens.Key (Position);
+         begin
+            if Asset.Policy = Ctx.Own_Policy then
+               if Found or else Asset_Names.Length (Asset.Name) /= Name'Length
+                 or else Tokens.Element (Position) /= Quantity
+               then
+                  return False;
+               end if;
+               for I in Name'Range loop
+                  if Asset_Names.Element (Asset.Name, I - Name'First + 1) /=
+                    Character'Val (Name (I))
+                  then
+                     return False;
+                  end if;
+               end loop;
+               Found := True;
+            end if;
+         end;
+      end loop;
+      return Found;
+   end Mints_Exactly;
 
    ---------------------
    -- Before_Deadline --

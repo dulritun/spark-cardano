@@ -1,6 +1,6 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Cardano.Contexts (spec)
---  Abstract: Exposes the ledger-supplied spending context to Ada predicates
+--  Abstract: Exposes ledger-supplied spending and minting contexts to Ada predicates
 --    and supplies a typed transaction model for native execution.
 
 with Ada.Containers.Ordered_Maps;
@@ -14,11 +14,22 @@ package Cardano.Contexts with SPARK_Mode is
    subtype Key_Hash is Bytes (1 .. 28);
    subtype POSIX_Time is Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer;
    type Spending_Context is private;
+   type Minting_Context is private;
 
    --  Test the required signer hashes in the transaction body. The ledger
    --  independently requires a valid witness from each listed signer.
    function Signed_By (Ctx : Spending_Context; Key : Key_Hash) return Boolean
      with Global => null;
+
+   function Signed_By (Ctx : Minting_Context; Key : Key_Hash) return Boolean
+     with Global => null;
+
+   --  The mint entry for the executing policy must contain exactly this one
+   --  name (up to 32 bytes) and signed nonzero quantity.
+   function Mints_Exactly
+     (Ctx : Minting_Context; Name : Bytes;
+      Quantity : Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer)
+      return Boolean with Global => null;
 
    --  True when the upper endpoint is finite and excludes the deadline.
    function Before_Deadline (Ctx : Spending_Context; Deadline : POSIX_Time)
@@ -34,7 +45,7 @@ package Cardano.Contexts with SPARK_Mode is
      return Boolean with Global => null;
 
    --  Native clients can construct typed ledger values for differential tests.
-   --  The Plutus spending wrapper obtains these fields from the ledger.
+   --  Each Plutus wrapper obtains its context from the ledger.
    package Model with SPARK_Mode => Off is
       package Integers renames Ada.Numerics.Big_Numbers.Big_Integers;
       package Asset_Names is new Ada.Strings.Bounded.Generic_Bounded_Length (32);
@@ -79,6 +90,7 @@ package Cardano.Contexts with SPARK_Mode is
          end case;
       end record;
       type Transaction_Info is record
+         Mint             : Tokens.Map;
          Inputs           : Input_Lists.Vector;
          Outputs          : Output_Lists.Vector;
          Required_Signers : Key_Lists.Vector;
@@ -87,6 +99,8 @@ package Cardano.Contexts with SPARK_Mode is
       end record;
       function For_Spending (Info : Transaction_Info; Own_Input : Output_Reference)
         return Spending_Context;
+      function For_Minting (Info : Transaction_Info; Own_Policy : Key_Hash)
+        return Minting_Context;
    end Model;
 
 private
@@ -94,5 +108,9 @@ private
    type Spending_Context is record
       Info      : Model.Transaction_Info;
       Own_Input : Model.Output_Reference;
+   end record;
+   type Minting_Context is record
+      Info       : Model.Transaction_Info;
+      Own_Policy : Key_Hash;
    end record;
 end Cardano.Contexts;

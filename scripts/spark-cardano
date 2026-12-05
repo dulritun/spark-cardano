@@ -3,7 +3,7 @@
 # File: spark-cardano
 # Abstract: Compile an Ada source or project entry to UPLC or a Plutus V3 script.
 
-"""Compile an Ada/SPARK function to UPLC or a Plutus V3 spending script."""
+"""Compile an Ada/SPARK function to UPLC or a Plutus V3 spending or minting script."""
 
 import argparse
 import fcntl
@@ -89,7 +89,7 @@ def context_sources(source_path, source, schema_snapshot, project):
     return tuple(bundled.values())
 
 
-def compile_source(unit_filename, source, backend, target, schema_snapshot=None):
+def compile_source(unit_filename, source, backend, target, schema_snapshot=None, parameters=()):
     env = dict(os.environ, LC_ALL="C")
     version = subprocess.run(
         ["gnatmake", "--version"], env=env, capture_output=True, text=True, check=True
@@ -120,16 +120,18 @@ def compile_source(unit_filename, source, backend, target, schema_snapshot=None)
             command = [driver, snapshot]
             if schema_snapshot:
                 command.extend(["--schema-spec", schema])
-            if target == "plutus-v3-spending":
-                command.append("--plutus-v3-spending")
+            if target != "uplc":
+                command.append("--" + target)
+                for value in parameters:
+                    command.extend(["--param-bytes", value])
             compiled = subprocess.run(
                 command, env=env, capture_output=True, text=True
             )
             if compiled.returncode:
                 raise ValueError(compiled.stderr.strip() or "Ada compiler failed")
-            if target == "plutus-v3-spending":
-                from plutus_envelope import spending_envelope
-                return spending_envelope(compiled.stdout)
+            if target != "uplc":
+                from plutus_envelope import script_envelope
+                return script_envelope(compiled.stdout, target)
             return compiled.stdout
 
     from frontend import parse
@@ -171,14 +173,18 @@ def main():
     cli.add_argument("-o", "--output", type=Path, help="output file (default: stdout)")
     cli.add_argument("--backend", choices=("ada", "python"), default="ada",
                      help="compiler implementation (default: ada)")
-    cli.add_argument("--target", choices=("uplc", "plutus-v3-spending"), default="uplc",
-                     help="textual UPLC or a Plutus V3 spending script envelope (default: uplc)")
+    cli.add_argument("--target", choices=("uplc", "plutus-v3-spending", "plutus-v3-minting"), default="uplc",
+                     help="textual UPLC or a Plutus V3 script envelope (default: uplc)")
+    cli.add_argument("--param-bytes", action="append", default=[], metavar="HEX",
+                     help="apply a 0–32 byte minting deployment parameter, in formal order")
     options = cli.parse_args(sys.argv[2:] if project_mode else sys.argv[1:])
     source_path = options.input
     entry = None
     try:
-        if options.target == "plutus-v3-spending" and options.backend != "ada":
-            raise ValueError("the Plutus V3 spending target requires the Ada backend")
+        if options.target != "uplc" and options.backend != "ada":
+            raise ValueError(f"the Plutus V3 {options.target.rsplit('-', 1)[-1]} target requires the Ada backend")
+        if options.param_bytes and options.target != "plutus-v3-minting":
+            raise ValueError("--param-bytes requires --target plutus-v3-minting")
         if project_mode:
             from gpr_project import resolve_entry
             entry = resolve_entry(options.input, options.entry)
@@ -205,7 +211,7 @@ def main():
             if project_mode:
                 raise ValueError("output would overwrite a project input")
             raise ValueError("source and output must be different files")
-        program = compile_source(unit_filename, source, options.backend, options.target, schema_snapshot)
+        program = compile_source(unit_filename, source, options.backend, options.target, schema_snapshot, options.param_bytes)
         if options.output is None:
             sys.stdout.write(program)
         else:
