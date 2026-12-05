@@ -32,7 +32,8 @@ package body Compiler.Frontend is
          when Int_Type    => "integer",
          when Ledger_Type => "Big_Integer",
          when Enum_Type   => "enumeration",
-         when Bool_Type   => "boolean");
+         when Bool_Type   => "boolean",
+         when Bytes_Type  => "byte string");
 
    ----------------------
    -- Valid_Separators --
@@ -68,12 +69,35 @@ package body Compiler.Frontend is
    end record;
    package Arm_Vectors is new Ada.Containers.Vectors (Positive, Case_Arm);
 
+   type Component is record
+      Name      : Unbounded_String;
+      Typ       : Scalar_Type := Int_Type;
+      Width     : Byte_Width := -1;
+      Nested    : Natural := 0;  --  Index of an earlier record declaration.
+      When_Tag  : Integer := -1;
+   end record;
+   package Components is new Ada.Containers.Vectors (Positive, Component);
+
+   type Record_Schema is record
+      Discriminant : Unbounded_String;
+      Tag_Type     : Scalar_Type := Bool_Type;
+      Fields       : Components.Vector;
+   end record;
+   package Record_Schemas is new Ada.Containers.Vectors (Positive, Record_Schema);
+   package Width_Map is new Ada.Containers.Indefinite_Hashed_Maps
+     (Key_Type => String, Element_Type => Byte_Width, Hash => Ada.Strings.Hash,
+      Equivalent_Keys => "=");
+
    type Package_Schema is record
       Package_Name : Unbounded_String;
-      Record_Name  : Unbounded_String;
+      Helpers      : Helper_Vectors.Vector;
+      Helper_Names : Name_Map.Map;
       Enum_Name    : Unbounded_String;
       Positions    : Name_Map.Map;  --  Indexed from one, in declaration order.
-      Fields       : Binding_Vectors.Vector;
+      Record_Names : Name_Map.Map;
+      Records      : Record_Schemas.Vector;
+      Bytes_Name   : Unbounded_String;
+      Byte_Types   : Width_Map.Map;
    end record;
 
    ----------------
@@ -91,6 +115,9 @@ package body Compiler.Frontend is
       Max_Nesting : constant := 256;
       With_Ledger : Boolean := False;
       Use_Ledger  : Boolean := False;
+      With_Interfaces : Boolean := False;
+      Use_Interfaces  : Boolean := False;
+      Last_Byte_Width : Byte_Width := -1;
       With_Schema : Boolean := False;
       Use_Schema  : Boolean := False;
       Datum_Name  : Unbounded_String;
@@ -214,12 +241,24 @@ package body Compiler.Frontend is
                      With_Schema := True;
                   elsif Is_Type then
                      Expect (".");
-                     if Schema.Record_Name /= Token and then Schema.Enum_Name /= Token then
+                     if not Schema.Record_Names.Contains (Token) and then Schema.Enum_Name /= Token
+                       and then not Schema.Byte_Types.Contains (Token)
+                     then
                         Fail (Current.First, "unknown type in schema package");
                      end if;
                      Advance;
                   else
                      Use_Schema := True;
+                  end if;
+               elsif Token = "interfaces" then
+                  Advance;
+                  if Is_With then
+                     With_Interfaces := True;
+                  elsif Is_Type then
+                     Expect (".");
+                     Expect ("unsigned_8");
+                  else
+                     Use_Interfaces := True;
                   end if;
                else
                   Ledger_Package;
@@ -328,6 +367,7 @@ package body Compiler.Frontend is
          Qualified : Boolean := False;
          T : Scalar_Type;
       begin
+         Last_Byte_Width := -1;
          if not Selected and then Package_Prefix ("standard") then
             Advance;
             Expect (".");
@@ -347,10 +387,14 @@ package body Compiler.Frontend is
                       (Use_Schema and then Token not in "integer" | "boolean"))
          then
             T := Enum_Type;
+         elsif not Qualified and then Schema.Byte_Types.Contains (Token)
+           and then (Selected or else Is_Spec or else
+                      (Use_Schema and then Token not in "integer" | "boolean"))
+         then
+            Last_Byte_Width := Schema.Byte_Types.Element (Token);
+            T := Bytes_Type;
          elsif Selected then
-            Fail (Current.First, "expected enumeration type in scalar expression");
-         elsif Is_Spec and then Schema.Record_Name = Token then
-            Fail (Current.First, "nested record fields are unsupported");
+            Fail (Current.First, "expected scalar type in schema package");
          elsif (Use_Ledger or else Qualified) and then Token = "big_integer" then
             T := Ledger_Type;
          elsif not Qualified and then Token = "integer" then
@@ -369,7 +413,7 @@ package body Compiler.Frontend is
       ----------
       procedure Bind
         (Item : Span; T : Scalar_Type; Initializer : Natural := 0;
-         Selector : Unbounded_String := Null_Unbounded_String)
+         Selector : Unbounded_String := Null_Unbounded_String; Width : Byte_Width := -1)
       is
          Name : constant String := Text (Item) &
            (if Length (Selector) > 0 then "." & To_String (Selector) else "");
@@ -378,6 +422,12 @@ package body Compiler.Frontend is
             Fail (Item.First, "duplicate name '" & Name & "'");
          end if;
          P.Symbols.Append (Binding'(To_Unbounded_String (Name), T, Initializer));
+         if Width >= 0 then
+            while P.Byte_Widths.Last_Index < P.Symbols.Last_Index - 1 loop
+               P.Byte_Widths.Append (-1);
+            end loop;
+            P.Byte_Widths.Append (Width);
+         end if;
          Names.Insert (Name, P.Symbols.Last_Index);
       end Bind;
 
@@ -482,7 +532,7 @@ package body Compiler.Frontend is
                   N.Typ := T;
                   if N.Kind = Int_Literal then
                      N := Typed_Literal (Info, T);
-                  elsif N.Kind /= If_Op then
+                  elsif N.Kind not in If_Op | Seq_Op then
                      N := Typed_Arithmetic (N, Info.Origin.First);
                   end if;
                   P.Nodes.Replace_Element (I, N);
@@ -534,6 +584,69 @@ package body Compiler.Frontend is
       end Arithmetic;
 
       function Expression return Positive;
+      procedure Read_Helper_Spec;
+
+      --------------------
+      -- Visible_Helper --
+      --------------------
+      function Visible_Helper return Natural is
+         Lookahead : Positive := Cursor;
+         Member    : Span := Current;
+      begin
+         if Schema.Helpers.Is_Empty then
+            return 0;
+         elsif Schema_Prefix or else (Is_Spec and then Package_Prefix (To_String (Schema.Package_Name))) then
+            Compiler.Lexer.Next (Source, Lookahead, Member.First, Member.After);
+            Compiler.Lexer.Next (Source, Lookahead, Member.First, Member.After);
+         elsif not (Use_Schema or else Is_Spec) or else Names.Contains (Token)
+           or else Function_Name = Token or else Datum_Name = Token
+         then
+            return 0;
+         end if;
+         if Schema.Helper_Names.Contains (Text (Member)) then
+            return Schema.Helper_Names.Element (Text (Member));
+         end if;
+         return 0;
+      end Visible_Helper;
+
+      ----------------------
+      -- Read_Helper_Call --
+      ----------------------
+      function Read_Helper_Call (Target : Positive) return Positive is
+         H : Function_Code renames Schema.Helpers.Constant_Reference (Target).Element.Code;
+         Args : Argument_Vectors.Vector;
+         Pos : constant Positive := Current.First;
+         Before : Natural;
+      begin
+         Enter_Nesting (Pos);
+         if Token = Schema.Package_Name and then Following_Token = "." then
+            Advance;
+            Expect (".");
+         end if;
+         Advance;
+         if H.Parameters > 0 then
+            Expect ("(");
+            for I in 1 .. H.Parameters loop
+               if I > 1 then
+                  Expect (",");
+               end if;
+               declare
+                  Actual : constant Positive := Expression;
+               begin
+                  Require_Type (Actual, H.Symbols.Element (I).Typ, Pos);
+                  Args.Append (Actual);
+               end;
+            end loop;
+            Expect (")");
+         end if;
+         --  Nested calls have finished adding their own arguments.
+         Before := P.Arguments.Last_Index;
+         P.Arguments.Append_Vector (Args);
+         P.Calls.Append (Call_Site'(Target, Before, P.Arguments.Last_Index));
+         Depth := Depth - 1;
+         return Append ((Kind => Helper_Call, Typ => H.Result_Type,
+                         Symbol => P.Calls.Last_Index, others => <>));
+      end Read_Helper_Call;
 
       -------------------
       -- Read_Variable --
@@ -546,9 +659,11 @@ package body Compiler.Frontend is
             if Token /= "." then
                Fail (Pos, "a record datum requires a field selection");
             end if;
-            Advance;
-            Append (Name, "." & Token);
-            Advance;
+            while Token = "." loop
+               Advance;
+               Append (Name, "." & Token);
+               Advance;
+            end loop;
          end if;
          if not Names.Contains (To_String (Name)) then
             Fail (Pos, "unbound name '" & To_String (Name) & "'");
@@ -581,14 +696,37 @@ package body Compiler.Frontend is
          end;
       end Read_Enum_Position;
 
+      ---------------------------
+      -- Read_Boolean_Position --
+      ---------------------------
+      function Read_Boolean_Position return Positive is
+         Pos : constant Positive := Current.First;
+         Value : Positive;
+      begin
+         if Package_Prefix ("standard") then
+            Advance;
+            Expect (".");
+         end if;
+         if Token = "false" then
+            Value := 1;
+         elsif Token = "true" then
+            Value := 2;
+         else
+            Fail (Pos, "expected a Boolean case choice");
+         end if;
+         Advance;
+         return Value;
+      end Read_Boolean_Position;
+
       ---------------------
       -- Case_Expression --
       ---------------------
       function Case_Expression return Positive is
          Pos : constant Positive := Current.First;
          Arms : Arm_Vectors.Vector;
-         Seen : array (1 .. P.Enum_Count) of Boolean := (others => False);
-         Covered : Natural := 0;
+         Seen : array (1 .. Natural'Max (2, P.Enum_Count)) of Boolean := (others => False);
+         Choice_Type : Scalar_Type;
+         Count, Covered : Natural := 0;
          Selector, Result : Positive;
          Default_Arm : Boolean := False;
          Fixed_Type : Boolean := False;
@@ -598,10 +736,13 @@ package body Compiler.Frontend is
          Enter_Nesting (Pos);
          Expect ("case");
          Selector := Expression;
-         Require_Type (Selector, Enum_Type, Pos);
-         if P.Nodes.Element (Selector).Kind not in Variable | Enum_Literal then
-            Fail (Pos, "case selector must be an enumeration variable or literal");
+         Choice_Type := P.Nodes.Element (Selector).Typ;
+         if Choice_Type not in Enum_Type | Bool_Type or else
+           P.Nodes.Element (Selector).Kind not in Variable | Enum_Literal | Bool_Literal
+         then
+            Fail (Pos, "case selector must be a Boolean or enumeration variable or literal");
          end if;
+         Count := (if Choice_Type = Bool_Type then 2 else P.Enum_Count);
          Expect ("is");
          loop
             Expect ("when");
@@ -614,13 +755,15 @@ package body Compiler.Frontend is
                   Advance;
                else
                   loop
-                     Choice := Read_Enum_Position;
+                     Choice := (if Choice_Type = Bool_Type then Read_Boolean_Position
+                                else Read_Enum_Position);
                      if Seen (Choice) then
                         Fail (Pos, "duplicate enumeration case choice");
                      end if;
                      Seen (Choice) := True;
                      Covered := Covered + 1;
-                     Literal := Append ((Kind => Enum_Literal, Typ => Enum_Type,
+                     Literal := Append ((Kind => (if Choice_Type = Bool_Type then Bool_Literal
+                                                  else Enum_Literal), Typ => Choice_Type,
                                          Value => Choice - 1, others => <>));
                      Equal := Append ((Kind => Eq_Op, Typ => Bool_Type,
                                        A => Selector, B => Literal, others => <>));
@@ -654,7 +797,7 @@ package body Compiler.Frontend is
             end if;
             Advance;
          end loop;
-         if not Default_Arm and then Covered /= P.Enum_Count then
+         if not Default_Arm and then Covered /= Count then
             Fail (Pos, "missing enumeration case choice");
          end if;
          if Fixed_Type then
@@ -666,6 +809,12 @@ package body Compiler.Frontend is
          --  The selector is already a valid enumeration value. Exhaustiveness
          --  makes the last arm unconditional. Only the selected arm executes.
          Result := Arms.Last_Element.Result;
+         if Arms.Last_Index = 1 and then not P.Layout.Is_Empty then
+            --  A nested discriminant can inhabit only one arm of its parent.
+            --  Ada still evaluates the selector in a single-arm case.
+            Result := Append ((Kind => Seq_Op, Typ => P.Nodes.Element (Result).Typ,
+                               A => Selector, B => Result, others => <>), First => First);
+         end if;
          for I in reverse 1 .. Arms.Last_Index - 1 loop
             declare
                Item : constant Case_Arm := Arms.Element (I);
@@ -684,6 +833,7 @@ package body Compiler.Frontend is
       -------------
       function Primary return Positive is
          Qualified : constant Boolean := Qualified_Ledger;
+         Helper : constant Natural := (if Qualified then 0 else Visible_Helper);
          Word : constant String := Token;
          Pos : constant Positive := Current.First;
          Ledger_Name : constant Boolean := Qualified or else
@@ -730,6 +880,8 @@ package body Compiler.Frontend is
             return Expr;
          elsif Word = "case" then
             return Case_Expression;
+         elsif Helper /= 0 then
+            return Read_Helper_Call (Helper);
          elsif Package_Prefix ("standard") then
             Advance;
             Expect (".");
@@ -764,6 +916,12 @@ package body Compiler.Frontend is
                Id : constant Positive := Read_Variable (Word, Pos);
                B : constant Binding := P.Symbols.Element (Id);
             begin
+               if Token = "'" and then B.Typ = Bytes_Type then
+                  Advance;
+                  Expect ("length");
+                  Expr := Append ((Kind => Variable, Typ => Bytes_Type, Symbol => Id, others => <>));
+                  return Append ((Kind => Bytes_Length_Op, Typ => Int_Type, A => Expr, others => <>));
+               end if;
                if B.Initializer /= 0 and then
                  P.Nodes.Element (B.Initializer).Kind = Int_Literal
                then
@@ -967,12 +1125,269 @@ package body Compiler.Frontend is
          end if;
       end Returning_Statement;
 
+      ----------------
+      -- Byte_Range --
+      ----------------
+      function Byte_Range return Byte_Width is
+         Bound : Compiler.Arithmetic.Checked_Integer;
+      begin
+         Expect ("1");
+         Expect ("..");
+         Bound := Compiler.Lexer.Decimal (Token, False);
+         if not Bound.Valid then
+            Fail (Current.First, "expected a nonnegative static byte length");
+         end if;
+         Advance;
+         return Bound.Value;
+      end Byte_Range;
+
+      ----------------
+      -- Byte_Array --
+      ----------------
+      procedure Byte_Array (Name : Unbounded_String) is
+         Width : Byte_Width := -1;
+      begin
+         if Length (Schema.Bytes_Name) /= 0 then
+            Fail (Current.First, "only one byte array type is supported");
+         end if;
+         Expect ("array");
+         Expect ("(");
+         if Token = "1" then
+            Width := Byte_Range;
+         else
+            if Token = "standard" then
+               Advance;
+               Expect (".");
+            elsif Schema.Enum_Name = "positive" or else Schema.Record_Names.Contains ("positive") then
+               Fail (Current.First, "byte arrays require Standard.Positive indexes");
+            end if;
+            Expect ("positive");
+            Expect ("range");
+            if Token = "<>" then
+               Advance;
+            else
+               Width := Byte_Range;
+            end if;
+         end if;
+         Expect (")");
+         Expect ("of");
+         if With_Interfaces and then Token = "interfaces" then
+            Advance;
+            Expect (".");
+         elsif not Use_Interfaces or else Schema.Enum_Name = "unsigned_8"
+           or else Schema.Record_Names.Contains ("unsigned_8")
+           or else Schema.Byte_Types.Contains ("unsigned_8")
+         then
+            Fail (Current.First, "byte arrays require Interfaces.Unsigned_8 elements");
+         end if;
+         Expect ("unsigned_8");
+         Schema.Bytes_Name := Name;
+         Schema.Byte_Types.Insert (To_String (Name), Width);
+      end Byte_Array;
+
+      ------------------
+      -- Byte_Subtype --
+      ------------------
+      procedure Byte_Subtype is
+         Item : Span;
+         Width : Byte_Width;
+      begin
+         Expect ("subtype");
+         Item := New_Name;
+         Expect ("is");
+         if Schema.Bytes_Name /= Token or else not Schema.Byte_Types.Contains (Token)
+           or else Schema.Byte_Types.Element (Token) /= -1
+         then
+            Fail (Current.First, "expected an unconstrained byte array type");
+         end if;
+         Advance;
+         Expect ("(");
+         Width := Byte_Range;
+         Expect (")");
+         Schema.Byte_Types.Insert (Text (Item), Width);
+      end Byte_Subtype;
+
+      ----------------------
+      -- Read_Enumeration --
+      ----------------------
+      procedure Read_Enumeration (Name : Unbounded_String) is
+      begin
+         if Length (Schema.Enum_Name) /= 0 then
+            Fail (Current.First, "only one enumeration type is supported");
+         end if;
+         Schema.Enum_Name := Name;
+         Expect ("(");
+         loop
+            declare
+               Item : constant Span := New_Name;
+               Word : constant String := Text (Item);
+            begin
+               if Schema.Positions.Contains (Word) then
+                  Fail (Item.First, "duplicate enumeration literal '" & Word & "'");
+               end if;
+               Schema.Positions.Insert (Word, Natural (Schema.Positions.Length) + 1);
+            end;
+            exit when Token /= ",";
+            Advance;
+         end loop;
+         Expect (")");
+      end Read_Enumeration;
+
+      -----------------
+      -- Variant_Tag --
+      -----------------
+      function Variant_Tag (T : Scalar_Type) return Natural is
+         Tag : Natural;
+      begin
+         if T = Enum_Type and then Schema.Positions.Contains (Token) then
+            Tag := Schema.Positions.Element (Token) - 1;
+         elsif T = Bool_Type and then Token in "false" | "true" then
+            Tag := Boolean'Pos (Token = "true");
+         else
+            Fail (Current.First, "expected a literal of the discriminant type");
+         end if;
+         Advance;
+         return Tag;
+      end Variant_Tag;
+
+      -----------------
+      -- Read_Record --
+      -----------------
+      procedure Read_Record (Name : Unbounded_String) is
+         Def : Record_Schema;
+         Names_Seen : Name_Map.Map;
+
+         --------------------
+         -- Component_List --
+         --------------------
+         procedure Component_List (Tag : Integer) is
+         begin
+            while Is_Identifier (Token) loop
+               declare
+                  Group : constant Spans.Vector := Name_Group;
+                  C : Component := (When_Tag => Tag, others => <>);
+               begin
+                  if Schema.Record_Names.Contains (Token) then
+                     C.Nested := Schema.Record_Names.Element (Token);
+                     Advance;
+                  else
+                     C.Typ := Read_Type;
+                     C.Width := Last_Byte_Width;
+                     if C.Typ not in Int_Type | Ledger_Type | Bytes_Type then
+                        Fail (Group.First_Element.First,
+                              "record fields must be Integer or Big_Integer, byte strings, or records");
+                     end if;
+                     if C.Typ = Bytes_Type and then C.Width < 0 then
+                        Fail (Group.First_Element.First, "byte array components need a fixed-length subtype");
+                     end if;
+                  end if;
+                  Expect (";");
+                  for Item of Group loop
+                     if Names_Seen.Contains (Text (Item)) then
+                        Fail (Item.First, "duplicate record component");
+                     end if;
+                     Names_Seen.Insert (Text (Item), 1);
+                     C.Name := To_Unbounded_String (Text (Item));
+                     Def.Fields.Append (C);
+                  end loop;
+               end;
+            end loop;
+         end Component_List;
+      begin
+         if Token = "(" then
+            Advance;
+            Def.Discriminant := To_Unbounded_String (Text (New_Name));
+            Names_Seen.Insert (To_String (Def.Discriminant), 1);
+            Expect (":");
+            Def.Tag_Type := Read_Type;
+            if Def.Tag_Type not in Bool_Type | Enum_Type then
+               Fail (Current.First, "a discriminant must be Boolean or an enumeration");
+            end if;
+            if Token = ":=" then
+               Advance;
+               declare
+                  Default_Tag : constant Natural := Variant_Tag (Def.Tag_Type);
+                  pragma Unreferenced (Default_Tag);
+               begin
+                  null;
+               end;
+            end if;
+            Expect (")");
+         end if;
+         Expect ("is");
+         Expect ("record");
+         Component_List (-1);
+         if Length (Def.Discriminant) /= 0 then
+            Expect ("case");
+            Expect (To_String (Def.Discriminant));
+            Expect ("is");
+            declare
+               Count : constant Positive := (if Def.Tag_Type = Bool_Type then 2
+                                             else Natural (Schema.Positions.Length));
+               Covered : array (0 .. Count - 1) of Boolean := (others => False);
+               Tag : Natural;
+            begin
+               while Token = "when" loop
+                  Advance;
+                  if Token = "others" then
+                     Advance;
+                     Expect ("=>");
+                     if Token = "null" then
+                        Advance;
+                        Expect (";");
+                     else
+                        declare
+                           Missing : Natural := 0;
+                        begin
+                           Tag := 0;
+                           for I in Covered'Range loop
+                              if not Covered (I) then
+                                 Missing := Missing + 1;
+                                 Tag := I;
+                              end if;
+                           end loop;
+                           if Missing /= 1 then
+                              Fail (Current.First, "a variant field requires a single constructor tag");
+                           end if;
+                           Component_List (Tag);
+                        end;
+                     end if;
+                     Covered := (others => True);
+                     exit;
+                  end if;
+                  Tag := Variant_Tag (Def.Tag_Type);
+                  if Covered (Tag) then
+                     Fail (Current.First, "duplicate variant alternative");
+                  end if;
+                  Covered (Tag) := True;
+                  Expect ("=>");
+                  if Token = "null" then
+                     Advance;
+                     Expect (";");
+                  else
+                     Component_List (Tag);
+                  end if;
+               end loop;
+               if (for some Present of Covered => not Present) then
+                  Fail (Current.First, "missing variant alternative");
+               end if;
+            end;
+            Expect ("end");
+            Expect ("case");
+            Expect (";");
+         elsif Def.Fields.Is_Empty then
+            Fail (Current.First, "a record datum needs at least one field");
+         end if;
+         Expect ("end");
+         Expect ("record");
+         Schema.Records.Append (Def);
+         Schema.Record_Names.Insert (To_String (Name), Schema.Records.Last_Index);
+      end Read_Record;
+
       -----------------
       -- Read_Schema --
       -----------------
       procedure Read_Schema is
-         Group : Spans.Vector;
-         T : Scalar_Type;
       begin
          Expect ("package");
          Schema.Package_Name := To_Unbounded_String (Text (New_Name));
@@ -985,62 +1400,30 @@ package body Compiler.Frontend is
          end if;
          Expect ("is");
          Read_Contexts;
-         loop
-            Expect ("type");
-            declare
-               Name : constant Unbounded_String := To_Unbounded_String (Text (New_Name));
-            begin
-               Expect ("is");
-               if Token = "(" then
-                  if Length (Schema.Enum_Name) /= 0 then
-                     Fail (Current.First, "only one enumeration type is supported");
-                  end if;
-                  Schema.Enum_Name := Name;
-                  Advance;
-                  loop
-                     declare
-                        Item : constant Span := New_Name;
-                        Word : constant String := Text (Item);
-                     begin
-                        if Schema.Positions.Contains (Word) then
-                           Fail (Item.First, "duplicate enumeration literal '" & Word & "'");
-                        end if;
-                        Schema.Positions.Insert (Word, Natural (Schema.Positions.Length) + 1);
-                     end;
-                     exit when Token /= ",";
+         while Token in "type" | "subtype" loop
+            if Token = "subtype" then
+               Byte_Subtype;
+            else
+               Advance;
+               declare
+                  Name : constant Unbounded_String := To_Unbounded_String (Text (New_Name));
+               begin
+                  if Token = "is" and then Following_Token in "(" | "array" then
                      Advance;
-                  end loop;
-                  Expect (")");
-               else
-                  Expect ("record");
-                  if Length (Schema.Record_Name) /= 0 then
-                     Fail (Current.First, "only one record datum type is supported");
-                  end if;
-                  Schema.Record_Name := Name;
-                  while Token /= "end" loop
-                     Group := Name_Group;
-                     T := Read_Type;
-                     if T not in Int_Type | Ledger_Type then
-                        Fail (Group.First_Element.First,
-                              "record fields must be Integer or Big_Integer");
+                     if Token = "array" then
+                        Byte_Array (Name);
+                     else
+                        Read_Enumeration (Name);
                      end if;
-                     Expect (";");
-                     for Item of Group loop
-                        Bind (Item, T);
-                     end loop;
-                  end loop;
-                  if P.Symbols.Is_Empty then
-                     Fail (Current.First, "a record datum needs at least one integer field");
+                  else
+                     Read_Record (Name);
                   end if;
-                  --  Keep all components in declaration order, including unused fields.
-                  Binding_Vectors.Move (Schema.Fields, P.Symbols);
-                  Names.Clear;
-                  Expect ("end");
-                  Expect ("record");
-               end if;
-            end;
+               end;
+            end if;
             Expect (";");
-            exit when Token /= "type";
+         end loop;
+         while Token = "function" loop
+            Read_Helper_Spec;
          end loop;
          Expect ("end");
          if Token /= ";" then
@@ -1051,6 +1434,71 @@ package body Compiler.Frontend is
             Fail (Current.First, "unexpected text after schema package");
          end if;
       end Read_Schema;
+
+      -----------------
+      -- Bind_Record --
+      -----------------
+      procedure Bind_Record (Formal : Span; Def_Id : Positive) is
+         --  Expanding nested types makes each scalar selector a distinct IR
+         --  binding. Bound both depth and size before duplicating shared types.
+         Max_Layout_Nodes : constant := 1_024;
+         Max_Layout_Depth : constant := 32;
+
+         ----------------
+         -- Add_Record --
+         ----------------
+         procedure Add_Record
+           (Id : Positive; Prefix : Unbounded_String; Parent : Natural;
+            Tag : Integer; Level : Positive)
+         is
+            Def : Record_Schema renames Schema.Records.Constant_Reference (Id).Element.all;
+            Slot : constant Positive := P.Layout.Last_Index + 1;
+            Item : Layout_Node := (Kind => Record_Field, Parent => Parent,
+                                   When_Tag => Tag, Symbol => 0);
+         begin
+            if Level > Max_Layout_Depth or else Slot > Max_Layout_Nodes then
+               Fail (Formal.First, "expanded record exceeds the compiler layout limit");
+            end if;
+            if Length (Def.Discriminant) /= 0 then
+               Bind (Formal, Def.Tag_Type, Selector => Prefix & Def.Discriminant);
+               Item.Kind := Variant_Field;
+               Item.Symbol := P.Symbols.Last_Index;
+            end if;
+            P.Layout.Append (Item);
+            for Field of Def.Fields loop
+               declare
+                  Path : constant Unbounded_String := Prefix & Field.Name;
+               begin
+                  if Field.Nested /= 0 then
+                     Add_Record (Field.Nested, Path & ".", Slot, Field.When_Tag, Level + 1);
+                  else
+                     if P.Layout.Last_Index = Max_Layout_Nodes then
+                        Fail (Formal.First, "expanded record exceeds the compiler layout limit");
+                     end if;
+                     Bind (Formal, Field.Typ, Selector => Path, Width => Field.Width);
+                     P.Layout.Append (Layout_Node'(Kind => Scalar_Field, Parent => Slot,
+                                      When_Tag => Field.When_Tag, Symbol => P.Symbols.Last_Index));
+                  end if;
+               end;
+            end loop;
+         end Add_Record;
+
+         Def : Record_Schema renames Schema.Records.Constant_Reference (Def_Id).Element.all;
+      begin
+         Datum_Name := To_Unbounded_String (Text (Formal));
+         if Length (Def.Discriminant) = 0 and then
+           (for all F of Def.Fields => F.Nested = 0 and then F.Typ in Int_Type | Ledger_Type)
+         then
+            --  Preserve the calling convention and serialized bytes for the
+            --  original flat integer-record profile.
+            for Field of Def.Fields loop
+               Bind (Formal, Field.Typ, Selector => Field.Name);
+            end loop;
+         else
+            Add_Record (Def_Id, Null_Unbounded_String, 0, -1, 1);
+         end if;
+         P.Datum_Fields := P.Symbols.Last_Index;
+      end Bind_Record;
 
       ----------------
       -- Parameters --
@@ -1073,22 +1521,18 @@ package body Compiler.Frontend is
             if Selected then
                Read_Schema_Member;
             end if;
-            if Schema.Record_Name = Token and then
+            if Schema.Record_Names.Contains (Token) and then
               (Selected or else (Use_Schema and then Token not in "integer" | "boolean"))
             then
                if not P.Symbols.Is_Empty or else Group.Last_Index /= 1 then
                   Fail (Current.First, "a record datum must be the first parameter on its own");
                end if;
+               Bind_Record (Group.First_Element, Schema.Record_Names.Element (Token));
                Advance;
-               Datum_Name := To_Unbounded_String (Text (Group.First_Element));
-               for Field of Schema.Fields loop
-                  Bind (Group.First_Element, Field.Typ, Selector => Field.Name);
-               end loop;
-               P.Datum_Fields := P.Symbols.Last_Index;
             else
                T := Read_Type (Already_Selected => Selected);
                for Item of Group loop
-                  Bind (Item, T);
+                  Bind (Item, T, Width => Last_Byte_Width);
                end loop;
             end if;
             exit when Token /= ";";
@@ -1104,6 +1548,7 @@ package body Compiler.Frontend is
       procedure Declarations is
          Item : Span;
          T : Scalar_Type;
+         Width : Byte_Width;
          Pos, Initializer : Positive;
       begin
          while Token /= "begin" loop
@@ -1111,14 +1556,63 @@ package body Compiler.Frontend is
             Expect (":");
             Expect ("constant");
             T := Read_Type;
+            Width := Last_Byte_Width;
             Expect (":=");
             Pos := Current.First;
             Initializer := Expression;
             Require_Type (Initializer, T, Pos);
             Expect (";");
-            Bind (Item, T, Initializer);
+            Bind (Item, T, Initializer, Width => Width);
          end loop;
       end Declarations;
+
+      ----------------------
+      -- Read_Helper_Spec --
+      ----------------------
+      procedure Read_Helper_Spec is
+         Start : constant Positive := Current.First;
+         Name : Unbounded_String;
+      begin
+         Expect ("function");
+         Name := To_Unbounded_String (Text (New_Name));
+         if Schema.Helper_Names.Contains (To_String (Name)) or else
+           Schema.Positions.Contains (To_String (Name)) or else
+           To_String (Name) in "true" | "false" | "integer" | "boolean" |
+             "big_integer" | "to_integer" | "to_big_integer"
+         then
+            Fail (Start, "overloaded or predefined helper names are unsupported");
+         end if;
+         P := (others => <>);
+         Contexts.Clear;
+         Names.Clear;
+         Function_Name := Name;
+         Parameters;
+         for Formal of P.Symbols loop
+            if Formal.Typ not in Int_Type | Bool_Type | Ledger_Type or else
+              To_String (Formal.Name) in "true" | "false" | "integer" | "boolean"
+            then
+               Fail (Start, "helper formals require scalar numeric or Boolean types and unshadowed names");
+            end if;
+         end loop;
+         if P.Datum_Fields /= 0 then
+            Fail (Start, "a helper formal must be a scalar");
+         end if;
+         Expect ("return");
+         P.Result_Type := Read_Type;
+         if P.Result_Type not in Int_Type | Bool_Type | Ledger_Type then
+            Fail (Start, "a helper result must be Integer, Big_Integer or Boolean");
+         end if;
+         Expect ("is");
+         Expect ("(");
+         P.Root := Expression;
+         Require_Type (P.Root, P.Result_Type, Start);
+         Expect (")");
+         Expect (";");
+         Schema.Helpers.Append (Helper_Definition'(Name, Function_Code (P)));
+         Schema.Helper_Names.Insert (To_String (Name), Schema.Helpers.Last_Index);
+         Function_Name := Null_Unbounded_String;
+         Names.Clear;
+      end Read_Helper_Spec;
    begin
       P := (others => <>);
       if Source'First /= 1 or else Source'Last not in 0 .. Positive'Last - 1 then
@@ -1148,6 +1642,7 @@ package body Compiler.Frontend is
       Parameters;
       Expect ("return");
       P.Result_Type := Read_Type;
+      P.Result_Width := Last_Byte_Width;
       if Token = "with" then
          Advance;
          Expect ("spark_mode");
@@ -1179,5 +1674,6 @@ package body Compiler.Frontend is
          Parse_Unit (Spec_Source, Spec_Unit, True, Schema, P);
       end if;
       Parse_Unit (Source, Unit_Name, False, Schema, P);
+      P.Helpers := Schema.Helpers;
    end Parse;
 end Compiler.Frontend;

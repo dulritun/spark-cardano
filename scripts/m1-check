@@ -198,6 +198,7 @@ def verify_compiler_proof(work):
     }
     for name in ("Compiler.Lexer.Next", "Compiler.Lexer.Decimal", "Compiler.Arithmetic.Fold",
                  "Compiler.IR.Validation.Canonical_Decimal",
+                 "Compiler.IR.Validation.Valid_Layout",
                  "Compiler.IR.Validation.Well_Formed",
                  "Addition_Lowering.Last_Safe_Input", "Addition_Lowering.Prove_Addition_Guard"):
         if name not in proved_posts:

@@ -59,7 +59,7 @@ package body Compiler.Lexer with SPARK_Mode is
             end loop;
          elsif P <= Last and then
            ((Source (First) in ':' | '/' | '<' | '>' and then Source (P) = '=')
-            or else Source (First .. P) in "**" | "=>")
+            or else Source (First .. P) in "**" | "=>" | ".." | "<>")
          then
             P := P + 1;
          end if;

@@ -7,5 +7,6 @@ project Contracts is
    for Source_Files use
      ("datum_matches.adb", "within_budget.adb", "ledger_matches.adb",
       "payment_types.ads", "payment_matches.adb",
-      "escrow_types.ads", "action_matches.adb");
+      "escrow_types.ads", "action_matches.adb",
+      "escrow_data_types.ads", "escrow_data_matches.adb");
 end Contracts;

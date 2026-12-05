@@ -7,12 +7,12 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
 
 package Compiler.IR is
-   type Scalar_Type is (Int_Type, Bool_Type, Ledger_Type, Enum_Type);
+   type Scalar_Type is (Int_Type, Bool_Type, Ledger_Type, Enum_Type, Bytes_Type);
    type Op_Kind is
      (Int_Literal, Bool_Literal, Big_Literal, Enum_Literal, Variable,
       Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
-      If_Op);
+      If_Op, Bytes_Length_Op, Seq_Op, Helper_Call);
 
    --  Operands refer to earlier nodes. Zero denotes an absent operand.
    --  Bool_Literal uses Value 0 or 1. Enum_Literal uses its zero-based
@@ -36,22 +36,61 @@ package Compiler.IR is
 
    package Node_Vectors is new Ada.Containers.Vectors (Positive, Node);
    package Binding_Vectors is new Ada.Containers.Vectors (Positive, Binding);
+   subtype Byte_Width is Integer range -1 .. Integer'Last;
+   package Width_Vectors is new Ada.Containers.Vectors (Positive, Byte_Width);
+
+   --  A record or variant contains its direct children in wire order. A
+   --  variant's symbol holds the discriminant. Each scalar leaf has its own
+   --  symbol. When_Tag = -1 denotes a component present in every variant.
+   type Layout_Kind is (Scalar_Field, Record_Field, Variant_Field);
+   type Layout_Node is record
+      Kind     : Layout_Kind;
+      Parent   : Natural := 0;
+      When_Tag : Integer := -1;
+      Symbol   : Natural := 0;
+   end record;
+   package Layout_Vectors is new Ada.Containers.Vectors (Positive, Layout_Node);
    package Literal_Vectors is new Ada.Containers.Vectors
      (Positive, Ada.Strings.Unbounded.Unbounded_String, Ada.Strings.Unbounded."=");
 
-   type Program is record
+   --  Each call owns a slice of actual expression IDs. A helper body can
+   --  reference earlier declarations in the same package.
+   type Call_Site is record
+      Target, Before_First, Last : Natural;
+   end record;
+   package Call_Vectors is new Ada.Containers.Vectors (Positive, Call_Site);
+   package Argument_Vectors is new Ada.Containers.Vectors (Positive, Positive);
+
+   type Function_Code is tagged record
       Nodes       : Node_Vectors.Vector;
       Symbols     : Binding_Vectors.Vector;
       Literals    : Literal_Vectors.Vector;
+      Calls       : Call_Vectors.Vector;
+      Arguments   : Argument_Vectors.Vector;
       Parameters  : Natural := 0;
+      Result_Type : Scalar_Type := Int_Type;
+      Root        : Natural := 0;
+   end record;
+
+   type Helper_Definition is record
+      Name : Ada.Strings.Unbounded.Unbounded_String;
+      Code : Function_Code;
+   end record;
+   package Helper_Vectors is new Ada.Containers.Vectors (Positive, Helper_Definition);
+
+   type Program is new Function_Code with record
+      Helpers : Helper_Vectors.Vector;
       --  A record datum occupies the first Datum_Fields parameter bindings
       --  in declaration order. Zero denotes an ordinary scalar signature.
       Datum_Fields : Natural := 0;
       --  Number of literals in the program's enumeration; zero if absent.
       Enum_Count  : Natural := 0;
-      Result_Type : Scalar_Type := Int_Type;
-      Root        : Natural := 0;
+      Layout      : Layout_Vectors.Vector;
+      --  Indexed by symbol; -1 and an omitted tail mean unconstrained.
+      Byte_Widths : Width_Vectors.Vector;
+      Result_Width : Byte_Width := -1;
    end record;
 
    function Valid (P : Program) return Boolean;
+   function Width_Of (P : Program; Symbol : Positive) return Byte_Width;
 end Compiler.IR;
