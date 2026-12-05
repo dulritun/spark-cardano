@@ -3,6 +3,7 @@
 # Abstract: Exercise unit cases, generation, shrinking, replay and ledger cost
 #   reporting through the compiler command with a deliberately weakened validator.
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -17,6 +18,9 @@ def command(*args, status=0):
     result = subprocess.run([CLI, *args], capture_output=True, text=True)
     if result.returncode != status:
         raise RuntimeError(f"unexpected exit {result.returncode}: {result.stderr}\n{result.stdout}")
+    if status == 2:
+        assert not result.stdout and "Traceback" not in result.stderr
+        return result.stderr
     return json.loads(result.stdout)
 
 
@@ -40,12 +44,24 @@ def check(work):
     # shrinker and predicate. Revisiting the case must fail on the weakened code.
     suite.write_text(fixture + "\nEXAMPLES = []\ndef generate(rng):\n    return [rng.randint(4, 30), 100]\n")
     mismatch = command("test", suite, "--seed", "817", "--cases", "1", status=1)
+    assert mismatch["suiteSha256"] == hashlib.sha256(suite.read_bytes()).hexdigest()
     assert mismatch["sample"] == [0, 1] and mismatch["original"] != mismatch["sample"]
     assert (mismatch["expected"], mismatch["actual"]) == ("rejected", "accepted")
     casefile = work / "failure.json"
     casefile.write_text(json.dumps(mismatch))
     reproduced = command("test", suite, "--replay", casefile, status=1)
     assert reproduced["origin"] == "replay" and reproduced["sample"] == mismatch["sample"]
+    suite_source = suite.read_bytes()
+    suite.write_bytes(suite_source + b"\n# revised suite\n")
+    assert "replay mismatch for suiteSha256" in command("test", suite, "--replay", casefile, status=2)
+    suite.write_bytes(suite_source)
+    for field in ("protocolParametersSha256", "eraHistorySha256"):
+        casefile.write_text(json.dumps({**mismatch, field: "0" * 64}))
+        assert f"replay mismatch for {field}" in command("test", suite, "--replay", casefile, status=2)
+    for field in ("suiteSha256", "protocolParametersSha256", "eraHistorySha256", "sample"):
+        casefile.write_text(json.dumps({k: v for k, v in mismatch.items() if k != field}))
+        assert f"missing required field {field}" in command("test", suite, "--replay", casefile, status=2)
+    casefile.write_text(json.dumps(mismatch))
     ada.write_text(source)
     fixed = command("test", suite, "--replay", casefile)
     assert fixed["status"] == "passed" and fixed["scriptHash"] != mismatch["scriptHash"]

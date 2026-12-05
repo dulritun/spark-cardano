@@ -5,21 +5,37 @@
 #   measure compiled validators against a pinned offline Conway protocol.
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import random
-import runpy
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests/m2/oracle"))
 from evaluate import HISTORY_SHA, PROFILE_SHA, checked, evaluate
 
 
-def build(suite, script, suite_path):
+def load_suite(path):
+    # Execute and fingerprint the same bytes even if an editor replaces the file.
+    source = path.read_bytes()
+    module = ModuleType("<run_path>")
+    module.__file__, module.__package__ = str(path), ""
+    original_argv0 = sys.argv[0]
+    sys.argv[0] = module.__file__
+    sys.modules[module.__name__] = module
+    try:
+        exec(compile(source, module.__file__, "exec"), vars(module))
+    finally:
+        sys.argv[0] = original_argv0
+        del sys.modules[module.__name__]
+    return vars(module), hashlib.sha256(source).hexdigest()
+
+
+def build(suite, script, suite_path, suite_digest):
     purpose = suite.get("PURPOSE", "spend")
     targets = {"spend": "plutus-v3-spending", "mint": "plutus-v3-minting"}
     if purpose not in targets:
@@ -29,7 +45,7 @@ def build(suite, script, suite_path):
     for parameter in suite.get("PARAMETERS", ()):
         cmd += ["--param-bytes", parameter]
     checked(*cmd, "-o", script)
-    info = {"entry": suite["ENTRY"], "purpose": purpose,
+    info = {"entry": suite["ENTRY"], "purpose": purpose, "suiteSha256": suite_digest,
             "scriptHash": checked("cardano-cli", "hash", "script", "--script-file", script),
             "serializedBytes": len(bytes.fromhex(json.loads(script.read_bytes())["cborHex"])),
             "protocolParametersSha256": PROFILE_SHA, "eraHistorySha256": HISTORY_SHA}
@@ -81,8 +97,15 @@ def minimize(sample, signature, alternatives, evaluate_sample):
 def test(options, suite, info, evaluate_sample):
     if options.replay:
         stored = json.loads(options.replay.read_bytes())
-        if (stored.get("entry"), stored.get("purpose")) != (info["entry"], info["purpose"]):
-            raise ValueError("replay belongs to a different entry or purpose")
+        if not isinstance(stored, dict):
+            raise ValueError("replay must be a JSON object")
+        for field in ("entry", "purpose", "suiteSha256", "protocolParametersSha256", "eraHistorySha256"):
+            if field not in stored:
+                raise ValueError(f"replay is missing required field {field}")
+            if stored[field] != info[field]:
+                raise ValueError(f"replay mismatch for {field}")
+        if "sample" not in stored:
+            raise ValueError("replay is missing required field sample")
         cases = [("replay", stored["sample"])]
     else:
         rng = random.Random(options.seed)
@@ -131,11 +154,11 @@ def main():
     if options.mode == "test" and options.cases < 0:
         cli.error("--cases must be nonnegative")
     suite_path = options.suite.resolve()
-    suite = runpy.run_path(str(suite_path))
+    suite, suite_digest = load_suite(suite_path)
     with tempfile.TemporaryDirectory(prefix="spc-ledger-") as directory:
         work = Path(directory)
         envelope = work / "validator.plutus"
-        info = build(suite, envelope, suite_path)
+        info = build(suite, envelope, suite_path, suite_digest)
         def evaluate_sample(sample):
             return measure(suite, sample, envelope, work)
         if options.mode == "test":

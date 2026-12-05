@@ -10,6 +10,7 @@ import fcntl
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -157,6 +158,14 @@ def write_output(output, program):
     try:
         with temp:
             temp.write(program)
+            temp.flush()
+            try:
+                previous_mode = output.lstat().st_mode
+            except FileNotFoundError:
+                pass
+            else:
+                if stat.S_ISREG(previous_mode):
+                    os.fchmod(temp.fileno(), previous_mode & 0o777)
         os.replace(temp.name, output)
     finally:
         Path(temp.name).unlink(missing_ok=True)

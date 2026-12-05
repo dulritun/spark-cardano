@@ -29,4 +29,8 @@ alr -n exec -- sh -c 'spc test ./my_suite.py --seed 817 > failure.json'
 alr -n exec -- spc test ./my_suite.py --replay failure.json
 ```
 
+Replay checks the entry, purpose and SHA-256 digests of the suite file, protocol parameters and era history. Keep the suite and ledger profile fixed while editing the validator. The script hash in the report identifies the original build and can change when the fix is compiled. Reports missing a required digest must be regenerated.
+
+The suite digest covers the exact bytes of the Python file passed to `spc test`. If that file imports test helpers or reads separate fixtures, pin those dependencies in version control alongside the suite so their behavior can be reproduced.
+
 The benchmark output includes the exact script hash plus digests identifying the protocol parameters and era history. Compare CPU and memory only for matching workloads and protocol profiles. These fixtures create one ordinary input and one output. More complex transaction shapes, including escrow payout distributions and governance actions, have dedicated ledger suites. The signed node tests also exercise key witnesses and inclusion in blocks.

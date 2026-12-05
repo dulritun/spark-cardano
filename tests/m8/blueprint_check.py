@@ -7,11 +7,14 @@
 import argparse
 import json
 from pathlib import Path
+import runpy
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/m5"))
@@ -271,11 +274,35 @@ def output_checks(directory):
     shutil.copyfile(ROOT / "tests/m1/rejected/unsupported.adb", bad)
     assert run("spc", bad).stderr.startswith(f"{bad}:7:17: unsupported operator")
     output = directory / "existing.json"
+    for mode in (0o644, 0o640, 0o4640):
+        output.touch()
+        output.chmod(mode)
+        checked("spc", source, "--target", "cip57", "-o", output)
+        assert json.loads(output.read_bytes())["validators"]
+        assert stat.S_IMODE(output.stat().st_mode) == (mode & 0o777)
+    alias.unlink()
+    alias.symlink_to(output)
+    previous = output.read_bytes()
+    checked("spc", source, "--target", "cip57", "-o", alias)
+    assert not alias.is_symlink() and stat.S_IMODE(alias.stat().st_mode) == 0o600
+    assert output.read_bytes() == previous and stat.S_IMODE(output.stat().st_mode) == 0o640
     output.write_bytes(b"original blueprint")
     for args in [[source, "--backend", "python"], [ROOT / "tests/m1/fixtures/increment.adb"],
                  [source, "--param-bytes", "01"], [source, "--param-data-bytes", "01"]]:
         result = run("spc", *args, "--target", "cip57", "-o", output)
         assert result.returncode and output.read_bytes() == b"original blueprint"
+        assert stat.S_IMODE(output.stat().st_mode) == 0o640
+    write_output = runpy.run_path(str(ROOT / "scripts/spark-cardano"))["write_output"]
+    names = set(directory.iterdir())
+    with patch("os.replace", side_effect=OSError("replace failed")):
+        try:
+            write_output(output, "new contents")
+        except OSError as exc:
+            assert str(exc) == "replace failed"
+        else:
+            raise AssertionError("expected replacement to fail")
+    assert set(directory.iterdir()) == names and output.read_bytes() == b"original blueprint"
+    assert stat.S_IMODE(output.stat().st_mode) == 0o640
 
 
 def main():
