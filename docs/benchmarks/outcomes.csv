@@ -1,0 +1,242 @@
+suite,validator,case,expected,spark_actual,spark_steps,spark_memory,aiken_actual,aiken_steps,aiken_memory
+ticket-order,ticket-order,one pack fits,accepted,accepted,8717677,32395,accepted,5318783,17988
+ticket-order,ticket-order,below allowance,accepted,accepted,8717677,32395,accepted,5318783,17988
+ticket-order,ticket-order,exact allowance,accepted,accepted,8717677,32395,accepted,5318783,17988
+ticket-order,ticket-order,exceeds allowance,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,zero packs,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,negative packs,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,minimum ticket limit,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,minimum pack count,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,largest safe product,accepted,accepted,8717677,32395,accepted,5318783,17988
+ticket-order,ticket-order,first overflowing product,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,maximum pack count overflows,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,limit above signed range,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,limit below signed range,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,packs above signed range,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,packs below signed range,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,missing datum,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,byte-string datum,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,constructor redeemer,rejected,rejected,,,rejected,,
+ticket-order,ticket-order,wrong script purpose,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,10 ADA release,accepted,accepted,83552901,280712,accepted,64338212,172227
+native-escrow,native-escrow,10 ADA refund,accepted,accepted,83936618,278578,accepted,64999925,171026
+native-escrow,native-escrow,release ending before deadline,accepted,accepted,83816657,279410,accepted,64633968,171125
+native-escrow,native-escrow,release ending exactly at deadline (exclusive),accepted,accepted,84153039,280712,accepted,64938350,172227
+native-escrow,native-escrow,refund starting exactly at deadline (inclusive),accepted,accepted,84536756,278578,accepted,65600063,171026
+native-escrow,native-escrow,refund starting after deadline,accepted,accepted,84536756,278578,accepted,65600063,171026
+native-escrow,native-escrow,buyer and seller both listed,accepted,accepted,84153039,280712,accepted,64938350,172227
+native-escrow,native-escrow,release without a required signer,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,release with seller as sole signer,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,refund with seller as sole signer,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,release with unbounded upper limit,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,refund with unbounded lower limit,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,release interval crossing deadline,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,refund interval crossing deadline,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,release redirected to buyer,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,refund redirected to seller,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,seller payout to a staked address,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,partial ADA payout,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,extra ADA in payout,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,native token diverted into change,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,unknown action,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,noninteger action,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,missing escrow datum,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,wrong datum constructor,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,missing deadline field,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,identical buyer and seller,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,truncated seller key hash,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,two escrow inputs share a single payout,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,zero deadline,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,negative deadline,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,buyer hash is not bytes,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,extra datum field,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,negative action,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,refund with no required signer,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,release with extreme deadline,accepted,accepted,83816657,279410,accepted,64633968,171125
+native-escrow,native-escrow,refund with extreme deadline,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,second script input on refund,rejected,rejected,,,rejected,,
+native-escrow,native-escrow,full payout under two policies with the same asset name,accepted,accepted,84753177,280712,accepted,65538488,172227
+native-escrow,native-escrow,divert only the second policy in a two-policy payout,rejected,rejected,,,rejected,,
+issued-token,issued-token,issuer mints one token,accepted,accepted,21436220,77796,accepted,11094692,35102
+issued-token,issued-token,issuer burns one token,accepted,accepted,21772602,79098,accepted,11211025,35503
+issued-token,issued-token,additional required signer,accepted,accepted,23035838,84239,accepted,11998340,38232
+issued-token,issued-token,unrelated policy also mints,accepted,accepted,23241733,84671,accepted,11094692,35102
+issued-token,issued-token,unrelated policy alongside burn,accepted,accepted,23578115,85973,accepted,11211025,35503
+issued-token,issued-token,mint without required signer,rejected,rejected,,,rejected,,
+issued-token,issued-token,wrong required signer,rejected,rejected,,,rejected,,
+issued-token,issued-token,burn without issuer,rejected,rejected,,,rejected,,
+issued-token,issued-token,requested mint of two,rejected,rejected,,,rejected,,
+issued-token,issued-token,requested burn of two,rejected,rejected,,,rejected,,
+issued-token,issued-token,burn redeemer with positive quantity,rejected,rejected,,,rejected,,
+issued-token,issued-token,mint redeemer with negative quantity,rejected,rejected,,,rejected,,
+issued-token,issued-token,wrong token name,rejected,rejected,,,rejected,,
+issued-token,issued-token,another token under same policy,rejected,rejected,,,rejected,,
+issued-token,issued-token,cross-policy names cannot satisfy own policy,rejected,rejected,,,rejected,,
+issued-token,issued-token,unsupported action,rejected,rejected,,,rejected,,
+issued-token,issued-token,constructor redeemer,rejected,rejected,,,rejected,,
+issued-token,issued-token,spending purpose,rejected,rejected,,,rejected,,
+counter,counter,first increment,accepted,accepted,68839105,216486,accepted,52075229,141527
+counter,counter,second increment,accepted,accepted,68839105,216486,accepted,52075229,141527
+counter,counter,third increment,accepted,accepted,68839105,216486,accepted,52075229,141527
+counter,counter,terminal close,accepted,accepted,17697112,63407,accepted,4240561,14448
+counter,counter,premature close,rejected,rejected,,,rejected,,
+counter,counter,negative state,rejected,rejected,,,rejected,,
+counter,counter,skip a state,rejected,rejected,,,rejected,,
+counter,counter,wrong output state,rejected,rejected,,,rejected,,
+counter,counter,terminal increment,rejected,rejected,,,rejected,,
+counter,counter,wrong datum type,rejected,rejected,,,rejected,,
+counter,counter,hashed datum,rejected,rejected,,,rejected,,
+counter,counter,missing datum,rejected,rejected,,,rejected,,
+counter,counter,short lovelace,rejected,rejected,,,rejected,,
+counter,counter,missing asset,rejected,rejected,,,rejected,,
+counter,counter,no continuation,rejected,rejected,,,rejected,,
+counter,counter,extra continuation,rejected,rejected,,,rejected,,
+counter,counter,two script inputs,rejected,rejected,,,rejected,,
+counter,counter,different output stake credential,rejected,rejected,,,rejected,,
+counter,counter,staked input and output,rejected,rejected,,,rejected,,
+purposes,rewarding,rewarding approved,accepted,accepted,20828073,73862,accepted,12346700,33789
+purposes,rewarding,rewarding wrong action,rejected,rejected,,,rejected,,
+purposes,rewarding,rewarding missing issuer,rejected,rejected,,,rejected,,
+purposes,rewarding,rewarding wrong operation,rejected,rejected,,,rejected,,
+purposes,certifying,certifying approved,accepted,accepted,17920991,66889,accepted,9061906,27735
+purposes,certifying,certifying wrong action,rejected,rejected,,,rejected,,
+purposes,certifying,certifying missing issuer,rejected,rejected,,,rejected,,
+purposes,certifying,certifying wrong operation,rejected,rejected,,,rejected,,
+purposes,voting,voting approved,accepted,accepted,18987429,70628,accepted,8684349,26439
+purposes,voting,voting wrong action,rejected,rejected,,,rejected,,
+purposes,voting,voting missing issuer,rejected,rejected,,,rejected,,
+purposes,voting,voting wrong operation,rejected,rejected,,,rejected,,
+purposes,proposing,proposing approved,accepted,accepted,23194321,85581,accepted,10668136,31951
+purposes,proposing,proposing wrong action,rejected,rejected,,,rejected,,
+purposes,proposing,proposing missing issuer,rejected,rejected,,,rejected,,
+purposes,proposing,proposing wrong operation,rejected,rejected,,,rejected,,
+purposes,multi,minting approved,accepted,accepted,15450743,58336,accepted,7852298,25013
+purposes,multi,minting wrong action,rejected,rejected,,,rejected,,
+purposes,multi,minting missing issuer,rejected,rejected,,,rejected,,
+purposes,multi,spending approved,accepted,accepted,20756119,77294,accepted,8461351,27147
+purposes,multi,spending wrong action,rejected,rejected,,,rejected,,
+purposes,multi,spending missing issuer,rejected,rejected,,,rejected,,
+purposes,multi,rewarding approved,accepted,accepted,17723659,66435,accepted,8440920,27185
+purposes,multi,rewarding wrong action,rejected,rejected,,,rejected,,
+purposes,multi,rewarding missing issuer,rejected,rejected,,,rejected,,
+purposes,multi,certifying approved,accepted,accepted,19288620,72059,accepted,9122859,29583
+purposes,multi,certifying wrong action,rejected,rejected,,,rejected,,
+purposes,multi,certifying missing issuer,rejected,rejected,,,rejected,,
+purposes,multi,voting approved,accepted,accepted,20691440,77100,accepted,9049684,29389
+purposes,multi,voting wrong action,rejected,rejected,,,rejected,,
+purposes,multi,voting missing issuer,rejected,rejected,,,rejected,,
+purposes,multi,proposing approved,accepted,accepted,25234714,93355,accepted,9427241,30685
+purposes,multi,proposing wrong action,rejected,rejected,,,rejected,,
+purposes,multi,proposing missing issuer,rejected,rejected,,,rejected,,
+purposes,transaction,minting approved,accepted,accepted,33122796,122026,accepted,20247821,68771
+purposes,transaction,minting wrong action,rejected,rejected,,,rejected,,
+purposes,transaction,minting missing issuer,rejected,rejected,,,rejected,,
+purposes,transaction,spending approved,accepted,accepted,38428172,140984,accepted,20247821,68771
+purposes,transaction,spending wrong action,rejected,rejected,,,rejected,,
+purposes,transaction,spending missing issuer,rejected,rejected,,,rejected,,
+purposes,transaction,rewarding approved,accepted,accepted,35395712,130125,accepted,20247821,68771
+purposes,transaction,rewarding wrong action,rejected,rejected,,,rejected,,
+purposes,transaction,rewarding missing issuer,rejected,rejected,,,rejected,,
+purposes,transaction,certifying approved,accepted,accepted,36960673,135749,accepted,20247821,68771
+purposes,transaction,certifying wrong action,rejected,rejected,,,rejected,,
+purposes,transaction,certifying missing issuer,rejected,rejected,,,rejected,,
+purposes,transaction,voting approved,accepted,accepted,38363493,140790,accepted,20247821,68771
+purposes,transaction,voting wrong action,rejected,rejected,,,rejected,,
+purposes,transaction,voting missing issuer,rejected,rejected,,,rejected,,
+purposes,transaction,proposing approved,accepted,accepted,42906767,157045,accepted,20247821,68771
+purposes,transaction,proposing wrong action,rejected,rejected,,,rejected,,
+purposes,transaction,proposing missing issuer,rejected,rejected,,,rejected,,
+purposes,assets,positive,accepted,accepted,60025132,167051,accepted,16371238,41376
+purposes,assets,positive mismatch,rejected,rejected,,,rejected,,
+purposes,assets,burn,accepted,accepted,60025132,167051,accepted,16371238,41376
+purposes,assets,burn mismatch,rejected,rejected,,,rejected,,
+purposes,assets,large,accepted,accepted,60106969,167051,accepted,16371796,41376
+purposes,assets,large mismatch,rejected,rejected,,,rejected,,
+purposes,assets,first duplicate,accepted,accepted,50419703,148927,accepted,12704638,35980
+purposes,assets,last duplicate,rejected,rejected,,,rejected,,
+purposes,assets,absent policy,rejected,rejected,,,rejected,,
+purposes,assets,absent name,rejected,rejected,,,rejected,,
+purposes,assets,wrong element kind,rejected,rejected,,,rejected,,
+purposes,assets,short list,rejected,rejected,,,rejected,,
+purposes,assets,wrong constructor,rejected,rejected,,,rejected,,
+crypto,Match_SHA2_256,"0 bytes, matching=True",accepted,accepted,7467890,26907,accepted,4208682,12882
+crypto,Match_SHA2_256,"0 bytes, matching=False",rejected,rejected,,,rejected,,
+crypto,Match_SHA2_256,"3 bytes, matching=True",accepted,accepted,7467890,26907,accepted,4208682,12882
+crypto,Match_SHA2_256,"3 bytes, matching=False",rejected,rejected,,,rejected,,
+crypto,Match_SHA2_256,"64 bytes, matching=True",accepted,accepted,7626006,26907,accepted,4366798,12882
+crypto,Match_SHA2_256,"64 bytes, matching=False",rejected,rejected,,,rejected,,
+crypto,Match_Blake2b_224,"0 bytes, matching=True",accepted,accepted,7390576,26907,accepted,4131368,12882
+crypto,Match_Blake2b_224,"0 bytes, matching=False",rejected,rejected,,,rejected,,
+crypto,Match_Blake2b_224,"3 bytes, matching=True",accepted,accepted,7390576,26907,accepted,4131368,12882
+crypto,Match_Blake2b_224,"3 bytes, matching=False",rejected,rejected,,,rejected,,
+crypto,Match_Blake2b_224,"64 bytes, matching=True",accepted,accepted,7448746,26907,accepted,4189538,12882
+crypto,Match_Blake2b_224,"64 bytes, matching=False",rejected,rejected,,,rejected,,
+crypto,Match_Blake2b_256,"0 bytes, matching=True",accepted,accepted,7384311,26907,accepted,4125103,12882
+crypto,Match_Blake2b_256,"0 bytes, matching=False",rejected,rejected,,,rejected,,
+crypto,Match_Blake2b_256,"3 bytes, matching=True",accepted,accepted,7384311,26907,accepted,4125103,12882
+crypto,Match_Blake2b_256,"3 bytes, matching=False",rejected,rejected,,,rejected,,
+crypto,Match_Blake2b_256,"64 bytes, matching=True",accepted,accepted,7442803,26907,accepted,4183595,12882
+crypto,Match_Blake2b_256,"64 bytes, matching=False",rejected,rejected,,,rejected,,
+crypto,Check_Signature,RFC 8032 SHA(abc),accepted,accepted,65974231,48227,accepted,60434685,22067
+crypto,Check_Signature,wrong message,rejected,rejected,,,rejected,,
+crypto,Check_Signature,wrong key,rejected,rejected,,,rejected,,
+crypto,Check_Signature,short key,rejected,rejected,,,rejected,,
+crypto,Check_Signature,short signature,rejected,rejected,,,rejected,,
+crypto,Check_Signature,invalid signature,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,positive quantities,accepted,accepted,9693977,35505,accepted,6856789,22800
+collection-fold,collection-fold,negative total,accepted,accepted,9693977,35505,accepted,6856789,22800
+collection-fold,collection-fold,signed cancellation,accepted,accepted,9693977,35505,accepted,6856789,22800
+collection-fold,collection-fold,sum crosses signed 32-bit maximum,accepted,accepted,8728730,32074,accepted,6037030,20170
+collection-fold,collection-fold,sum crosses signed 64-bit minimum,accepted,accepted,8728730,32074,accepted,6037030,20170
+collection-fold,collection-fold,large intermediate cancels,accepted,accepted,11626151,42371,accepted,8497987,28064
+collection-fold,collection-fold,unsigned wraparound total,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,off-by-one total,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,"empty list, incorrect total",rejected,rejected,,,rejected,,
+collection-fold,collection-fold,missing datum,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong datum kind: int,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong datum kind: bytes,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong datum kind: map,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong datum kind: constructor,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong element kind: bytes,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong element kind: list,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong element kind: map,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong element kind: constructor,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,invalid last element after matching prefix,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong redeemer kind,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,wrong purpose,rejected,rejected,,,rejected,,
+collection-fold,collection-fold,sum of 0 unit quantities,accepted,accepted,6798236,25212,accepted,4397512,14910
+collection-fold,collection-fold,sum of 1 unit quantities,accepted,accepted,7763483,28643,accepted,5217271,17540
+collection-fold,collection-fold,sum of 4 unit quantities,accepted,accepted,10659224,38936,accepted,7676548,25430
+collection-fold,collection-fold,sum of 16 unit quantities,accepted,accepted,22242188,80108,accepted,17513656,56990
+collection-fold,collection-fold,sum of 64 unit quantities,accepted,accepted,68574044,244796,accepted,56862088,183230
+collection-fold,collection-fold,sum of 128 unit quantities,accepted,accepted,130349852,464380,accepted,109326664,351550
+ordered-fold,ordered-fold,empty seed,accepted,accepted,6974236,26312,accepted,4397512,14910
+ordered-fold,ordered-fold,singleton,accepted,accepted,8190436,30745,accepted,5372224,17942
+ordered-fold,ordered-fold,left to right,accepted,accepted,10622836,39611,accepted,7321648,24006
+ordered-fold,ordered-fold,reversed list,accepted,accepted,10622836,39611,accepted,7321648,24006
+ordered-fold,ordered-fold,zero accumulator,accepted,accepted,9406636,35178,accepted,6346936,20974
+ordered-fold,ordered-fold,signed negative,accepted,accepted,9406636,35178,accepted,6346936,20974
+ordered-fold,ordered-fold,big item,accepted,accepted,9408553,35181,accepted,6348853,20977
+ordered-fold,ordered-fold,large intermediate cancels,accepted,accepted,9407995,35181,accepted,6348295,20977
+ordered-fold,ordered-fold,empty wrong seed,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,reversed fold,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,swapped reducer arguments,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,zero seed,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,incorrect total,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,incorrect wraparound,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,missing datum,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,non-list int,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,non-list bytes,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,non-list map,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,non-list constructor,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,invalid final item list,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,invalid final item bytes,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,invalid final item map,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,invalid final item constructor,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,invalid first item,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,invalid redeemer,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,wrong purpose,rejected,rejected,,,rejected,,
+ordered-fold,ordered-fold,4 ones,accepted,accepted,11839036,44044,accepted,8296360,27038
+ordered-fold,ordered-fold,16 ones,accepted,accepted,26433436,97240,accepted,19992904,63422
+ordered-fold,ordered-fold,64 ones,accepted,accepted,84834550,310073,accepted,66802594,209007
+ordered-fold,ordered-fold,128 ones,accepted,accepted,162785047,594025,accepted,129297859,403295
