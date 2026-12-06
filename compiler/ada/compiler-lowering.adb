@@ -8,7 +8,8 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
 with Compiler.Composite_Data;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
-with Compiler.Spending_Context;
+with Compiler.Raw_Data;
+with Compiler.Ledger_Context;
 
 package body Compiler.Lowering is
    use Compiler.IR;
@@ -131,7 +132,7 @@ package body Compiler.Lowering is
    function Unit_Term (P : Program; Numbers : Helper_Numbers) return String is
       Output : Unbounded_String;
       Parameter_Prefix : Unbounded_String;
-      Queries : Spending_Context.Query_Set := (others => False);
+      Queries : Ledger_Context.Query_Set := (others => False);
       Stack  : Piece_Vectors.Vector;
       Needs_Check : constant Boolean :=
         (for some N of P.Nodes =>
@@ -194,7 +195,7 @@ package body Compiler.Lowering is
          Builtin : constant String :=
            (case N.Kind is
                when Eq_Op | Ne_Op =>
-                 (if P.Nodes (Left).Typ = Bytes_Type then "equalsByteString" else "equalsInteger"),
+                 (if P.Nodes (Left).Typ = Bytes_Type then "equalsByteString" elsif P.Nodes (Left).Typ = Data_Type then "equalsData" else "equalsInteger"),
                when Lt_Op | Gt_Op => "lessThanInteger",
                when Le_Op | Ge_Op => "lessThanEqualsInteger",
                when others       => raise Program_Error);
@@ -241,9 +242,51 @@ package body Compiler.Lowering is
                end if;
             when Bytes_Length_Op =>
                Unary ("[(builtin lengthOfByteString) ", N.A, "]");
+            when Raw_Field_Op =>
+               Put ("field" & Decimal (N.Value));
+            when Data_Operation =>
+               if N.A = 0 then
+                  Put (Raw_Data.Operation (N.Kind));
+               else
+                  Put ("[" & Raw_Data.Operation (N.Kind) & " ");
+                  Push ("]");
+               end if;
+               if N.C /= 0 then
+                  Push (N.C);
+                  Push (" ");
+               end if;
+               if N.B /= 0 then
+                  Push (N.B);
+                  Push (" ");
+               end if;
+               if N.A /= 0 then
+                  Push (N.A);
+               end if;
+            when SHA2_256_Op => Unary ("[(builtin sha2_256) ", N.A, "]");
+            when Blake2b_224_Op => Unary ("[(builtin blake2b_224) ", N.A, "]");
+            when Blake2b_256_Op => Unary ("[(builtin blake2b_256) ", N.A, "]");
+            when Verify_Ed25519_Op =>
+               --  Evaluate every Ada actual once before the length guards. A
+               --  malformed key or signature has a total Boolean result.
+               Put ("[(lam k (lam m (lam s (force [(force (builtin ifThenElse)) " &
+                 "[(builtin equalsInteger) [(builtin lengthOfByteString) k] (con integer 32)] " &
+                 "(delay (force [(force (builtin ifThenElse)) " &
+                 "[(builtin equalsInteger) [(builtin lengthOfByteString) s] (con integer 64)] " &
+                 "(delay [(builtin verifyEd25519Signature) k m s]) (delay (con bool False))])) " &
+                 "(delay (con bool False))])))) ");
+               Push ("]");
+               Push (N.C);
+               Push (" ");
+               Push (N.B);
+               Push (" ");
+               Push (N.A);
             when Context_Query =>
                Queries (N.Kind) := True;
-               Unary ("[" & Spending_Context.Query_Name (N.Kind) & " ", N.A, "]");
+               if N.Kind = Mints_Exactly_Op then
+                  Binary ("[" & Ledger_Context.Query_Name (N.Kind) & " ", N.A, " ", N.B, "]");
+               else
+                  Unary ("[" & Ledger_Context.Query_Name (N.Kind) & " ", N.A, "]");
+               end if;
             when Seq_Op =>
                --  UPLC evaluates the strict argument before entering the body.
                Binary ("[(lam ignored ", N.B, ") ", N.A, "]");
@@ -335,7 +378,7 @@ package body Compiler.Lowering is
             Put ("[");
          end if;
          Put ("(lam " & Binder (I) & " ");
-         if P.Has_Spending_Context and then I = P.Parameters then
+         if P.Context /= No_Context and then I = P.Parameters then
             --  The ledger context follows the ordinary formals. Render the
             --  body first to discover precisely which query definitions it needs.
             Parameter_Prefix := Output;
@@ -350,8 +393,8 @@ package body Compiler.Lowering is
          Put ("]");
       end if;
       for I in reverse 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
-         if P.Has_Spending_Context and then I = P.Parameters then
-            Output := Parameter_Prefix & Spending_Context.With_Formal (Queries, To_String (Output));
+         if P.Context /= No_Context and then I = P.Parameters then
+            Output := Parameter_Prefix & Ledger_Context.With_Formal (P.Context, Queries, To_String (Output));
          end if;
          Put (")");
          if I <= P.Parameters and then P.Symbols (I).Typ = Enum_Type then
@@ -426,7 +469,7 @@ package body Compiler.Lowering is
       Root : constant Node := P.Nodes (P.Root);
    begin
       --  Retain the proved single-threshold lowering for precisely x + k.
-      if P.Datum_Fields = 0 and then P.Parameters = 1
+      if P.Context = No_Context and then P.Datum_Fields = 0 and then P.Parameters = 1
         and then P.Symbols.Last_Index = 1 and then Root.Kind = Add_Op
         and then Root.Typ = Int_Type
         and then P.Nodes (Root.A).Kind = Variable and then P.Nodes (Root.A).Symbol = 1

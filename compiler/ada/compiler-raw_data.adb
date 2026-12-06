@@ -1,0 +1,110 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Raw_Data (body)
+--  Abstract: Implements Data operations using Plutus builtins and structural
+--    recursion on strict list tails. Missing required fields fail execution.
+
+with Compiler.Data_Decoding; use Compiler.Data_Decoding;
+
+package body Compiler.Raw_Data is
+   use Compiler.IR;
+   Bad : constant String := "(error)";
+   Zero : constant String := "(con integer 0)";
+   One : constant String := "(con integer 1)";
+   True_Term : constant String := "(con bool True)";
+   False_Term : constant String := "(con bool False)";
+   Null_List : constant String := "[(force (builtin nullList)) xs]";
+   Head : constant String := "[(force (builtin headList)) xs]";
+   Tail : constant String := "[(force (builtin tailList)) xs]";
+   First : constant String := "(force (force (builtin fstPair)))";
+   Second : constant String := "(force (force (builtin sndPair)))";
+
+   ------------
+   -- Branch --
+   ------------
+   function Branch (Condition, Yes, No : String) return String is
+     ("(force [(force (builtin ifThenElse)) " & Condition & " (delay " & Yes & ") (delay " & No & ")])");
+
+   ------------
+   -- Choose --
+   ------------
+   function Choose (Item, Constructor, Map, List, Int, Bytes : String) return String is
+     ("(force [(force (builtin chooseData)) " & Item & " (delay " & Constructor & ") (delay " & Map &
+      ") (delay " & List & ") (delay " & Int & ") (delay " & Bytes & ")])");
+
+   -----------
+   -- Items --
+   -----------
+   function Items (Allow_Map : Boolean) return String is
+     (Choose ("x", "[" & Second & " [(builtin unConstrData) x]]",
+        (if Allow_Map then "[(builtin unMapData) x]" else Bad), "[(builtin unListData) x]", Bad, Bad));
+
+   ----------
+   -- Walk --
+   ----------
+   function Walk (Step, Args : String; Indexed : Boolean := False) return String is
+     (Bind ("walk", "(lam self (lam xs " & (if Indexed then "(lam n " & Step & ")" else Step) &
+        "))", "[walk walk " & Args & "]"));
+
+   --------------
+   -- Find_Key --
+   --------------
+   function Find_Key (Map, Key, Found, Missing : String) return String is
+     (Bind ("sought", Key, Walk (Branch (Null_List, Missing,
+       Bind ("pair", Head, Branch ("[(builtin equalsData) [" & First & " pair] sought]",
+         Bind ("found", "[" & Second & " pair]", Found), "[self self " & Tail & "]"))),
+         "[(builtin unMapData) " & Map & "]")));
+
+   ---------------
+   -- Operation --
+   ---------------
+   function Operation (Kind : Data_Operation) return String is
+   begin
+      case Kind is
+         when Empty_List_Op => return "[(builtin listData) [(builtin mkNilData) (con unit ())]]";
+         when Empty_Map_Op => return "[(builtin mapData) [(builtin mkNilPairData) (con unit ())]]";
+         when Prepend_Op =>
+            return "(lam x (lam xs [(builtin listData) [(force (builtin mkCons)) x [(builtin unListData) xs]]]))";
+         when Prepend_Entry_Op =>
+            return "(lam k (lam v (lam m [(builtin mapData) [(force (builtin mkCons)) " &
+              "[(builtin mkPairData) k v] [(builtin unMapData) m]]])))";
+         when Make_Constructor_Op =>
+            return "(lam tag (lam xs [(builtin constrData) tag [(builtin unListData) xs]]))";
+         when Integer_Data_Op => return "(builtin iData)";
+         when Bytes_Data_Op => return "(builtin bData)";
+         when As_Integer_Op => return "(builtin unIData)";
+         when As_Bytes_Op => return "(builtin unBData)";
+         when Kind_Op =>
+            return "(lam x " & Choose ("x", Zero, One, "(con integer 2)", "(con integer 3)", "(con integer 4)") & ")";
+         when Tag_Op =>
+            return "(lam x [" & First & " [(builtin unConstrData) x]])";
+         when Count_Op =>
+            return "(lam x " & Walk (Branch (Null_List, "n",
+              "[self self " & Tail & " [(builtin addInteger) n " & One & "]]"), Items (True) & " " & Zero, Indexed => True) & ")";
+         when Element_Op | Map_Key_Op | Map_Value_Op =>
+            declare
+               List : constant String := (if Kind = Element_Op then Items (False) else "[(builtin unMapData) x]");
+               Item : constant String := (case Kind is
+                  when Map_Key_Op => "[" & First & " " & Head & "]",
+                  when Map_Value_Op => "[" & Second & " " & Head & "]",
+                  when others => Head);
+               Get : constant String := Walk (
+                 Branch ("[(builtin equalsInteger) n " & Zero & "]", Item,
+                   "[self self " & Tail & " [(builtin subtractInteger) n " & One & "]]"), List & " y", Indexed => True);
+            begin
+               return "(lam x (lam y " & Require ("[(builtin lessThanEqualsInteger) " & Zero & " y]", Get) & "))";
+            end;
+         when Has_Key_Op | Lookup_Op =>
+            return "(lam x (lam y " & Find_Key ("x", "y",
+              (if Kind = Has_Key_Op then True_Term else "found"),
+              (if Kind = Has_Key_Op then False_Term else Bad)) & "))";
+         when Contains_Op =>
+            return "(lam x (lam y " & Walk (Branch (Null_List, False_Term,
+              Branch ("[(builtin equalsData) " & Head & " y]", True_Term, "[self self " & Tail & "]")),
+                "[(builtin unListData) x]") & "))";
+         when Quantity_Op =>
+            return "(lam x (lam y (lam z " &
+              Find_Key ("x", "[(builtin bData) y]", Find_Key ("found", "[(builtin bData) z]",
+                "[(builtin unIData) found]", Zero), Zero) & ")))";
+      end case;
+   end Operation;
+end Compiler.Raw_Data;

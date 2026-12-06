@@ -158,6 +158,18 @@ The native/UPLC suite compares the policy on 25 transactions, including an exclu
 
 The selected compiler proofs include an intermediate-representation invariant requiring an explicit context formal for a context query. The separate escrow source proof checks termination and run-time obligations under the Ada library's query interface. The differential and ledger tests exercise the implementations of those queries and the emitted bytes. In the signed network suite the ledger must reject a transaction listing the buyer without the matching key witness, and the script must reject a transaction authorized only by the seller. [Signed tests](../tests/m2/testnet/escrow.py)
 
+## M6 minting policies
+
+The `plutus-v3-minting` target applies the deployment’s byte-string parameters and decodes the redeemer and minting purpose from a Plutus V3 script context. The example authorizes the issuer to mint or burn exactly one unit of its configured asset name per transaction. [Policy](../examples/minting/issued_token.adb) · [Wrapper](../compiler/ada/compiler-minting.adb)
+
+```sh
+alr -n exec -- gnatprove -P examples/minting/minting.gpr -u issued_token.adb --mode=prove --level=1 --checks-as-errors=on
+alr -n exec -- python3 tests/m6/mint_context_check.py
+alr -n exec -- python3 tests/m6/mint_ledger.py
+```
+
+The source proof covers termination and run-time checks under the library query interface. The native Ada, raw UPLC and serialized-policy suite compares the same mint and burn decisions across all three execution paths. It also checks malformed wire data, strict purpose and redeemer decoding, deployment parameter widths and preservation of previous output after a rejected build. The offline Conway suite exercises a ledger-generated context, including unrelated policies and competing assets under the policy being tested. [Native and wire checks](../tests/m6/mint_context_check.py) · [Ledger checks](../tests/m6/mint_ledger.py)
+
 ## M6 proposing evidence
 
 At reviewed commit `9bff47f65183c8a33ddea4468d011109beb82b8b`, the six-purpose validator compiled to Plutus V3 script hash `48e4e0b80e004783a7c445cc9271b5839eb47c15669366278c91c4c2`. A disposable Conway network installed that hash as its constitution guardrail and confirmed signed transactions invoking all six purposes. Transaction `b385b736bb33e3cea54bdc6051a22f0df67fd216d01700cdab0dc891c3cb2212` invoked the proposing handler for a protocol parameter update. [Signed test at the reviewed commit](https://github.com/dulritun/spark-cardano/blob/9bff47f65183c8a33ddea4468d011109beb82b8b/tests/m6/signed_purposes.py)
