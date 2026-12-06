@@ -373,6 +373,8 @@ For numeric iteration, `Cardano.Data.Fold_Range (First, Last, Initial, Combine'A
 
 A returning `case` statement can match a discriminant and then use a nested `case` in the selected branch. Every arm must return. The [pending-change example](examples/transitions/claim_change.adb) selects an active outer state, checks whether its nested change is present, and reads the positive quantity from that branch. The decoder validates constructor tags and field counts before the policy runs.
 
+To reuse one policy with different compile-time parameters, declare an Ada generic package with one or more `Big_Integer` formal objects. Instantiate it in a library package specification with positional signed decimal literals. `spc build` resolves the instance and its template with the project's GNAT naming rules, checks both snapshots with GNAT, and specializes the package helpers. The [range instance](examples/collections/range_rules.ads) passes weight 3 and seed 2 to the [weighted template](examples/collections/weighted_ranges.ads). This profile supports a single direct instance per entry. Generic type and subprogram formals, nested instances, named associations and computed actuals are outside this profile.
+
 The `Order_Quantities` spending example starts at 2 and applies `Accumulator * 3 + Item`. For `[1, 2, -3]`, the successive values are 7, 23, and 66. Reversing the list yields 34. Anyone who supplies the correct result can spend the example output. [Ada validator](examples/collections/order_quantities.adb) · [Combining rule](examples/collections/quantity_rules.ads)
 
 ```sh
