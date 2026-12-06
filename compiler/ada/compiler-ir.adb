@@ -12,11 +12,19 @@ package body Compiler.IR is
    function Width_Of (P : Program; Symbol : Positive) return Byte_Width is
      (if Symbol <= P.Byte_Widths.Last_Index then P.Byte_Widths (Symbol) else -1);
 
+   -------------------------
+   -- Is_Integer_Combiner --
+   -------------------------
+   function Is_Integer_Combiner (Code : Function_Code) return Boolean is
+     (Code.Parameters = 2 and then Code.Result_Type = Ledger_Type
+      and then Code.Symbols.Last_Index >= 2
+      and then Code.Symbols (1).Typ = Ledger_Type and then Code.Symbols (2).Typ = Ledger_Type);
+
    --------------------
    -- Valid_Function --
    --------------------
    function Valid_Function
-     (P : Program; Helpers : Helper_Vectors.Vector; Available : Natural) return Boolean is
+     (P : Program; Helpers : Helper_Vectors.Vector; Combiners : Validation.Combiner_Array) return Boolean is
       Nodes   : Validation.Node_Array (1 .. P.Nodes.Last_Index);
       Symbols : Validation.Binding_Array (1 .. P.Symbols.Last_Index);
       Layout  : Validation.Layout_Array (1 .. P.Layout.Last_Index);
@@ -43,7 +51,7 @@ package body Compiler.IR is
          declare
             Site : constant Call_Site := P.Calls (I);
          begin
-            if Site.Target not in 1 .. Available or else Site.Before_First > Site.Last
+            if Site.Target not in Combiners'Range or else Site.Before_First > Site.Last
               or else Site.Last > Args'Last
             then
                return False;
@@ -81,13 +89,14 @@ package body Compiler.IR is
       end if;
       return Validation.Well_Formed
         (Nodes, Symbols, P.Parameters, P.Root, P.Result_Type, P.Literals.Last_Index,
-         P.Datum_Fields, P.Enum_Count, not P.Layout.Is_Empty, Calls, Args, P.Context);
+         P.Datum_Fields, P.Enum_Count, not P.Layout.Is_Empty, Calls, Args, P.Context, Combiners);
    end Valid_Function;
 
    -----------
    -- Valid --
    -----------
    function Valid (P : Program) return Boolean is
+      Combiners : Validation.Combiner_Array (1 .. P.Helpers.Last_Index) := (others => False);
    begin
       for I in 1 .. P.Helpers.Last_Index loop
          declare
@@ -95,12 +104,13 @@ package body Compiler.IR is
             Unit_Body : constant Program := (H with others => <>);
          begin
             if H.Enum_Count /= P.Enum_Count
-              or else not Valid_Function (Unit_Body, P.Helpers, I - 1)
+              or else not Valid_Function (Unit_Body, P.Helpers, Combiners (1 .. I - 1))
             then
                return False;
             end if;
+            Combiners (I) := Is_Integer_Combiner (H);
          end;
       end loop;
-      return Valid_Function (P, P.Helpers, P.Helpers.Last_Index);
+      return Valid_Function (P, P.Helpers, Combiners);
    end Valid;
 end Compiler.IR;

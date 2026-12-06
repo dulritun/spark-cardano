@@ -47,6 +47,42 @@ begin
       Helpers.Calls (1).Target := 2;
       pragma Assert (not Valid (Helpers));  --  Unknown helper.
    end;
+   declare
+      Fold : Program;
+      Combine : Function_Code;
+   begin
+      Combine.Parameters := 2;
+      Combine.Symbols.Append (Binding'(To_Unbounded_String ("acc"), Ledger_Type, 0));
+      Combine.Symbols.Append (Binding'(To_Unbounded_String ("item"), Ledger_Type, 0));
+      Combine.Nodes.Append (Node'(Kind => Variable, Typ => Ledger_Type, Symbol => 1, others => <>));
+      Combine.Result_Type := Ledger_Type;
+      Combine.Root := 1;
+      Fold.Helpers.Append (Helper_Definition'(To_Unbounded_String ("keep"), Combine));
+      Fold.Nodes.Append (Node'(Kind => Empty_List_Op, Typ => Data_Type, others => <>));
+      Fold.Literals.Append (To_Unbounded_String ("42"));
+      Fold.Nodes.Append (Node'(Kind => Big_Literal, Typ => Ledger_Type, Symbol => 1, others => <>));
+      Fold.Nodes.Append (Node'(Kind => Fold_Integers_Op, Typ => Ledger_Type, A => 1, B => 2, Symbol => 1,
+                               others => <>));
+      Fold.Root := 3;
+      Fold.Result_Type := Ledger_Type;
+      pragma Assert (Valid (Fold));
+      Fold.Nodes (3).A := 2;  --  The list operand cannot be a ledger integer.
+      pragma Assert (not Valid (Fold));
+      Fold.Nodes (3).A := 1;
+      Fold.Nodes (3).B := 3;  --  A fold cannot supply its own seed.
+      pragma Assert (not Valid (Fold));
+      Fold.Nodes (3).B := 2;
+      Fold.Nodes (3).Symbol := 2;
+      pragma Assert (not Valid (Fold));
+      Fold.Nodes (3).Symbol := 1;
+      Fold.Helpers (1).Code.Symbols (2).Typ := Int_Type;  --  The helper itself remains valid.
+      pragma Assert (not Valid (Fold));
+      Fold.Helpers (1).Code.Symbols (2).Typ := Ledger_Type;
+      Fold.Helpers (1).Code.Nodes := Fold.Nodes;
+      Fold.Helpers (1).Code.Literals := Fold.Literals;
+      Fold.Helpers (1).Code.Root := Fold.Root;
+      pragma Assert (not Valid (Fold));  --  The combine function cannot fold with itself.
+   end;
    pragma Assert (not Well_Formed (Nodes, Bindings, 1, 0, Int_Type));
    pragma Assert (not Well_Formed (Nodes, Bindings, 1, 4, Bool_Type));
    pragma Assert (Well_Formed (Nodes, Bindings, 1, 4, Int_Type, Datum_Fields => 1));

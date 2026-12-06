@@ -41,9 +41,23 @@ package body Compiler.Raw_Data is
    ----------
    -- Walk --
    ----------
-   function Walk (Step, Args : String; Indexed : Boolean := False) return String is
-     (Bind ("walk", "(lam self (lam xs " & (if Indexed then "(lam n " & Step & ")" else Step) &
+   function Walk (Step, Args : String; With_Integer : Boolean := False) return String is
+     (Bind ("walk", "(lam self (lam xs " & (if With_Integer then "(lam n " & Step & ")" else Step) &
         "))", "[walk walk " & Args & "]"));
+
+   ------------------
+   -- Integer_Walk --
+   ------------------
+   function Integer_Walk (Combine, Initial : String) return String is
+     (Walk (Branch (Null_List, "n",
+             "[self self " & Tail & " [" & Combine & " n [(builtin unIData) " & Head & "]]]"),
+            "[(builtin unListData) x] " & Initial, With_Integer => True));
+
+   -------------------
+   -- Fold_Integers --
+   -------------------
+   function Fold_Integers return String is
+     ("(lam x (lam seed (lam combine " & Integer_Walk ("combine", "seed") & ")))");
 
    --------------
    -- Find_Key --
@@ -78,8 +92,11 @@ package body Compiler.Raw_Data is
          when Tag_Op =>
             return "(lam x [" & First & " [(builtin unConstrData) x]])";
          when Count_Op =>
-            return "(lam x " & Walk (Branch (Null_List, "n",
-              "[self self " & Tail & " [(builtin addInteger) n " & One & "]]"), Items (True) & " " & Zero, Indexed => True) & ")";
+            return "(lam x " & Walk
+              (Branch (Null_List, "n", "[self self " & Tail & " [(builtin addInteger) n " & One & "]]"),
+               Items (True) & " " & Zero, With_Integer => True) & ")";
+         when Sum_Integers_Op =>
+            return "(lam x " & Integer_Walk ("(builtin addInteger)", Zero) & ")";
          when Element_Op | Map_Key_Op | Map_Value_Op =>
             declare
                List : constant String := (if Kind = Element_Op then Items (False) else "[(builtin unMapData) x]");
@@ -89,7 +106,7 @@ package body Compiler.Raw_Data is
                   when others => Head);
                Get : constant String := Walk (
                  Branch ("[(builtin equalsInteger) n " & Zero & "]", Item,
-                   "[self self " & Tail & " [(builtin subtractInteger) n " & One & "]]"), List & " y", Indexed => True);
+                   "[self self " & Tail & " [(builtin subtractInteger) n " & One & "]]"), List & " y", With_Integer => True);
             begin
                return "(lam x (lam y " & Require ("[(builtin lessThanEqualsInteger) " & Zero & " y]", Get) & "))";
             end;

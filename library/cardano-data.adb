@@ -320,6 +320,43 @@ package body Cardano.Data with SPARK_Mode => Off is
       return False;
    end Contains;
 
+   -------------------
+   -- Fold_Integers --
+   -------------------
+   function Fold_Integers
+     (Items : Value; Initial : Big_Integer;
+      Combine : not null access function
+        (Accumulator, Item : Big.Big_Integer) return Big.Big_Integer) return Big_Integer
+   is
+      Position : Positive := 2;
+      Element  : Value;
+      Result   : Big_Integer := Initial;
+   begin
+      if Kind (Items) /= 2 then
+         raise Constraint_Error with "expected a Plutus Data list";
+      end if;
+      while Position <= Length (Items.Encoding) loop
+         Child (Items, Position, Element);
+         Result := Combine (Result, As_Integer (Element));
+      end loop;
+      return Result;
+   end Fold_Integers;
+
+   ------------------
+   -- Sum_Integers --
+   ------------------
+   function Sum_Integers (Item : Value) return Big_Integer is
+      use type Big.Big_Integer;
+
+      ---------
+      -- Add --
+      ---------
+      function Add (Accumulator, Item : Big.Big_Integer) return Big.Big_Integer is
+        (Accumulator + Item);
+   begin
+      return Fold_Integers (Item, 0, Add'Access);
+   end Sum_Integers;
+
    --------------
    -- Quantity --
    --------------
