@@ -925,6 +925,49 @@ package body Compiler.Frontend is
       end Visible_Helper;
 
       ----------------------
+      -- Read_Helper_Name --
+      ----------------------
+      procedure Read_Helper_Name is
+      begin
+         if Token = Schema.Package_Name and then Following_Token = "." then
+            Advance;
+            Expect (".");
+         end if;
+         Advance;
+      end Read_Helper_Name;
+
+      ------------------------
+      -- Read_Fold_Integers --
+      ------------------------
+      function Read_Fold_Integers (Pos : Positive) return Positive is
+         Items, Initial : Positive;
+         Target : Natural;
+      begin
+         Enter_Nesting (Pos);
+         Advance;
+         Expect ("(");
+         Items := Expression;
+         Require_Type (Items, Data_Type, Pos);
+         Expect (",");
+         Initial := Expression;
+         Require_Type (Initial, Ledger_Type, Pos);
+         Expect (",");
+         Target := Visible_Helper;
+         if Target = 0 then
+            Fail (Current.First, "Fold_Integers requires a visible package expression function followed by 'Access");
+         elsif not Is_Integer_Combiner (Schema.Helpers.Constant_Reference (Target).Element.Code) then
+            Fail (Current.First, "Fold_Integers requires a function (Big_Integer, Big_Integer) return Big_Integer");
+         end if;
+         Read_Helper_Name;
+         Expect ("'");
+         Expect ("access");
+         Expect (")");
+         Depth := Depth - 1;
+         return Append ((Kind => Fold_Integers_Op, Typ => Ledger_Type, A => Items,
+                         B => Initial, Symbol => Target, others => <>));
+      end Read_Fold_Integers;
+
+      ----------------------
       -- Read_Helper_Call --
       ----------------------
       function Read_Helper_Call (Target : Positive) return Positive is
@@ -934,11 +977,7 @@ package body Compiler.Frontend is
          Before : Natural;
       begin
          Enter_Nesting (Pos);
-         if Token = Schema.Package_Name and then Following_Token = "." then
-            Advance;
-            Expect (".");
-         end if;
-         Advance;
+         Read_Helper_Name;
          if H.Parameters > 0 then
             Expect ("(");
             for I in 1 .. H.Parameters loop
@@ -1160,6 +1199,9 @@ package body Compiler.Frontend is
             Fail (Pos, Context_Type_Name (P.Context) &
               " can only be passed to a Cardano.Contexts query");
          elsif not Qualified and then Qualified_Cardano ("data", With_Data) then
+            if Token = "fold_integers" then
+               return Read_Fold_Integers (Pos);
+            end if;
             return Read_Data (Pos);
          elsif not Qualified and then Qualified_Cardano ("transactions", With_Transactions) then
             return Read_Field (Pos);

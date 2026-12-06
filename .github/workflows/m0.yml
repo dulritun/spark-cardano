@@ -12,7 +12,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -60,6 +60,7 @@ jobs:
           alr -n exec -- scripts/project-check
           alr -n exec -- gnatprove -P examples/escrow/escrow.gpr -u escrow.adb --mode=prove --level=1 --checks-as-errors=on
           alr -n exec -- gnatprove -P examples/counter/counter.gpr -u advance_counter.adb --mode=prove --level=1 --checks-as-errors=on
+          alr -n exec -- gnatprove -P examples/collections/collections.gpr -u order_quantities.adb --mode=prove --level=1 --checks-as-errors=on
           alr -n exec -- gnatprove -P examples/crypto/crypto.gpr -u check_signature.adb --mode=prove --level=1 --checks-as-errors=on
           alr -n exec -- gnatprove -P examples/minting/minting.gpr -u issued_token.adb --mode=prove --level=1 --checks-as-errors=on
       - name: Evaluate serialized Plutus V3 spending and minting scripts offline
@@ -82,6 +83,8 @@ jobs:
           alr -n exec -- python3 tests/m6/counter_ledger.py
           alr -n exec -- python3 tests/m6/crypto_ledger.py
           alr -n exec -- python3 tests/m6/data_check.py
+          alr -n exec -- python3 tests/m7/collection_check.py
+          alr -n exec -- python3 tests/m7/fold_frontend_check.py
           alr -n exec -- python3 tests/m6/mint_context_check.py
           alr -n exec -- python3 tests/m6/mint_ledger.py
           alr -n exec -- python3 tests/m6/purpose_wire.py
