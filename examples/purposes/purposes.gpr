@@ -3,7 +3,8 @@
 --  Abstract: Selects script-authorized withdrawals, certificates, votes,
 --    proposals and a shared policy for a Plutus V3 project.
 
+with "../../library/cardano_contracts.gpr";
 project Purposes is
-   for Source_Dirs use (".", "../../library");
+   for Source_Dirs use (".");
    for Object_Dir use "../../obj/purposes";
 end Purposes;

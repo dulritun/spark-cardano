@@ -89,6 +89,41 @@ jobs:
           alr -n exec -- python3 tests/m6/mint_ledger.py
           alr -n exec -- python3 tests/m6/purpose_wire.py
           alr -n exec -- python3 tests/m6/purpose_ledger.py
+      - name: Validate CIP-57 blueprints and consume them in Conway transactions
+        shell: bash
+        run: |
+          export PATH="$RUNNER_TEMP/m1-tools:$RUNNER_TEMP/m2-tools:$PATH"
+          cip_rev=2536aeb5097b033e8cdb06e16b5b2939cf20839b
+          schemas="$RUNNER_TEMP/cip57-schemas"
+          mkdir -p "$schemas"
+          for name in plutus-blueprint plutus-blueprint-argument plutus-blueprint-parameter plutus-builtin plutus-data; do
+            curl --fail --location --retry 3 --output "$schemas/$name.json" \
+              "https://raw.githubusercontent.com/cardano-foundation/CIPs/$cip_rev/CIP-0057/schemas/$name.json"
+          done
+          python3 -m venv "$RUNNER_TEMP/cip57-venv"
+          "$RUNNER_TEMP/cip57-venv/bin/pip" install --disable-pip-version-check jsonschema==4.23.0
+          aiken_asset=aiken-x86_64-unknown-linux-musl
+          aiken_archive="$RUNNER_TEMP/$aiken_asset.tar.gz"
+          curl --fail --location --retry 3 --output "$aiken_archive" \
+            "https://github.com/aiken-lang/aiken/releases/download/v1.1.24/$aiken_asset.tar.gz"
+          printf '%s  %s\n' c378acccdaf9533f3375ea623c948d3dcb21f7e8c5ecbb741162c53653470b13 "$aiken_archive" | sha256sum -c -
+          tar -xzf "$aiken_archive" -C "$RUNNER_TEMP" "$aiken_asset/aiken"
+          alr -n exec -- "$RUNNER_TEMP/cip57-venv/bin/python" tests/m8/blueprint_check.py \
+            --schema-dir "$schemas" --aiken "$RUNNER_TEMP/$aiken_asset/aiken"
+          alr -n exec -- python3 tests/m8/author_workflow_check.py
+      - name: Check Ada project navigation and formatting
+        shell: bash
+        run: |
+          als_version=2026.3.202607051
+          als_archive="$RUNNER_TEMP/als.tar.gz"
+          curl --fail --location --retry 3 --output "$als_archive" \
+            "https://github.com/AdaCore/ada_language_server/releases/download/$als_version/als-$als_version-linux-x64.tar.gz"
+          printf '%s  %s\n' 9dfa29af05418913ff445be0c6875f7a51ebad5fc781f3446d3e2c3903d09787 "$als_archive" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/als"
+          tar -xzf "$als_archive" -C "$RUNNER_TEMP/als"
+          server=$(find "$RUNNER_TEMP/als" -type f -name ada_language_server -perm -u+x -print -quit)
+          test -n "$server"
+          alr -n exec -- python3 tests/m8/editor_check.py "$server"
       - name: Verify signed spends, minting and burning on a disposable Conway network
         shell: bash
         run: |
