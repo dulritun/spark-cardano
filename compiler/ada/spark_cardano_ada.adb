@@ -1,7 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Spark_Cardano_Ada (body)
 --  Abstract: Reads GNAT-checked Ada source and writes UPLC for a function or a
---    Plutus V3 spending or minting script.
+--    Plutus V3 policy, optionally exporting the checked wire metadata.
 
 with Ada.Command_Line;
 with Ada.Directories;
@@ -13,7 +13,6 @@ with Compiler.Frontend;
 with Compiler.IR;
 with Compiler.Lowering;
 with Ada.Characters.Handling;
-with Compiler.Minting;
 with Compiler.Policy_Wrappers;
 with M2_Spending;
 
@@ -24,13 +23,17 @@ with M2_Spending;
 procedure Spark_Cardano_Ada is
    Spec_Path : Unbounded_String;
    use Compiler.IR;
-   Target : Context_Kind := No_Context;
+   Target : Context_Kind range No_Context .. Multi := No_Context;
    -----------------
    -- Target_Name --
    -----------------
    function Target_Name (Kind : Context_Kind) return String is
      ("--plutus-v3-" & Ada.Characters.Handling.To_Lower (Kind'Image));
    Parameters : Compiler.IR.Literal_Vectors.Vector;
+   Form       : Compiler.Policy_Wrappers.Parameter_Form := Compiler.Policy_Wrappers.Inline_Bytes;
+   Blueprint  : Boolean := False;
+   Metadata   : aliased Unbounded_String;
+   use type Compiler.Policy_Wrappers.Parameter_Form;
 
    ----------
    -- Fail --
@@ -82,7 +85,7 @@ begin
       I : Positive := 2;
    begin
       while I <= Ada.Command_Line.Argument_Count loop
-         if Target = No_Context and then
+         if not Blueprint and then Target = No_Context and then
            (for some Kind in Spending .. Multi => Ada.Command_Line.Argument (I) = Target_Name (Kind))
          then
             for Kind in Spending .. Multi loop
@@ -91,7 +94,22 @@ begin
                   exit;
                end if;
             end loop;
-         elsif Ada.Command_Line.Argument (I) = "--param-bytes" and then I < Ada.Command_Line.Argument_Count then
+         elsif Ada.Command_Line.Argument (I) = "--cip57" and then not Blueprint and then Target = No_Context then
+            Blueprint := True;
+         elsif Ada.Command_Line.Argument (I) in "--param-bytes" | "--param-data-bytes"
+           and then I < Ada.Command_Line.Argument_Count
+         then
+            declare
+               F : constant Compiler.Policy_Wrappers.Parameter_Form :=
+                 (if Ada.Command_Line.Argument (I) = "--param-data-bytes" then Compiler.Policy_Wrappers.Plutus_Data
+                  else Compiler.Policy_Wrappers.Inline_Bytes);
+            begin
+               if not Parameters.Is_Empty and then F /= Form then
+                  Fail ("choose one deployment parameter format");
+                  return;
+               end if;
+               Form := F;
+            end;
             I := I + 1;
             Parameters.Append (To_Unbounded_String (Ada.Command_Line.Argument (I)));
          elsif Ada.Command_Line.Argument (I) in "--schema-spec" | "--record-spec"
@@ -114,22 +132,34 @@ begin
       Compiler.Frontend.Parse
         (Read_Source (Path), Unit_Name (Path, ".adb"), Unit,
          (if Length (Spec_Path) = 0 then "" else Read_Source (To_String (Spec_Path))),
-         (if Length (Spec_Path) = 0 then "" else Unit_Name (To_String (Spec_Path), ".ads")));
+         (if Length (Spec_Path) = 0 then "" else Unit_Name (To_String (Spec_Path), ".ads")),
+         (if Blueprint then Metadata'Access else null));
       if not Compiler.IR.Valid (Unit) then
          Fail ("internal error: compiler generated invalid typed IR");
          return;
       end if;
+      if Blueprint then
+         Target := Compiler.Frontend.Blueprint_Target (Unit.Context);
+      end if;
       if Target not in Policy_Context_Kind and then not Parameters.Is_Empty then
-         Fail ("deployment parameters require the minting target");
+         Fail ("deployment parameters require a redeemer-only policy");
          return;
       end if;
-      case Target is
-         when Minting => Ada.Text_IO.Put_Line (Compiler.Minting.Render (Unit, Parameters));
-         when Rewarding .. Multi => Ada.Text_IO.Put_Line (Compiler.Policy_Wrappers.Render (Unit, Target, Parameters));
-         when Spending => Ada.Text_IO.Put_Line (M2_Spending.Render (Unit));
-         when Raw_Transaction => raise Program_Error;
-         when No_Context => Ada.Text_IO.Put_Line (Compiler.Lowering.Render (Unit));
-      end case;
+      declare
+         Program : constant String :=
+           (case Target is
+               when Policy_Context_Kind =>
+                  Compiler.Policy_Wrappers.Render
+                    (Unit, Target, Parameters, (if Blueprint then Compiler.Policy_Wrappers.Plutus_Data else Form),
+                     Allow_Unapplied => Blueprint),
+               when Spending   => M2_Spending.Render (Unit),
+               when No_Context => Compiler.Lowering.Render (Unit));
+      begin
+         if Blueprint then
+            Ada.Text_IO.Put_Line (To_String (Metadata));
+         end if;
+         Ada.Text_IO.Put_Line (Program);
+      end;
    end;
 exception
    when E : others =>
