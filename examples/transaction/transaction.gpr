@@ -1,0 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Transaction
+--  Abstract: Builds a shared V3 policy using the full TxInfo interface.
+
+project Transaction is
+   for Source_Dirs use (".", "../../library");
+   for Object_Dir use "../../obj/transaction";
+end Transaction;

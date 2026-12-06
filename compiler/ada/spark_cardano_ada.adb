@@ -1,7 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Spark_Cardano_Ada (body)
 --  Abstract: Reads GNAT-checked Ada source and writes UPLC for a function or a
---    Plutus V3 spending validator.
+--    Plutus V3 spending or minting script.
 
 with Ada.Command_Line;
 with Ada.Directories;
@@ -12,6 +12,9 @@ with Ada.Text_IO;
 with Compiler.Frontend;
 with Compiler.IR;
 with Compiler.Lowering;
+with Ada.Characters.Handling;
+with Compiler.Minting;
+with Compiler.Policy_Wrappers;
 with M2_Spending;
 
 --  The public driver supplies the snapshot that passed its GNAT legality check.
@@ -20,7 +23,14 @@ with M2_Spending;
 -----------------------
 procedure Spark_Cardano_Ada is
    Spec_Path : Unbounded_String;
-   Spending  : Boolean := False;
+   use Compiler.IR;
+   Target : Context_Kind := No_Context;
+   -----------------
+   -- Target_Name --
+   -----------------
+   function Target_Name (Kind : Context_Kind) return String is
+     ("--plutus-v3-" & Ada.Characters.Handling.To_Lower (Kind'Image));
+   Parameters : Compiler.IR.Literal_Vectors.Vector;
 
    ----------
    -- Fail --
@@ -72,8 +82,18 @@ begin
       I : Positive := 2;
    begin
       while I <= Ada.Command_Line.Argument_Count loop
-         if Ada.Command_Line.Argument (I) = "--plutus-v3-spending" and then not Spending then
-            Spending := True;
+         if Target = No_Context and then
+           (for some Kind in Spending .. Multi => Ada.Command_Line.Argument (I) = Target_Name (Kind))
+         then
+            for Kind in Spending .. Multi loop
+               if Ada.Command_Line.Argument (I) = Target_Name (Kind) then
+                  Target := Kind;
+                  exit;
+               end if;
+            end loop;
+         elsif Ada.Command_Line.Argument (I) = "--param-bytes" and then I < Ada.Command_Line.Argument_Count then
+            I := I + 1;
+            Parameters.Append (To_Unbounded_String (Ada.Command_Line.Argument (I)));
          elsif Ada.Command_Line.Argument (I) in "--schema-spec" | "--record-spec"
            and then Length (Spec_Path) = 0
            and then I < Ada.Command_Line.Argument_Count
@@ -81,7 +101,7 @@ begin
             I := I + 1;
             Spec_Path := To_Unbounded_String (Ada.Command_Line.Argument (I));
          else
-            Fail ("expected [--schema-spec PACKAGE.ads] [--plutus-v3-spending]");
+            Fail ("invalid target or incomplete compiler option");
             return;
          end if;
          I := I + 1;
@@ -99,11 +119,17 @@ begin
          Fail ("internal error: compiler generated invalid typed IR");
          return;
       end if;
-      if Spending then
-         Ada.Text_IO.Put_Line (M2_Spending.Render (Unit));
-      else
-         Ada.Text_IO.Put_Line (Compiler.Lowering.Render (Unit));
+      if Target not in Policy_Context_Kind and then not Parameters.Is_Empty then
+         Fail ("deployment parameters require the minting target");
+         return;
       end if;
+      case Target is
+         when Minting => Ada.Text_IO.Put_Line (Compiler.Minting.Render (Unit, Parameters));
+         when Rewarding .. Multi => Ada.Text_IO.Put_Line (Compiler.Policy_Wrappers.Render (Unit, Target, Parameters));
+         when Spending => Ada.Text_IO.Put_Line (M2_Spending.Render (Unit));
+         when Raw_Transaction => raise Program_Error;
+         when No_Context => Ada.Text_IO.Put_Line (Compiler.Lowering.Render (Unit));
+      end case;
    end;
 exception
    when E : others =>
