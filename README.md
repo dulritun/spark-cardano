@@ -312,6 +312,12 @@ spc build examples/collections/collections.gpr --entry Sum_Quantities --target p
 
 The fold consumes one list element per step and terminates at the empty tail. A non-list datum or any non-integer element fails validation. The compiler imposes no item-count limit. The transaction size and execution budget bound what fits on-chain, and integer size also affects the cost of addition.
 
+### Supply a combining function
+
+Use `Cardano.Data.Fold_Integers (Items, Initial, Quantity_Rules.Combine'Access)` to choose the initial value and how each item updates it. Declare the combining rule as a package expression function taking two ledger integers and returning a ledger integer. The compiler resolves the function during the build. An empty list returns the initial value without calling the function. The fold decodes every item in list order, including when the rule ignores that item.
+
+The `Order_Quantities` spending example starts at 2 and applies `Accumulator * 3 + Item`. For `[1, 2, -3]`, the successive values are 7, 23, and 66. Reversing the list yields 34. Anyone who supplies the correct result can spend the example output. [Ada validator](examples/collections/order_quantities.adb) · [Combining rule](examples/collections/quantity_rules.ads)
+
 ```sh
 scripts/spc build examples/transaction/transaction.gpr --entry Inspect_Transaction \
   --target plutus-v3-multi --param-bytes "$issuer_hash" -o transaction.plutus

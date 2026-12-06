@@ -17,6 +17,8 @@ package Compiler.IR.Validation with SPARK_Mode is
    end record;
    type Call_Array is array (Positive range <>) of Call_Shape;
    type Argument_Array is array (Positive range <>) of Positive;
+   --  One flag per earlier helper. True marks a binary ledger-integer combiner.
+   type Combiner_Array is array (Positive range <>) of Boolean;
 
    --  The component tree has one record or variant root. Each leading datum
    --  symbol is bound exactly once to a leaf or a variant discriminant.
@@ -45,7 +47,7 @@ package Compiler.IR.Validation with SPARK_Mode is
       Result_Type : Scalar_Type; Literal_Count, Datum_Fields, Enum_Count : Natural := 0;
       Has_Layout : Boolean := False;
       Calls : Call_Array := (1 .. 0 => <>); Arguments : Argument_Array := (1 .. 0 => 1);
-      Context : Context_Kind := No_Context)
+      Context : Context_Kind := No_Context; Combiners : Combiner_Array := (1 .. 0 => False))
       return Boolean
      with Pre => Nodes'First = 1 and then Symbols'First = 1 and then Arguments'First = 1,
           Post => (if Well_Formed'Result then

@@ -45,6 +45,20 @@ package body Compiler.Raw_Data is
      (Bind ("walk", "(lam self (lam xs " & (if With_Integer then "(lam n " & Step & ")" else Step) &
         "))", "[walk walk " & Args & "]"));
 
+   ------------------
+   -- Integer_Walk --
+   ------------------
+   function Integer_Walk (Combine, Initial : String) return String is
+     (Walk (Branch (Null_List, "n",
+             "[self self " & Tail & " [" & Combine & " n [(builtin unIData) " & Head & "]]]"),
+            "[(builtin unListData) x] " & Initial, With_Integer => True));
+
+   -------------------
+   -- Fold_Integers --
+   -------------------
+   function Fold_Integers return String is
+     ("(lam x (lam seed (lam combine " & Integer_Walk ("combine", "seed") & ")))");
+
    --------------
    -- Find_Key --
    --------------
@@ -82,10 +96,7 @@ package body Compiler.Raw_Data is
               (Branch (Null_List, "n", "[self self " & Tail & " [(builtin addInteger) n " & One & "]]"),
                Items (True) & " " & Zero, With_Integer => True) & ")";
          when Sum_Integers_Op =>
-            return "(lam x " & Walk
-              (Branch (Null_List, "n",
-               "[self self " & Tail & " [(builtin addInteger) n [(builtin unIData) " & Head & "]]]"),
-               "[(builtin unListData) x] " & Zero, With_Integer => True) & ")";
+            return "(lam x " & Integer_Walk ("(builtin addInteger)", Zero) & ")";
          when Element_Op | Map_Key_Op | Map_Value_Op =>
             declare
                List : constant String := (if Kind = Element_Op then Items (False) else "[(builtin unMapData) x]");

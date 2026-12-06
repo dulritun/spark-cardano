@@ -5,6 +5,7 @@
 
 with Ada.Numerics.Big_Numbers.Big_Integers;
 with Cardano.Data;
+with Order_Quantities;
 with Sum_Quantities;
 
 -----------------------
@@ -45,4 +46,9 @@ begin
    Expect_Malformed (Empty_List, Empty_Map);
    Expect_Malformed (Make_Constructor (0, Empty_List), Zero);
    Expect_Malformed (List_Data ((One, Empty_List, Integer_Data (-1))), Zero);
+   pragma Assert (Order_Quantities (Empty_List, Integer_Data (2)));
+   pragma Assert (Order_Quantities (List_Data ((One, Integer_Data (2), Integer_Data (-3))), Integer_Data (66)));
+   pragma Assert (Order_Quantities (List_Data ((Integer_Data (-3), Integer_Data (2), One)), Integer_Data (34)));
+   pragma Assert (not Order_Quantities (List_Data ((One, Integer_Data (2), Integer_Data (-3))), Integer_Data (34)));
+   pragma Assert (Order_Quantities (List_Data ((Integer_Data (Huge), One)), Integer_Data (19 + 3 * Huge)));
 end Native_Sum_Driver;

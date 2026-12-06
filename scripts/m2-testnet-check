@@ -72,13 +72,17 @@ def main():
         for entry in dict.fromkeys(case[0] for case in cases):
             subprocess.run(["spc", "build", TESTS / "contracts.gpr", "--entry", entry,
                             "--target", "plutus-v3-spending", "-o", work / f"{entry}.plutus"], check=True)
-        subprocess.run(["spc", "build", ROOT / "examples/collections/collections.gpr", "--entry", "Sum_Quantities",
-                        "--target", "plutus-v3-spending", "-o", work / "Sum_Quantities.plutus"], check=True)
-        fold_hash = subprocess.check_output([env["CARDANO_CLI"], "hash", "script", "--script-file",
-                                             work / "Sum_Quantities.plutus"], text=True).strip()
-        print(f"Sum_Quantities script hash {fold_hash}", flush=True)
+        for entry in ("Sum_Quantities", "Order_Quantities"):
+            script = work / f"{entry}.plutus"
+            subprocess.run(["spc", "build", ROOT / "examples/collections/collections.gpr", "--entry", entry,
+                            "--target", "plutus-v3-spending", "-o", script], check=True)
+            fold_hash = subprocess.check_output([env["CARDANO_CLI"], "hash", "script", "--script-file", script],
+                                                text=True).strip()
+            print(f"{entry} script hash {fold_hash}", flush=True)
         cases += (("Sum_Quantities", {"list": [{"int": 12}, {"int": -8}, {"int": 3}]}, 7,
-                   [6, {"bytes": "01"}]),)
+                   [6, {"bytes": "01"}]),
+                  ("Order_Quantities", {"list": [{"int": 1}, {"int": 2}, {"int": -3}]}, 66,
+                   [65, {"bytes": "01"}]))
         escrow = work / "Escrow.plutus"
         subprocess.run(["spc", "build", ROOT / "examples/escrow/escrow.gpr", "--entry", "Escrow",
                         "--target", "plutus-v3-spending", "-o", escrow], check=True)

@@ -29,6 +29,13 @@ package Cardano.Data with SPARK_Mode is
    --  Sum a list of signed Plutus integers, starting at zero. A different
    --  Data kind for the list or any element raises Constraint_Error.
    function Sum_Integers (Item : Value) return Big_Integer;
+   --  Visit integer items in list order. Return Initial for an empty list.
+   --  The compiler binds Combine to a package expression function at build time.
+   function Fold_Integers
+     (Items : Value; Initial : Big_Integer;
+      Combine : not null access function
+        (Accumulator, Item : Ada.Numerics.Big_Numbers.Big_Integers.Big_Integer)
+         return Ada.Numerics.Big_Numbers.Big_Integers.Big_Integer) return Big_Integer;
    --  Return zero for an absent policy or name, including the empty policy
    --  and empty name used for lovelace in a transaction output Value.
    function Quantity (Assets : Value; Policy, Name : Contexts.Bytes) return Big_Integer;

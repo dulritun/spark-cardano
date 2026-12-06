@@ -44,6 +44,22 @@ def check(work):
         ("nested list", {"list": [quantities(7)]}, {"int": 7}, False),
         ("malformed redeemer", quantities(), {"list": []}, False),
     ]
+    evaluate_cases(work, script, cases)
+    subprocess.run([ROOT / "scripts/spc", "build", project / "collections.gpr", "--entry", "Order_Quantities",
+                    "--target", "plutus-v3-spending", "-o", script], check=True)
+    evaluate_cases(work, script, [
+        ("seed", quantities(), {"int": 2}, True),
+        ("ordered", quantities(1, 2, -3), {"int": 66}, True),
+        ("reversed", quantities(-3, 2, 1), {"int": 34}, True),
+        ("wrong order", quantities(1, 2, -3), {"int": 34}, False),
+        ("large accumulator", quantities(large, 1), {"int": 19 + 3 * large}, True),
+        ("non-list", {"map": []}, {"int": 2}, False),
+        ("bad element", {"list": [{"int": 1}, {"bytes": "01"}]}, {"int": 7}, False),
+        ("bad redeemer", quantities(), {"list": []}, False),
+    ])
+
+
+def evaluate_cases(work, script, cases):
     for label, datum, redeemer, accepts in cases:
         options = SimpleNamespace(envelope=script, purpose="spend", datum=datum, redeemer=redeemer,
                                   steps=None, memory=None)
