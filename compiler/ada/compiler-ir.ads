@@ -14,7 +14,7 @@ package Compiler.IR is
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
       If_Op, Bytes_Length_Op, SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Seq_Op, Helper_Call, Raw_Field_Op,
       Integer_Data_Op, Bytes_Data_Op, As_Integer_Op, As_Bytes_Op, Kind_Op, Tag_Op, Count_Op,
-      Element_Op, Map_Key_Op, Map_Value_Op, Has_Key_Op, Lookup_Op, Contains_Op, Quantity_Op,
+      Sum_Integers_Op, Element_Op, Map_Key_Op, Map_Value_Op, Has_Key_Op, Lookup_Op, Contains_Op, Quantity_Op,
       Empty_List_Op, Empty_Map_Op, Prepend_Op, Prepend_Entry_Op, Make_Constructor_Op,
       Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op, Continues_With_Op,
       Withdraws_Exactly_Op, Certificate_Is_Op, Voter_Is_Op, Proposal_Is_Op, Purpose_Is_Op, Mints_Exactly_Op);
@@ -58,14 +58,14 @@ package Compiler.IR is
      (case Kind is
          when Integer_Data_Op | Bytes_Data_Op | Element_Op | Map_Key_Op | Map_Value_Op | Lookup_Op
            | Empty_List_Op .. Make_Constructor_Op => Data_Type,
-         when As_Integer_Op | Tag_Op | Quantity_Op => Ledger_Type,
+         when As_Integer_Op | Tag_Op | Sum_Integers_Op | Quantity_Op => Ledger_Type,
          when As_Bytes_Op => Bytes_Type,
          when Kind_Op | Count_Op => Int_Type,
          when Has_Key_Op | Contains_Op => Bool_Type) with SPARK_Mode;
 
    function Data_Arity (Kind : Data_Operation) return Natural is
      (case Kind is
-         when Integer_Data_Op .. Count_Op => 1,
+         when Integer_Data_Op .. Sum_Integers_Op => 1,
          when Element_Op .. Contains_Op => 2,
          when Empty_List_Op | Empty_Map_Op => 0,
          when Prepend_Op | Make_Constructor_Op => 2,

@@ -26,6 +26,9 @@ package Cardano.Data with SPARK_Mode is
    function Has_Key (Item, Key : Value) return Boolean;
    function Lookup (Item, Key : Value) return Value;
    function Contains (Item, Element : Value) return Boolean;
+   --  Sum a list of signed Plutus integers, starting at zero. A different
+   --  Data kind for the list or any element raises Constraint_Error.
+   function Sum_Integers (Item : Value) return Big_Integer;
    --  Return zero for an absent policy or name, including the empty policy
    --  and empty name used for lovelace in a transaction output Value.
    function Quantity (Assets : Value; Policy, Name : Contexts.Bytes) return Big_Integer;

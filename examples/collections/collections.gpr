@@ -1,0 +1,8 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Collections
+--  Abstract: Builds the integer-list spending example with the Cardano library.
+
+project Collections is
+   for Source_Dirs use (".", "../../library");
+   for Object_Dir use "../../obj/collections";
+end Collections;

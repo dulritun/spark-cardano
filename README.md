@@ -302,6 +302,16 @@ Use `Cardano.Data.Kind` to select a Data variant, `Tag` for its constructor numb
 
 `Empty_List`, `Prepend`, `Empty_Map`, `Prepend_Entry` and `Make_Constructor` build ordered Data. `Bytes_Data` and `Integer_Data` wrap scalar values. `As_Bytes` and `As_Integer` extract them. The `Inspect_Assets` spending example checks an amount in a raw multi-asset datum. It demonstrates collection handling and permits any signer who supplies the matching amount.
 
+### Sum a list of asset quantities
+
+`Cardano.Data.Sum_Integers (Datum)` adds a list of signed Plutus integers and returns a `Big_Integer`. The empty list sums to zero. An integer redeemer of 7 therefore spends an output with datum `[12, -8, 3]`. Anyone who knows the sum can spend this example. It imposes no signature or payout requirement. [Ada validator](examples/collections/sum_quantities.adb)
+
+```sh
+spc build examples/collections/collections.gpr --entry Sum_Quantities --target plutus-v3-spending -o sum_quantities.plutus
+```
+
+The fold consumes one list element per step and terminates at the empty tail. A non-list datum or any non-integer element fails validation. The compiler imposes no item-count limit. The transaction size and execution budget bound what fits on-chain, and integer size also affects the cost of addition.
+
 ```sh
 scripts/spc build examples/transaction/transaction.gpr --entry Inspect_Transaction \
   --target plutus-v3-multi --param-bytes "$issuer_hash" -o transaction.plutus

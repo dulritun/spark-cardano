@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: collection_check.py
+# Abstract: Exercise the native integer fold and the compiled spending script
+#   on signed quantities, large totals and malformed Plutus Data.
+
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests/m2/oracle"))
+from evaluate import evaluate
+
+
+def quantities(*numbers):
+    return {"list": [{"int": n} for n in numbers]}
+
+
+def check(work):
+    project = ROOT / "examples/collections"
+    native = work / "native_sum_driver"
+    subprocess.run(["gnatmake", "-q", "-gnat2022", "-gnata", "-gnato11", "-I" + str(ROOT / "library"),
+                    "-I" + str(project), ROOT / "tests/m7/native_sum_driver.adb", "-o", native],
+                   cwd=work, check=True)
+    subprocess.run([native], cwd=work, check=True)
+    script = work / "quantities.plutus"
+    subprocess.run([ROOT / "scripts/spc", "build", project / "collections.gpr", "--entry", "Sum_Quantities",
+                    "--target", "plutus-v3-spending", "-o", script], check=True)
+    large = 2**96
+    cases = [
+        ("empty", quantities(), {"int": 0}, True),
+        ("mixed signs", quantities(12, -8, 3), {"int": 7}, True),
+        ("negative total", quantities(-4, 2), {"int": -2}, True),
+        ("large total", quantities(large, large), {"int": 2 * large}, True),
+        ("large intermediate", quantities(large, -large, 3), {"int": 3}, True),
+        ("longer list", quantities(*range(64)), {"int": 2016}, True),
+        ("wrong total", quantities(12, -8, 3), {"int": 6}, False),
+        ("empty map", {"map": []}, {"int": 0}, False),
+        ("constructor", {"constructor": 0, "fields": []}, {"int": 0}, False),
+        ("scalar datum", {"int": 3}, {"int": 3}, False),
+        ("malformed tail", {"list": [{"int": 7}, {"bytes": "01"}]}, {"int": 7}, False),
+        ("nested list", {"list": [quantities(7)]}, {"int": 7}, False),
+        ("malformed redeemer", quantities(), {"list": []}, False),
+    ]
+    for label, datum, redeemer, accepts in cases:
+        options = SimpleNamespace(envelope=script, purpose="spend", datum=datum, redeemer=redeemer,
+                                  steps=None, memory=None)
+        outcome = evaluate(options, work)
+        if outcome["result"] != ("accepted" if accepts else "rejected"):
+            raise ValueError(f"{label}: {outcome}")
+        if not accepts and outcome["reason"] != "evaluation":
+            raise ValueError(f"{label} failed for the wrong reason: {outcome}")
+    print(f"{len(cases)} serialized collection fold decisions passed.")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="spc-collection-fold-") as folder:
+        check(Path(folder))

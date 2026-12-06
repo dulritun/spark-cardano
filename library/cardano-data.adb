@@ -320,6 +320,25 @@ package body Cardano.Data with SPARK_Mode => Off is
       return False;
    end Contains;
 
+   ------------------
+   -- Sum_Integers --
+   ------------------
+   function Sum_Integers (Item : Value) return Big_Integer is
+      use type Big.Big_Integer;
+      Position : Positive := 2;
+      Element  : Value;
+      Total    : Big_Integer := 0;
+   begin
+      if Kind (Item) /= 2 then
+         raise Constraint_Error with "expected a Plutus Data list";
+      end if;
+      while Position <= Length (Item.Encoding) loop
+         Child (Item, Position, Element);
+         Total := Total + As_Integer (Element);
+      end loop;
+      return Total;
+   end Sum_Integers;
+
    --------------
    -- Quantity --
    --------------
