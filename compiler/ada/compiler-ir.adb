@@ -81,7 +81,7 @@ package body Compiler.IR is
       end if;
       return Validation.Well_Formed
         (Nodes, Symbols, P.Parameters, P.Root, P.Result_Type, P.Literals.Last_Index,
-         P.Datum_Fields, P.Enum_Count, not P.Layout.Is_Empty, Calls, Args, P.Has_Spending_Context);
+         P.Datum_Fields, P.Enum_Count, not P.Layout.Is_Empty, Calls, Args, P.Context);
    end Valid_Function;
 
    -----------

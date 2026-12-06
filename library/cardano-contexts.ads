@@ -1,6 +1,6 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Cardano.Contexts (spec)
---  Abstract: Exposes the ledger-supplied spending context to Ada predicates
+--  Abstract: Exposes ledger-supplied spending and minting contexts to Ada predicates
 --    and supplies a typed transaction model for native execution.
 
 with Ada.Containers.Ordered_Maps;
@@ -14,11 +14,40 @@ package Cardano.Contexts with SPARK_Mode is
    subtype Key_Hash is Bytes (1 .. 28);
    subtype POSIX_Time is Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer;
    type Spending_Context is private;
+   type Minting_Context is private;
+   type Script_Purpose is (Minting, Spending, Rewarding, Certifying, Voting, Proposing);
+   type Policy_Context (Kind : Script_Purpose) is private;
+   subtype Multi_Context is Policy_Context;
+   subtype Rewarding_Context is Policy_Context (Rewarding);
+   subtype Certifying_Context is Policy_Context (Certifying);
+   subtype Voting_Context is Policy_Context (Voting);
+   subtype Proposing_Context is Policy_Context (Proposing);
 
    --  Test the required signer hashes in the transaction body. The ledger
    --  independently requires a valid witness from each listed signer.
    function Signed_By (Ctx : Spending_Context; Key : Key_Hash) return Boolean
      with Global => null;
+
+   function Signed_By (Ctx : Minting_Context; Key : Key_Hash) return Boolean
+     with Global => null;
+
+   function Signed_By (Ctx : Policy_Context; Key : Key_Hash) return Boolean
+     with Global => null;
+   --  The V3 ScriptInfo discriminant (minting = 0 through proposing = 5).
+   function Purpose_Is (Ctx : Multi_Context; Tag : Integer) return Boolean with Global => null;
+   --  Select the withdrawal for the current script credential.
+   function Withdraws_Exactly (Ctx : Rewarding_Context; Lovelace : Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer) return Boolean with Global => null;
+   --  Compare the V3 TxCert, Voter or GovernanceAction constructor index.
+   function Certificate_Is (Ctx : Certifying_Context; Tag : Integer) return Boolean with Global => null;
+   function Voter_Is (Ctx : Voting_Context; Tag : Integer) return Boolean with Global => null;
+   function Proposal_Is (Ctx : Proposing_Context; Tag : Integer) return Boolean with Global => null;
+
+   --  The mint entry for the executing policy must contain exactly this one
+   --  name (up to 32 bytes) and signed nonzero quantity.
+   function Mints_Exactly
+     (Ctx : Minting_Context; Name : Bytes;
+      Quantity : Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer)
+      return Boolean with Global => null;
 
    --  True when the upper endpoint is finite and excludes the deadline.
    function Before_Deadline (Ctx : Spending_Context; Deadline : POSIX_Time)
@@ -33,8 +62,14 @@ package Cardano.Contexts with SPARK_Mode is
    function Pays_Own_Value_To (Ctx : Spending_Context; Key : Key_Hash)
      return Boolean with Global => null;
 
+   --  Require one ordinary script input and exactly one output to that same
+   --  enterprise script address, with identical value and inline integer datum.
+   function Continues_With
+     (Ctx : Spending_Context; Next_Datum : Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer)
+      return Boolean with Global => null;
+
    --  Native clients can construct typed ledger values for differential tests.
-   --  The Plutus spending wrapper obtains these fields from the ledger.
+   --  Each Plutus wrapper obtains its context from the ledger.
    package Model with SPARK_Mode => Off is
       package Integers renames Ada.Numerics.Big_Numbers.Big_Integers;
       package Asset_Names is new Ada.Strings.Bounded.Generic_Bounded_Length (32);
@@ -78,7 +113,13 @@ package Cardano.Contexts with SPARK_Mode is
             when others => null;
          end case;
       end record;
+      --  Output positions in the Ada vector start at one. An absent entry
+      --  represents an output without an inline integer datum.
+      package Integer_Datums is new Ada.Containers.Ordered_Maps
+        (Key_Type => Positive, Element_Type => Integers.Big_Integer, "=" => Integers."=");
       type Transaction_Info is record
+         Inline_Integers  : Integer_Datums.Map;
+         Mint             : Tokens.Map;
          Inputs           : Input_Lists.Vector;
          Outputs          : Output_Lists.Vector;
          Required_Signers : Key_Lists.Vector;
@@ -87,6 +128,12 @@ package Cardano.Contexts with SPARK_Mode is
       end record;
       function For_Spending (Info : Transaction_Info; Own_Input : Output_Reference)
         return Spending_Context;
+      function For_Minting (Info : Transaction_Info; Own_Policy : Key_Hash)
+        return Minting_Context;
+      function For_Policy
+        (Info : Transaction_Info; Kind : Script_Purpose; Variant : Natural := 0;
+         Withdrawal : Integers.Valid_Big_Integer := Integers.To_Big_Integer (0))
+         return Policy_Context;
    end Model;
 
 private
@@ -94,5 +141,14 @@ private
    type Spending_Context is record
       Info      : Model.Transaction_Info;
       Own_Input : Model.Output_Reference;
+   end record;
+   type Policy_Context (Kind : Script_Purpose) is record
+      Info       : Model.Transaction_Info;
+      Variant    : Natural;
+      Withdrawal : Model.Integers.Valid_Big_Integer;
+   end record;
+   type Minting_Context is record
+      Info       : Model.Transaction_Info;
+      Own_Policy : Key_Hash;
    end record;
 end Cardano.Contexts;

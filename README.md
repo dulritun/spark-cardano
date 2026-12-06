@@ -1,6 +1,6 @@
 # [<img src="docs/assets/spark-keycap-icon.svg" width="40" height="40" alt="View full Keycap logo">](docs/assets/spark-ada-arrow-keycap.png) SPARK for Cardano
 
-SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a predicate over an integer, byte-string, or record datum and an integer, byte-string, or enumeration redeemer as a Plutus V3 spending validator.
+SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a predicate over an integer, byte-string, or record datum and an integer, byte-string, or enumeration redeemer as a Plutus V3 spending validator. A minting policy can read its own policy ID, test the quantity being issued or burned, and require a deployment-configured signer.
 
 ## License
 
@@ -244,6 +244,91 @@ alr -n exec -- python3 tests/m2/context_frontend_check.py
 alr -n exec -- python3 tests/m5/context_check.py
 alr -n exec -- python3 tests/m5/wire_context_check.py
 alr -n exec -- python3 tests/m5/escrow_ledger.py
+alr -n exec -- python3 tests/m6/mint_context_check.py
+alr -n exec -- python3 tests/m6/mint_ledger.py
+```
+
+## Compile a Plutus V3 minting policy
+
+The `Issued_Token` example lets an issuer mint one token with redeemer `0` or burn one with redeemer `1`. Each transaction must list the issuer as a required signer and carry the issuer’s signature. The policy ID commits to the issuer’s public payment key hash and the asset name supplied at build time. Changing either parameter produces a different policy ID. [Ada policy](examples/minting/issued_token.adb)
+
+```sh
+issuer_hash=$(cardano-cli address key-hash --payment-verification-key-file issuer.vkey)
+alr -n exec -- spc build examples/minting/minting.gpr --entry Issued_Token \
+  --target plutus-v3-minting --param-bytes "$issuer_hash" --param-bytes 535043 \
+  -o issued_token.plutus
+cardano-cli hash script --script-file issued_token.plutus
+```
+
+Supply `--param-bytes` once for each leading byte-string formal in declaration order. Each takes 0–32 hexadecimal-encoded bytes, with exactly 28 bytes for `Cardano.Contexts.Key_Hash`. Here `535043` encodes the asset name `SPC`. The remaining formals are an integer or enumeration redeemer and a final `Cardano.Contexts.Minting_Context`. A minting policy returns `Boolean`. On-chain, Cardano supplies its single script-context argument with the redeemer and executing policy ID.
+
+`Cardano.Contexts.Mints_Exactly (Ctx, Name, Quantity)` checks that the executing policy’s mint entry contains exactly one asset with the supplied name and signed nonzero quantity. Other policies can mint or burn in the same transaction. The example limits each authorized operation to one unit. The issuer can sign further transactions, so the example has no lifetime supply cap. [Ledger queries](library/cardano-contexts.ads)
+
+
+## Compile another Conway script purpose
+
+A typed entry takes deployment byte parameters, an integer or enumeration redeemer, and its final opaque context. All four examples require the issuer in the transaction's required signers. Cardano separately verifies its signature. From the project root use the issuer's 28-byte verification key hash.
+
+```sh
+alr -n exec -- spc build examples/purposes/purposes.gpr --entry Approve_Withdrawal \
+  --target plutus-v3-rewarding --param-bytes "$ISSUER_HASH" -o withdrawal.plutus
+```
+
+| Target | Example | What the example approves |
+| --- | --- | --- |
+| `plutus-v3-rewarding` | `Approve_Withdrawal` | A zero reward withdrawal for the executing script credential. |
+| `plutus-v3-certifying` | `Approve_Certificate` | A stake deregistration certificate. |
+| `plutus-v3-voting` | `Approve_Vote` | A vote by a script DRep. |
+| `plutus-v3-proposing` | `Approve_Proposal` | A protocol parameter change carrying this guardrail script. |
+| `plutus-v3-multi` | `Approve_Multiple` | The redeemer equals the executing purpose's V3 ordinal. One deployed script and hash can serve all six purposes. |
+
+The specialized policies require integer redeemer 0. The multi-purpose example uses 0 for mint, 1 for spend, 2 for withdrawal, 3 for certificate, 4 for vote and 5 for proposal. Its spending invocation permits an absent datum. Use the spending target to decode typed datums. Consult the V3 constructors for the ordinals accepted by `Certificate_Is`, `Voter_Is` and `Proposal_Is`. The ledger supplies the trusted ScriptInfo and TxInfo; nested fields unused by these queries are opaque. These examples demonstrate authorization and constructor selection. They do not implement a constitution's financial or voting policy. [Plutus V3 contexts](https://plutus.cardano.intersectmbo.org/haddock/latest/plutus-ledger-api/PlutusLedgerApi-V3-Contexts.html)
+
+Run the native and serialized boundary tests and the offline ledger evaluations with the pinned CLI and protocol fixtures on the path.
+
+```sh
+alr -n exec -- python3 tests/m6/purpose_wire.py
+alr -n exec -- python3 tests/m6/purpose_ledger.py
+```
+
+## Read the full Conway transaction
+
+A policy taking `Cardano.Transactions.Transaction_Context` can read all sixteen Plutus V3 `TxInfo` fields. The interface preserves the ledger's constructors, list order, map entries, arbitrary-size integers and byte strings as immutable `Cardano.Data.Value` objects. It also exposes the raw redeemer and executing `Script_Info`. `examples/transaction/inspect_transaction.adb` checks the purpose, an issuer's required signer and the structure of every field. [Transaction projections](library/cardano-transactions.ads) · [Plutus V3 ledger interface](https://plutus.cardano.intersectmbo.org/haddock/latest/plutus-ledger-api/PlutusLedgerApi-V3-Contexts.html)
+
+| Transaction data | Accessors in `Cardano.Transactions` |
+| --- | --- |
+| UTxOs | `Inputs`, `Reference_Inputs`, `Outputs` |
+| Value, time and identity | `Fee`, `Mint`, `Valid_Range`, `Transaction_Id` |
+| Stake and governance | `Certificates`, `Withdrawals`, `Votes`, `Proposals`, `Treasury_Amount`, `Treasury_Donation` |
+| Script data and signers | `Required_Signers`, `Redeemers`, `Datums` |
+
+The specialized spending interface provides `Before_Deadline` and `At_Or_After` for validity intervals. Use the raw `Valid_Range` projection for other interval logic.
+
+Use `Cardano.Data.Kind` to select a Data variant, `Tag` for its constructor number, and `Count` for the number of fields, elements or pairs. `Element`, `Map_Key` and `Map_Value` take zero-based indices. `Contains` searches a list. `Has_Key` tests for a map key before a required `Lookup`. `Quantity` reads a nested multi-asset map and yields zero for a missing policy or name. Map lookups return the first matching key. Wrong kinds, missing required entries and invalid indices raise a native exception and fail on-chain evaluation. Use short-circuit conditions when a validator accepts untrusted datum or redeemer shapes. [Plutus Data operations](library/cardano-data.ads)
+
+`Empty_List`, `Prepend`, `Empty_Map`, `Prepend_Entry` and `Make_Constructor` build ordered Data. `Bytes_Data` and `Integer_Data` wrap scalar values. `As_Bytes` and `As_Integer` extract them. The `Inspect_Assets` spending example checks an amount in a raw multi-asset datum. It demonstrates collection handling and permits any signer who supplies the matching amount.
+
+```sh
+scripts/spc build examples/transaction/transaction.gpr --entry Inspect_Transaction \
+  --target plutus-v3-multi --param-bytes "$issuer_hash" -o transaction.plutus
+scripts/spc build examples/transaction/transaction.gpr --entry Inspect_Assets \
+  --target plutus-v3-spending -o assets.plutus
+alr -n exec -- python3 tests/m6/data_check.py
+```
+
+## Preserve state in a continuing output
+
+`examples/counter/counter.gpr` builds `Advance_Counter` for `plutus-v3-spending`. Lock an inline integer 0 at its enterprise script address. To advance, supply the next integer as the redeemer. The validator requires exactly one output at the same address, with the entire locked value and that integer as its inline datum. It rejects a second ordinary script input, a missing native token, and a second continuation. States 1 and 2 advance the same way. At state 3, redeemer 0 allows anyone to close the counter. This example is a public state machine.
+
+## Use hashes and detached signatures
+
+`Cardano.Crypto` exposes `SHA2_256`, `Blake2b_224`, `Blake2b_256` and `Verify_Ed25519` on `Cardano.Contexts.Bytes`. These lower to the corresponding Plutus builtins. A malformed key or signature length yields False. In `examples/crypto/crypto.gpr`, `Check_Signature` accepts the public key and 64-byte message from the datum and checks the signature in the redeemer. The signature covers those exact message bytes. For authorization bound to the actual transaction body, use `Cardano.Contexts.Signed_By` with the ledger's required-signer witnesses.
+
+Native Ada execution of these cryptographic operations links libsodium. Install `libsodium-dev` on Ubuntu or `libsodium` via Homebrew on macOS. If the native linker needs a search path on macOS, set `LIBRARY_PATH="$(brew --prefix libsodium)/lib"`. The on-chain compiler uses the bundled Ada specification for its legality check and the ledger builtins at runtime. Test the native and ledger outputs against independent Python hash computations and the published Ed25519 SHA(abc) example. [RFC 8032, section 7.1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1)
+
+```sh
+alr -n exec -- python3 tests/m6/counter_ledger.py
+alr -n exec -- python3 tests/m6/crypto_ledger.py
 ```
 
 ## Run a signed lock and spend on a local Cardano network
