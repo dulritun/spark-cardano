@@ -43,6 +43,15 @@ For the generic range scorer at its 64-item boundary, the 525-byte SPARK script 
 
 The SPARK escrow contains 2,146 bytes and the Aiken escrow contains 995. Input growth costs the most of the four individual sweeps. Raising funding inputs from one to sixteen adds 213,055,980 SPARK steps and 703,305 memory units. This makes input decoding in the [escrow payout search](../../compiler/ada/compiler-ledger_context.adb) the first optimization target. A change to that search should retain the same decisions on missing, duplicate and additional script inputs, the lazy time and signer checks, and reproduce the escrow assurance checks before comparing the new costs against this baseline. This benchmark release changes no lowering rules.
 
+## Verify the public evidence
+
+The [release manifest](evidence.json) records the tested compiler commit, tool versions, ledger profile, all 19 script pairs, the original private suite and scaling receipt SHA-256 values, and the SHA-256 of each public table. The original independent source and transaction fixtures are retained privately. Any reader can validate the published tables and replay the paired escrow sweep using the [frozen Aiken escrow](../../tests/m9/fixtures/aiken-escrow.plutus). A maintainer with the original receipts can also pass their directory using `--receipts`.
+
+```sh
+python3 tests/m9/verify_portfolio.py
+python3 tests/m9/evidence_controls.py
+```
+
 ## Reproduce the escrow measurements
 
 Use the [pinned compiler and offline Cardano tools](../../README.md). From the repository root with the executables on `PATH`, run the following commands.
@@ -53,4 +62,4 @@ alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
 alr -n exec -- python3 tests/m9/escrow_costs.py /tmp/spc-escrow.plutus --check-baseline
 ```
 
-To evaluate both scripts, append the independent Aiken escrow envelope as a second argument. Its Cardano script hash is `c0c1c1cd44d6106347a5078c0826c131e136c354f302631c31527c6d`. The tool builds matched unsigned transactions and prints JSON with the script hashes, sizes and measured execution units. The project keeps the full independent Aiken reference sources, paired suite runners and detailed transaction fixtures in its private comparison workspace.
+The command evaluates both scripts by default. An optional second positional argument selects another Aiken envelope. The frozen Aiken escrow has Cardano script hash `c0c1c1cd44d6106347a5078c0826c131e136c354f302631c31527c6d`. The tool builds matched unsigned transactions and prints JSON with the script hashes, sizes and measured execution units. The project keeps the full independent Aiken reference sources, paired suite runners and detailed transaction fixtures in its private comparison workspace.

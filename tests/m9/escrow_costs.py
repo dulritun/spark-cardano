@@ -106,9 +106,7 @@ def compare(spark, aiken, work):
     addresses, hashes = public_identities(cli, work)
     artifacts = {}
     measurements = [{"dimension": axis, "shape": asdict(shape)} for axis, shape in workload_shapes()]
-    scripts = {"spark": spark}
-    if aiken is not None:
-        scripts["aiken"] = aiken
+    scripts = {"spark": spark, "aiken": aiken}
     for language, script in scripts.items():
         envelope = json.loads(script.read_bytes())
         if envelope["type"] != "PlutusScriptV3":
@@ -129,6 +127,8 @@ def check_baseline(report):
     tables = ROOT / "docs/benchmarks"
     with (tables / "scripts.csv").open(newline="") as stream:
         escrow = next(row for row in csv.DictReader(stream) if row["suite"] == "native-escrow")
+    if set(report["artifacts"]) != {"spark", "aiken"}:
+        raise ValueError("baseline requires SPARK and Aiken escrows")
     for lang, artifact in report["artifacts"].items():
         if (escrow[lang + "_hash"] != artifact["scriptHash"] or
                 int(escrow[lang + "_bytes"]) != artifact["envelopeCborHexBytes"]):
@@ -150,7 +150,8 @@ def check_baseline(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spark", type=Path, help="SPARK for Cardano escrow envelope")
-    parser.add_argument("aiken", nargs="?", type=Path, help="also measure this Aiken escrow envelope")
+    parser.add_argument("aiken", nargs="?", type=Path, default=ROOT / "tests/m9/fixtures/aiken-escrow.plutus",
+                        help="Aiken escrow envelope (default: the frozen public reference)")
     parser.add_argument("--check-baseline", action="store_true", help="check the published hashes, sizes and costs")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="spc-escrow-costs-") as scratch:

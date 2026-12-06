@@ -81,7 +81,9 @@ jobs:
           alr -n exec -- python3 tests/m5/wire_context_check.py
           alr -n exec -- python3 tests/m5/escrow_ledger.py
           alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow --target plutus-v3-spending -o "$RUNNER_TEMP/m9-escrow.plutus"
-          alr -n exec -- python3 tests/m9/escrow_costs.py "$RUNNER_TEMP/m9-escrow.plutus" --check-baseline
+          python3 tests/m9/verify_portfolio.py
+          python3 tests/m9/evidence_controls.py
+          alr -n exec -- python3 tests/m9/escrow_costs.py "$RUNNER_TEMP/m9-escrow.plutus" tests/m9/fixtures/aiken-escrow.plutus --check-baseline
           alr -n exec -- python3 tests/m6/counter_ledger.py
           alr -n exec -- python3 tests/m6/crypto_ledger.py
           alr -n exec -- python3 tests/m6/data_check.py
