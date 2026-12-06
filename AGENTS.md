@@ -66,3 +66,13 @@ Every pull request must pass the required GitHub `verify` check and both Cardano
 2. **Public Cardano Preview testnet.** Run the same ledger scenarios with the same compiled scripts on the live Preview network (network magic `2`) using test ADA. Confirm successful transactions on-chain. For an expected rejection, record the Preview evaluation or submission result.
 
 Record the tested commit, local results, and public Preview evidence in the PR, including transaction IDs for confirmed transactions. Keep the PR open until both stages pass for the code being merged.
+
+#### One-time M6 exception for the proposing handler
+
+For the M6 implementation at `9bff47f65183c8a33ddea4468d011109beb82b8b`, the maintainer may accept the following evidence for the proposing handler of script `48e4e0b80e004783a7c445cc9271b5839eb47c15669366278c91c4c2`. This exception applies only to signed public Preview inclusion of that handler.
+
+- Record the confirmed, signed disposable Conway proposal that executed this script as its constitutional guardrail.
+- Record public Preview phase-2 evaluations of the same script for an approved proposal, a wrong action, and a missing required signer. Identify the supplied transaction inputs and expected outcomes.
+- At M6 merge review, query Preview’s active constitution and record its guardrail hash alongside the candidate hash. If Preview selects the candidate, run the signed public proposal test. Otherwise record **signed public proposing unverified** in the M6 PR and milestone record.
+
+The M6 PR must also supply signed local and public evidence for the other five purposes, its independent Aiken results, its Daybreak Blue review, and a passing required GitHub `verify` check. The [M6 proposing evidence](docs/verification.md#m6-proposing-evidence) records the candidate covered by this exception.
