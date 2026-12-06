@@ -78,6 +78,14 @@ begin
       Fold.Helpers (1).Code.Symbols (2).Typ := Int_Type;  --  The helper itself remains valid.
       pragma Assert (not Valid (Fold));
       Fold.Helpers (1).Code.Symbols (2).Typ := Ledger_Type;
+      Fold.Nodes (3) := (Kind => Fold_Range_Op, Typ => Ledger_Type, A => 2, B => 2, C => 2,
+                         Symbol => 1, others => <>);
+      pragma Assert (Valid (Fold));
+      Fold.Nodes (3).C := 1;  --  The range seed must be a ledger integer.
+      pragma Assert (not Valid (Fold));
+      Fold.Nodes (3).C := 3;  --  A fold must not consume its own result.
+      pragma Assert (not Valid (Fold));
+      Fold.Nodes (3).C := 2;
       Fold.Helpers (1).Code.Nodes := Fold.Nodes;
       Fold.Helpers (1).Code.Literals := Fold.Literals;
       Fold.Helpers (1).Code.Root := Fold.Root;

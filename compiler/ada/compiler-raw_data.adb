@@ -59,6 +59,16 @@ package body Compiler.Raw_Data is
    function Fold_Integers return String is
      ("(lam x (lam seed (lam combine " & Integer_Walk ("combine", "seed") & ")))");
 
+   ----------------
+   -- Fold_Range --
+   ----------------
+   function Fold_Range return String is
+     ("(lam first (lam last (lam seed (lam combine " &
+      Bind ("walk", "(lam self (lam i (lam acc " &
+            Branch ("[(builtin lessThanInteger) last i]", "acc",
+                    "[self self [(builtin addInteger) i " & One & "] [combine acc i]]") &
+            ")))", "[walk walk first seed]") & "))))");
+
    --------------
    -- Find_Key --
    --------------

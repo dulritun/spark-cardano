@@ -316,6 +316,8 @@ The fold consumes one list element per step and terminates at the empty tail. A 
 
 Use `Cardano.Data.Fold_Integers (Items, Initial, Quantity_Rules.Combine'Access)` to choose the initial value and how each item updates it. Declare the combining rule as a package expression function taking two ledger integers and returning a ledger integer. The compiler resolves the function during the build. An empty list returns the initial value without calling the function. The fold decodes every item in list order, including when the rule ignores that item.
 
+For numeric iteration, `Cardano.Data.Fold_Range (First, Last, Initial, Combine'Access)` calls the step once for each ledger integer from `First` through `Last` in ascending order. When `First > Last`, the result is `Initial`. The loop takes a number of steps proportional to the interval length. Each step also incurs the author's combining-function cost. The [range validator](examples/collections/score_range.adb) checks the span before the fold and accepts at most 64 iterations. Its reference policy starts at two and updates the score with `3 * Score + Index`. The interval from −1 through 1 therefore requires 46. Anyone who knows the score can spend this example. Strict endpoint and seed evaluation also applies to empty intervals.
+
 The `Order_Quantities` spending example starts at 2 and applies `Accumulator * 3 + Item`. For `[1, 2, -3]`, the successive values are 7, 23, and 66. Reversing the list yields 34. Anyone who supplies the correct result can spend the example output. [Ada validator](examples/collections/order_quantities.adb) · [Combining rule](examples/collections/quantity_rules.ads)
 
 ```sh

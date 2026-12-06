@@ -933,36 +933,44 @@ package body Compiler.Frontend is
          Advance;
       end Read_Helper_Name;
 
-      ------------------------
-      -- Read_Fold_Integers --
-      ------------------------
-      function Read_Fold_Integers (Pos : Positive) return Positive is
-         Items, Initial : Positive;
+      ---------------
+      -- Read_Fold --
+      ---------------
+      function Read_Fold (Pos : Positive; Over_Range : Boolean) return Positive is
+         Name : constant String := (if Over_Range then "Fold_Range" else "Fold_Integers");
+         First, Second : Positive;
+         Seed : Natural := 0;
          Target : Natural;
       begin
          Enter_Nesting (Pos);
          Advance;
          Expect ("(");
-         Items := Expression;
-         Require_Type (Items, Data_Type, Pos);
+         First := Expression;
+         Require_Type (First, (if Over_Range then Ledger_Type else Data_Type), Pos);
          Expect (",");
-         Initial := Expression;
-         Require_Type (Initial, Ledger_Type, Pos);
+         Second := Expression;
+         Require_Type (Second, Ledger_Type, Pos);
          Expect (",");
+         if Over_Range then
+            Seed := Expression;
+            Require_Type (Seed, Ledger_Type, Pos);
+            Expect (",");
+         end if;
          Target := Visible_Helper;
          if Target = 0 then
-            Fail (Current.First, "Fold_Integers requires a visible package expression function followed by 'Access");
+            Fail (Current.First, Name & " requires a visible package expression function followed by 'Access");
          elsif not Is_Integer_Combiner (Schema.Helpers.Constant_Reference (Target).Element.Code) then
-            Fail (Current.First, "Fold_Integers requires a function (Big_Integer, Big_Integer) return Big_Integer");
+            Fail (Current.First, Name & " requires a function (Big_Integer, Big_Integer) return Big_Integer");
          end if;
          Read_Helper_Name;
          Expect ("'");
          Expect ("access");
          Expect (")");
          Depth := Depth - 1;
-         return Append ((Kind => Fold_Integers_Op, Typ => Ledger_Type, A => Items,
-                         B => Initial, Symbol => Target, others => <>));
-      end Read_Fold_Integers;
+         return Append ((Kind => (if Over_Range then Fold_Range_Op else Fold_Integers_Op),
+                         Typ => Ledger_Type, A => First, B => Second, C => Seed,
+                         Symbol => Target, others => <>));
+      end Read_Fold;
 
       ----------------------
       -- Read_Helper_Call --
@@ -1196,8 +1204,8 @@ package body Compiler.Frontend is
             Fail (Pos, Context_Type_Name (P.Context) &
               " can only be passed to a Cardano.Contexts query");
          elsif not Qualified and then Qualified_Cardano ("data", With_Data) then
-            if Token = "fold_integers" then
-               return Read_Fold_Integers (Pos);
+            if Token in "fold_integers" | "fold_range" then
+               return Read_Fold (Pos, Over_Range => Token = "fold_range");
             end if;
             return Read_Data (Pos);
          elsif not Qualified and then Qualified_Cardano ("transactions", With_Transactions) then

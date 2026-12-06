@@ -58,6 +58,26 @@ def check(work):
         ("bad redeemer", quantities(), {"list": []}, False),
     ])
 
+    subprocess.run([ROOT / "scripts/spc", "build", project / "collections.gpr", "--entry", "Score_Range",
+                    "--target", "plutus-v3-spending", "-o", script], check=True)
+    # Independently compute the closed-form weighted sum at the policy boundary.
+    boundary = 2 * 3**64 + sum(i * 3**(63-i) for i in range(64))
+    evaluate_cases(work, script, [
+        ("empty range", quantities(5, -9), {"int": 2}, True),
+        ("negative to positive", quantities(-1, 1), {"int": 46}, True),
+        ("single arbitrary-precision index", quantities(large, large), {"int": 6 + large}, True),
+        ("two large indices", quantities(large, large + 1), {"int": 19 + 4 * large}, True),
+        ("inclusive bound", quantities(0, 63), {"int": boundary}, True),
+        ("first excluded size", quantities(0, 64), {"int": boundary * 3 + 64}, False),
+        ("large range", quantities(-large, large), {"int": 2}, False),
+        ("wrong order", quantities(-1, 1), {"int": 62}, False),
+        ("malformed endpoint", {"list": [{"int": 1}, {"bytes": "ab"}]}, {"int": 2}, False),
+        ("missing endpoint", quantities(0), {"int": 2}, False),
+        ("extra endpoint", quantities(0, -1, 2), {"int": 2}, False),
+        ("constructor masquerading as list", {"constructor": 0, "fields": [{"int": 1}, {"int": 0}]},
+         {"int": 2}, False),
+    ])
+
 
 def evaluate_cases(work, script, cases):
     for label, datum, redeemer, accepts in cases:

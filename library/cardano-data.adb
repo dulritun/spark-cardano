@@ -342,6 +342,25 @@ package body Cardano.Data with SPARK_Mode => Off is
       return Result;
    end Fold_Integers;
 
+   ----------------
+   -- Fold_Range --
+   ----------------
+   function Fold_Range
+     (First, Last, Initial : Big_Integer;
+      Combine : not null access function
+        (Accumulator, Item : Big.Big_Integer) return Big.Big_Integer) return Big_Integer
+   is
+      use type Big.Big_Integer;
+      Index : Big_Integer := First;
+      Result : Big_Integer := Initial;
+   begin
+      while Index <= Last loop
+         Result := Combine (Result, Index);
+         Index := Index + 1;
+      end loop;
+      return Result;
+   end Fold_Range;
+
    ------------------
    -- Sum_Integers --
    ------------------

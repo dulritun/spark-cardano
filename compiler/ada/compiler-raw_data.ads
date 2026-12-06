@@ -9,4 +9,6 @@ package Compiler.Raw_Data is
    function Operation (Kind : IR.Data_Operation) return String;
    --  Closed UPLC term taking the Data list, seed and binary combining closure.
    function Fold_Integers return String;
+   --  Visit each ledger integer from First through Last, inclusive.
+   function Fold_Range return String;
 end Compiler.Raw_Data;

@@ -123,7 +123,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
          declare
             N : constant Node := Nodes (I);
          begin
-            if (N.Kind not in Variable | Big_Literal | Helper_Call | Fold_Integers_Op and then N.Symbol /= 0)
+            if (N.Kind not in Variable | Big_Literal | Helper_Call | Fold_Integers_Op | Fold_Range_Op and then N.Symbol /= 0)
               or else (N.Kind not in Int_Literal | Bool_Literal | Enum_Literal | Raw_Field_Op and then N.Value /= 0)
               or else (N.Typ = Enum_Type and then Enum_Count = 0)
             then
@@ -156,15 +156,23 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         end if;
                      end loop;
                   end;
-               when Fold_Integers_Op =>
+               when Fold_Integers_Op | Fold_Range_Op =>
                   if N.Symbol not in Combiners'Range or else not Combiners (N.Symbol)
-                    or else N.Typ /= Ledger_Type or else N.C /= 0
-                    or else N.A not in 1 .. I - 1 or else Nodes (N.A).Typ /= Data_Type
+                    or else N.Typ /= Ledger_Type or else N.A not in 1 .. I - 1
+                    or else Nodes (N.A).Typ /= (if N.Kind = Fold_Range_Op then Ledger_Type else Data_Type)
                     or else N.B not in 1 .. I - 1 or else Nodes (N.B).Typ /= Ledger_Type
                   then
                      return False;
                   end if;
                   Scope (I) := Natural'Max (Scope (N.A), Scope (N.B));
+                  if N.Kind = Fold_Range_Op then
+                     if N.C not in 1 .. I - 1 or else Nodes (N.C).Typ /= Ledger_Type then
+                        return False;
+                     end if;
+                     Scope (I) := Natural'Max (Scope (I), Scope (N.C));
+                  elsif N.C /= 0 then
+                     return False;
+                  end if;
                when Helper_Call =>
                   if N.Symbol not in Calls'Range or else N.A /= 0 or else N.B /= 0 or else N.C /= 0 then
                      return False;

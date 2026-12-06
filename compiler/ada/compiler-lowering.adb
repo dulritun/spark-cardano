@@ -112,7 +112,7 @@ package body Compiler.Lowering is
                   end loop;
                end;
             else
-               if N.Kind = Fold_Integers_Op then
+               if N.Kind in Fold_Integers_Op | Fold_Range_Op then
                   Used (N.Symbol) := True;
                end if;
                if N.A /= 0 then
@@ -293,6 +293,10 @@ package body Compiler.Lowering is
             when Seq_Op =>
                --  UPLC evaluates the strict argument before entering the body.
                Binary ("[(lam ignored ", N.B, ") ", N.A, "]");
+            when Fold_Range_Op =>
+               Push (" (force helper" & Decimal (Numbers (N.Symbol)) & ")]");
+               Push (N.C);
+               Binary ("[" & Raw_Data.Fold_Range & " ", N.A, " ", N.B, " ");
             when Fold_Integers_Op =>
                Binary ("[" & Raw_Data.Fold_Integers & " ", N.A, " ", N.B,
                        " (force helper" & Decimal (Numbers (N.Symbol)) & ")]");
