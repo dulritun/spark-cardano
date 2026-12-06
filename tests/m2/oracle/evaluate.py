@@ -47,7 +47,19 @@ def save(path, value):
     return path
 
 
+def required_signer_args(signers):
+    if not isinstance(signers, (list, tuple)):
+        raise ValueError("signers must be a sequence of 28-byte verification key hashes")
+    args = []
+    for signer in signers:
+        if not isinstance(signer, str) or len(signer) != 56 or any(c not in "0123456789abcdefABCDEF" for c in signer):
+            raise ValueError("each required signer must be a 28-byte hexadecimal verification key hash")
+        args.extend(["--required-signer-hash", signer])
+    return args
+
+
 def evaluate(options, work):
+    required = required_signer_args(getattr(options, "signers", ()))
     executable = shutil.which("cardano-cli")
     if executable is None:
         raise ValueError("run scripts/m2-setup-oracle and put its tool directory on PATH")
@@ -93,12 +105,22 @@ def evaluate(options, work):
     else:
         if options.datum is not None:
             raise ValueError("a minting invocation has no spending datum")
-        token = f"1 {script_hash}.01"
-        tx_out += "+" + token
-        build += ["--mint", token, "--mint-script-file", script,
+        quantity = getattr(options, "quantity", 1)
+        token_name = getattr(options, "asset_name", "01")
+        if type(quantity) is not int or quantity == 0 or not -(2**63) <= quantity < 2**63:
+            raise ValueError("mint quantity must be a nonzero signed 64-bit integer")
+        if not isinstance(token_name, str) or len(token_name) > 64 or any(
+                c not in "0123456789abcdef" for c in token_name) or len(token_name) % 2:
+            raise ValueError("asset name must be 0–32 bytes in lowercase hexadecimal")
+        asset = script_hash + (("." + token_name) if token_name else "")
+        if quantity > 0:
+            tx_out += f"+{quantity} {asset}"
+        else:
+            tx_input["value"][script_hash] = {token_name: -quantity}
+        build += ["--mint", f"{quantity} {asset}", "--mint-script-file", script,
                   "--mint-redeemer-file", redeemer, "--mint-execution-units", witness_units]
 
-    checked(*build, "--tx-out", tx_out, "--fee", "200000",
+    checked(*build, *required, "--tx-out", tx_out, "--fee", "200000",
             "--protocol-params-file", protocol_file, "--out-file", tx_file)
     utxo = save(work / "utxo.json", {TX_INPUT: tx_input})
     result = run(cli, "conway", "transaction", "calculate-plutus-script-cost", "offline",
