@@ -705,6 +705,7 @@ package body Compiler.Frontend is
       end Arithmetic;
 
       function Expression return Positive;
+      function Returning_Statement return Positive;
       procedure Read_Helper_Spec;
 
       ----------------
@@ -1080,10 +1081,10 @@ package body Compiler.Frontend is
          return Value;
       end Read_Boolean_Position;
 
-      ---------------------
-      -- Case_Expression --
-      ---------------------
-      function Case_Expression return Positive is
+      ---------------
+      -- Read_Case --
+      ---------------
+      function Read_Case (Statement : Boolean) return Positive is
          Pos : constant Positive := Current.First;
          Arms : Arm_Vectors.Vector;
          Seen : array (1 .. Natural'Max (2, P.Enum_Count)) of Boolean := (others => False);
@@ -1140,7 +1141,7 @@ package body Compiler.Frontend is
                   end loop;
                end if;
                Expect ("=>");
-               Branch := Expression;
+               Branch := (if Statement then Returning_Statement else Expression);
                Arms.Append (Case_Arm'(Condition, Branch));
                if Contexts.Element (Branch).First = 0 then
                   if Fixed_Type then
@@ -1153,12 +1154,19 @@ package body Compiler.Frontend is
                   First := Contexts.Element (Branch).First;
                end if;
             end;
-            exit when Token /= ",";
+            exit when (if Statement then Token /= "when" else Token /= ",");
             if Default_Arm then
                Fail (Current.First, "others must be the last case alternative");
             end if;
-            Advance;
+            if not Statement then
+               Advance;
+            end if;
          end loop;
+         if Statement then
+            Expect ("end");
+            Expect ("case");
+            Expect (";");
+         end if;
          if not Default_Arm and then Covered /= Count then
             Fail (Pos, "missing enumeration case choice");
          end if;
@@ -1188,7 +1196,7 @@ package body Compiler.Frontend is
          end loop;
          Depth := Depth - 1;
          return Result;
-      end Case_Expression;
+      end Read_Case;
 
       -------------
       -- Primary --
@@ -1255,7 +1263,7 @@ package body Compiler.Frontend is
             Depth := Depth - 1;
             return Expr;
          elsif Word = "case" then
-            return Case_Expression;
+            return Read_Case (Statement => False);
          elsif Helper /= 0 then
             return Read_Helper_Call (Helper);
          elsif Package_Prefix ("standard") then
@@ -1480,6 +1488,8 @@ package body Compiler.Frontend is
             Require_Type (Expr, P.Result_Type, Pos);
             Expect (";");
             return Expr;
+         elsif Token = "case" then
+            return Read_Case (Statement => True);
          elsif Token = "if" then
             Enter_Nesting (Current.First);
             Advance;

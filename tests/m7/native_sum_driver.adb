@@ -8,6 +8,7 @@ with Cardano.Data;
 with Order_Quantities;
 with Sum_Quantities;
 with Score_Range;
+with Claim_Change;
 
 -----------------------
 -- Native_Sum_Driver --
@@ -56,4 +57,9 @@ begin
    pragma Assert (Score_Range (List_Data ((Integer_Data (-1), One)), Integer_Data (46)));
    pragma Assert (Score_Range (List_Data ((Integer_Data (Huge), Integer_Data (Huge))), Integer_Data (6 + Huge)));
    pragma Assert (not Score_Range (List_Data ((Zero, Integer_Data (64))), Zero));
+   pragma Assert (not Claim_Change ((Active => False), 1));
+   pragma Assert (not Claim_Change ((Active => True, Change => (Present => False)), 1));
+   pragma Assert (Claim_Change ((Active => True, Change => (True, Huge)), Huge));
+   pragma Assert (not Claim_Change ((Active => True, Change => (True, Huge)), 0));
+   pragma Assert (not Claim_Change ((Active => True, Change => (True, -1)), -1));
 end Native_Sum_Driver;

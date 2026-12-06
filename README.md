@@ -371,6 +371,8 @@ Use `Cardano.Data.Fold_Integers (Items, Initial, Quantity_Rules.Combine'Access)`
 
 For numeric iteration, `Cardano.Data.Fold_Range (First, Last, Initial, Combine'Access)` calls the step once for each ledger integer from `First` through `Last` in ascending order. When `First > Last`, the result is `Initial`. The loop takes a number of steps proportional to the interval length. Each step also incurs the author's combining-function cost. The [range validator](examples/collections/score_range.adb) checks the span before the fold and accepts at most 64 iterations. Its reference policy starts at two and updates the score with `3 * Score + Index`. The interval from −1 through 1 therefore requires 46. Anyone who knows the score can spend this example. Strict endpoint and seed evaluation also applies to empty intervals.
 
+A returning `case` statement can match a discriminant and then use a nested `case` in the selected branch. Every arm must return. The [pending-change example](examples/transitions/claim_change.adb) selects an active outer state, checks whether its nested change is present, and reads the positive quantity from that branch. The decoder validates constructor tags and field counts before the policy runs.
+
 The `Order_Quantities` spending example starts at 2 and applies `Accumulator * 3 + Item`. For `[1, 2, -3]`, the successive values are 7, 23, and 66. Reversing the list yields 34. Anyone who supplies the correct result can spend the example output. [Ada validator](examples/collections/order_quantities.adb) · [Combining rule](examples/collections/quantity_rules.ads)
 
 ```sh
