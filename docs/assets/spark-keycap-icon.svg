@@ -1,0 +1,14 @@
+<!-- SPDX-License-Identifier: Apache-2.0
+     File: spark-keycap-icon.svg
+     Abstract: Standalone Keycap icon for SPARK for Cardano. -->
+
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"
+     viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">SPARK for Cardano Keycap</title>
+  <rect width="256" height="256" rx="46" fill="#fc5401"/>
+  <g fill="#061035">
+    <rect x="32" y="84" width="110" height="32" rx="1.5"/>
+    <rect x="32" y="140" width="110" height="33" rx="1.5"/>
+    <path d="M124 51 H171 L232 128 L171 206 H124 L188 128 Z"/>
+  </g>
+</svg>

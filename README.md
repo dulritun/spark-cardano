@@ -1,4 +1,4 @@
-# SPARK for Cardano
+# [<img src="docs/assets/spark-keycap-icon.svg" width="40" height="40" alt="View full Keycap logo">](docs/assets/spark-ada-arrow-keycap.png) SPARK for Cardano
 
 SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a predicate over an integer, byte-string, or record datum and an integer, byte-string, or enumeration redeemer as a Plutus V3 spending validator. A minting policy can read its own policy ID, test the quantity being issued or burned, and require a deployment-configured signer.
 
@@ -195,6 +195,53 @@ alr -n exec -- spc build tests/m2/contracts.gpr --entry Escrow_Data_Matches \
 
 The profile supports one byte-array type per schema and fixed subtypes with static bounds `1 .. N`. Unconstrained byte arrays can be scalar parameters. Byte fields in records require a fixed length. Declare nested record types before their enclosing types. The frontend limits expanded composite layouts to 1,024 nodes and 32 record levels.
 
+### Export a CIP-57 contract blueprint
+
+An off-chain transaction builder can read the script and its datum and redeemer schemas from one `plutus.json` file. Select spending, minting, withdrawal, certificate, voting, proposal, or multi-purpose entries from a GPR project, or pass a standalone `.adb` file. The Ada backend and the pinned UPLC serializer are required. Omitting `-o` writes the blueprint to stdout. [CIP-57 specification](https://cips.cardano.org/cip/CIP-0057)
+
+```sh
+alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
+  --target cip57 --contract-version 1.0.0 -o plutus.json
+```
+
+`validators[0]` describes `escrow.spend`. Resolve each argument’s `schema.$ref` against `definitions` using JSON Pointer. The escrow datum is constructor 0 with the buyer’s 28-byte hash, the seller’s 28-byte hash, and an arbitrary-precision deadline, in that order. The redeemer schema maps `release` and `refund` to integer ordinals 0 and 1. The ledger supplies the spending context separately. The preamble’s contract version defaults to `0.0.0` for unversioned projects.
+
+`compiledCode` is the same hex string emitted as `cborHex` by `--target plutus-v3-spending`. `hash` is the Cardano script hash for those Plutus V3 bytes. To export a Cardano CLI text envelope from an existing blueprint with Aiken, run `aiken blueprint convert . > escrow.plutus` in the directory containing `plutus.json`. The schemas describe admissible wire shapes. The compiled validator enforces the transaction’s signer, payout and time conditions.
+
+`Cardano.Data.Value` arguments reference the unconstrained `Data` definition (`{}`). The validator determines which data it accepts. An entry using `Cardano.Transactions.Transaction_Context` gets the multi-purpose `.else` blueprint title. The project includes both forms in `Inspect_Assets` and `Inspect_Transaction`.
+
+Export the escrow and token validators from the example project with one command. The compiler orders entries by Ada unit name and writes the output after every entry succeeds.
+
+```sh
+alr -n exec -- spc build examples/contracts.gpr --entry Escrow --entry Issued_Token \
+  --target cip57 --contract-version 1.0.0 -o plutus.json
+```
+
+An issued-token template takes two byte strings, the issuer's 28-byte verification key hash and an asset name of up to 32 bytes. The blueprint lists the unapplied formals in declaration order. At deployment, use a tool such as Aiken to apply CBOR-encoded Plutus Data, or pass hexadecimal byte payloads to the compiler. These two commands use the same application convention and emit the same executable bytes.
+
+```sh
+alr -n exec -- spc build examples/contracts.gpr --entry Issued_Token --target cip57 \
+  --param-data-bytes "$ISSUER_KEY_HASH" --param-data-bytes 535043 -o applied.json
+alr -n exec -- spc build examples/contracts.gpr --entry Issued_Token --target plutus-v3-minting \
+  --param-data-bytes "$ISSUER_KEY_HASH" --param-data-bytes 535043 -o issued.plutus
+```
+
+The `hash` in each blueprint identifies precisely the code in that document. Applying a parameter changes the code and hash. Deploy after all parameters have been applied. The original `--param-bytes` target embeds constants directly in the wrapper and reproduces existing M6 policies. Keep the original parameter convention when rebuilding an existing policy ID.
+
+The `Approve_Withdrawal`, `Approve_Certificate`, `Approve_Vote`, `Approve_Proposal` and `Approve_Multiple` entries use the same parameter and project export commands. A single multi-purpose policy can serve each of the six Conway script purposes. For `.vote`, `.propose` and `.else` (multi-purpose), the blueprint identifies the handler in its title and omits the optional argument-level `purpose` because the pinned CIP-57 schema enumerates only `spend`, `mint`, `withdraw` and `publish`. [CIP-57 argument schema](https://github.com/cardano-foundation/CIPs/blob/2536aeb5097b033e8cdb06e16b5b2939cf20839b/CIP-0057/schemas/plutus-blueprint-argument.json)
+
+### Navigate, format, test and document the project
+
+Open `examples/` as the editor workspace with the Ada language server. Its `.als.json` selects `contracts.gpr`, so Go to Definition on `Cardano.Contexts.Signed_By` in `issued_token.adb` reaches the shared ledger API. Format Document uses Ada formatting on the active buffer. CI checks both operations against Ada Language Server 2026.3.202607051. Compiler diagnostics identify the physical source file, line and column selected by GPR. [Ada Language Server settings](https://github.com/AdaCore/ada_language_server/blob/2026.3.202607051/doc/settings.md)
+
+With GNATdoc 26.0.0 on the path, generate the project's HTML reference from the repository root. The output includes the escrow, minting policy and imported ledger types. Install the tool from the pinned Alire index with `alr -n install --prefix=/absolute/path/to/doc-tools gnatdoc=26.0.0` and add that prefix's `bin` to the path. [GNATdoc guide](https://docs.adacore.com/live/wave/gnatdoc4/html/gnatdoc-doc/introduction.html)
+
+```sh
+alr -n exec -- gnatdoc -P examples/contracts.gpr --generate=body -O obj/contract-docs
+```
+
+Use `spc test` and `spc bench` to check and measure a validator in any of the six Conway script purposes. A multi-purpose suite can run one compiled script across all six. Generated failures shrink to a replayable case in the same role. [Ledger testing and benchmarks](docs/ledger-testing.md)
+
 ### Pure package helpers
 
 Declare pure expression functions in the imported package specification, after any types and helpers they use. A helper can take positional scalar arguments and return an `Integer`, `Big_Integer`, `Boolean`, byte string, or the package’s enumeration. Fixed-length byte subtypes are checked on entry and return. Pass individual components when calling a helper with values from a record. Its expression can call earlier helpers in the same package. The compiler checks argument and result types and rejects recursion. Each argument is evaluated once when the call executes, including unused arguments. Calls in untaken branches and skipped short-circuit operands stay unevaluated. The emitted script includes only helpers reachable from the entry and its evaluated local declarations.
@@ -213,6 +260,12 @@ alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
 ```
 
 Import `library/cardano_contracts.gpr` in the contract project and `with Cardano.Contexts;` in the entry. Use its qualified queries with the third formal. The spending wrapper supplies the ledger's own context. The datum and redeemer retain their existing wire format. In this example the datum is constructor 0 with two 28-byte strings followed by an integer. Release and Refund have integer redeemers 0 and 1. [Library interface](library/cardano-contexts.ads)
+
+With the pinned GNATprove, UPLC and Cardano CLI tools on `PATH`, generate a proof receipt for the serialized escrow. It records both source settlement contracts and independent checks of buyer authorization, full-value payout, input isolation and deadline handling on the compiled UPLC. The receipt identifies the Cardano script hash. [Assumptions and proof coverage](docs/escrow-assurance.md)
+
+```sh
+alr -n exec -- sh -c 'scripts/prove-escrow --negative-controls > escrow-assurance.json'
+```
 
 | Query | What it checks |
 | --- | --- |

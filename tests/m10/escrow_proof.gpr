@@ -1,0 +1,10 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: Escrow_Proof
+--  Abstract: Applies the settlement contract to the actual escrow entry body.
+
+with "../../library/cardano_contracts.gpr";
+project Escrow_Proof is
+   for Source_Dirs use (".", "../../examples/escrow");
+   for Object_Dir use "../../obj/escrow-policy-proof";
+   package Compiler renames Cardano_Contracts.Compiler;
+end Escrow_Proof;

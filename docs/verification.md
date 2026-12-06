@@ -169,3 +169,19 @@ alr -n exec -- python3 tests/m6/mint_ledger.py
 ```
 
 The source proof covers termination and run-time checks under the library query interface. The native Ada, raw UPLC and serialized-policy suite compares the same mint and burn decisions across all three execution paths. It also checks malformed wire data, strict purpose and redeemer decoding, deployment parameter widths and preservation of previous output after a rejected build. The offline Conway suite exercises a ledger-generated context, including unrelated policies and competing assets under the policy being tested. [Native and wire checks](../tests/m6/mint_context_check.py) · [Ledger checks](../tests/m6/mint_ledger.py)
+
+## M6 proposing evidence
+
+At reviewed commit `9bff47f65183c8a33ddea4468d011109beb82b8b`, the six-purpose validator compiled to Plutus V3 script hash `48e4e0b80e004783a7c445cc9271b5839eb47c15669366278c91c4c2`. A disposable Conway network installed that hash as its constitution guardrail and confirmed signed transactions invoking all six purposes. Transaction `b385b736bb33e3cea54bdc6051a22f0df67fd216d01700cdab0dc891c3cb2212` invoked the proposing handler for a protocol parameter update. [Signed test at the reviewed commit](https://github.com/dulritun/spark-cardano/blob/9bff47f65183c8a33ddea4468d011109beb82b8b/tests/m6/signed_purposes.py)
+
+Public Preview (network magic 2, protocol 11.0) confirmed signed transactions invoking this script for minting, spending, rewarding, certifying and voting. This accounts for five of its six purposes. The signed abstention on an information action was included in block 4,931,294 and exercised the voting handler. [Public vote transaction](https://preview.cardanoscan.io/transaction/065661d6e779e3e069470c13067e76c7dd746d7a0a21a04b4f16d39ec9340812)
+
+For proposing, Preview's Ogmios `evaluateTransaction` evaluated three unsigned protocol-parameter proposals. Each supplied a synthetic input at output index zero of a transaction ID made up of 32 `01` bytes, with 200,000,000,000 lovelace. Each result identifies the proposing witness at index zero. The digests are SHA-256 hashes of the evaluated CBOR. [Transaction fixtures at the reviewed commit](https://github.com/dulritun/spark-cardano/blob/9bff47f65183c8a33ddea4468d011109beb82b8b/tests/m6/purpose_ledger.py)
+
+| Shared-script proposal case | Public Phase 2 result | Evaluated CBOR SHA-256 |
+| --- | --- | --- |
+| Redeemer 5 with issuer listed as a required signer | Accepted, 25,234,119 CPU steps and 93,355 memory units | `250af69aa9b2131678d6a2cd206f004556b67d17277c36d7a805392d6c0403fe` |
+| Wrong redeemer (6) | Rejected, Ogmios code 3012 | `89919d7aa21286dae6ba832527d2273650448ac7ed3e17a1cb0c58b271641867` |
+| Issuer absent from required signers | Rejected, Ogmios code 3012 | `c312e6b2de62688664c54d28199f7194ea52eac2cc915fee6f6e4363ee7cfa43` |
+
+Signed public inclusion of the M6 proposing handler remains unverified. At verification time Preview's constitution selected guardrail `e8d81a081e3e04243ceccbce2e05721826a640d6cdc835b8ec502857` for protocol parameter changes and treasury withdrawals. Those proposal types use the guardrail selected by the network. The proposed one-time exception concerns this remaining signed inclusion check for the reviewed script. [CIP-1694 guardrails script](https://cips.cardano.org/cip/CIP-1694#guardrails-script)
