@@ -72,17 +72,24 @@ def main():
         for entry in dict.fromkeys(case[0] for case in cases):
             subprocess.run(["spc", "build", TESTS / "contracts.gpr", "--entry", entry,
                             "--target", "plutus-v3-spending", "-o", work / f"{entry}.plutus"], check=True)
-        for entry in ("Sum_Quantities", "Order_Quantities"):
+        collection_project = ROOT / "examples/collections/collections.gpr"
+        for entry, project in (("Sum_Quantities", collection_project),
+                               ("Order_Quantities", collection_project),
+                               ("Score_Range", collection_project),
+                               ("Claim_Change", ROOT / "examples/transitions/transitions.gpr")):
             script = work / f"{entry}.plutus"
-            subprocess.run(["spc", "build", ROOT / "examples/collections/collections.gpr", "--entry", entry,
+            subprocess.run(["spc", "build", project, "--entry", entry,
                             "--target", "plutus-v3-spending", "-o", script], check=True)
-            fold_hash = subprocess.check_output([env["CARDANO_CLI"], "hash", "script", "--script-file", script],
-                                                text=True).strip()
-            print(f"{entry} script hash {fold_hash}", flush=True)
+            script_hash = subprocess.check_output([env["CARDANO_CLI"], "hash", "script", "--script-file", script],
+                                                  text=True).strip()
+            print(f"{entry} script hash {script_hash}", flush=True)
         cases += (("Sum_Quantities", {"list": [{"int": 12}, {"int": -8}, {"int": 3}]}, 7,
                    [6, {"bytes": "01"}]),
                   ("Order_Quantities", {"list": [{"int": 1}, {"int": 2}, {"int": -3}]}, 66,
-                   [65, {"bytes": "01"}]))
+                   [65, {"bytes": "01"}]),
+                  ("Score_Range", {"list": [{"int": -1}, {"int": 1}]}, 46, [47, {"bytes": "01"}]),
+                  ("Claim_Change", {"constructor": 1, "fields": [
+                      {"constructor": 1, "fields": [{"int": 7}]}]}, 7, [8, {"bytes": "01"}]))
         escrow = work / "Escrow.plutus"
         subprocess.run(["spc", "build", ROOT / "examples/escrow/escrow.gpr", "--entry", "Escrow",
                         "--target", "plutus-v3-spending", "-o", escrow], check=True)

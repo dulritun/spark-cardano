@@ -7,6 +7,8 @@ with Ada.Numerics.Big_Numbers.Big_Integers;
 with Cardano.Data;
 with Order_Quantities;
 with Sum_Quantities;
+with Score_Range;
+with Claim_Change;
 
 -----------------------
 -- Native_Sum_Driver --
@@ -51,4 +53,13 @@ begin
    pragma Assert (Order_Quantities (List_Data ((Integer_Data (-3), Integer_Data (2), One)), Integer_Data (34)));
    pragma Assert (not Order_Quantities (List_Data ((One, Integer_Data (2), Integer_Data (-3))), Integer_Data (34)));
    pragma Assert (Order_Quantities (List_Data ((Integer_Data (Huge), One)), Integer_Data (19 + 3 * Huge)));
+   pragma Assert (Score_Range (List_Data ((One, Zero)), Integer_Data (2)));
+   pragma Assert (Score_Range (List_Data ((Integer_Data (-1), One)), Integer_Data (46)));
+   pragma Assert (Score_Range (List_Data ((Integer_Data (Huge), Integer_Data (Huge))), Integer_Data (6 + Huge)));
+   pragma Assert (not Score_Range (List_Data ((Zero, Integer_Data (64))), Zero));
+   pragma Assert (not Claim_Change ((Active => False), 1));
+   pragma Assert (not Claim_Change ((Active => True, Change => (Present => False)), 1));
+   pragma Assert (Claim_Change ((Active => True, Change => (True, Huge)), Huge));
+   pragma Assert (not Claim_Change ((Active => True, Change => (True, Huge)), 0));
+   pragma Assert (not Claim_Change ((Active => True, Change => (True, -1)), -1));
 end Native_Sum_Driver;

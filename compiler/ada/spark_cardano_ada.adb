@@ -21,7 +21,7 @@ with M2_Spending;
 -- Spark_Cardano_Ada --
 -----------------------
 procedure Spark_Cardano_Ada is
-   Spec_Path : Unbounded_String;
+   Spec_Path, Generic_Path : Unbounded_String;
    use Compiler.IR;
    Target : Context_Kind range No_Context .. Multi := No_Context;
    -----------------
@@ -112,6 +112,11 @@ begin
             end;
             I := I + 1;
             Parameters.Append (To_Unbounded_String (Ada.Command_Line.Argument (I)));
+         elsif Ada.Command_Line.Argument (I) = "--generic-spec" and then Length (Generic_Path) = 0
+           and then I < Ada.Command_Line.Argument_Count
+         then
+            I := I + 1;
+            Generic_Path := To_Unbounded_String (Ada.Command_Line.Argument (I));
          elsif Ada.Command_Line.Argument (I) in "--schema-spec" | "--record-spec"
            and then Length (Spec_Path) = 0
            and then I < Ada.Command_Line.Argument_Count
@@ -133,7 +138,9 @@ begin
         (Read_Source (Path), Unit_Name (Path, ".adb"), Unit,
          (if Length (Spec_Path) = 0 then "" else Read_Source (To_String (Spec_Path))),
          (if Length (Spec_Path) = 0 then "" else Unit_Name (To_String (Spec_Path), ".ads")),
-         (if Blueprint then Metadata'Access else null));
+         (if Blueprint then Metadata'Access else null),
+         (if Length (Generic_Path) = 0 then "" else Read_Source (To_String (Generic_Path))),
+         (if Length (Generic_Path) = 0 then "" else Unit_Name (To_String (Generic_Path), ".ads")));
       if not Compiler.IR.Valid (Unit) then
          Fail ("internal error: compiler generated invalid typed IR");
          return;

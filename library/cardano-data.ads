@@ -36,6 +36,13 @@ package Cardano.Data with SPARK_Mode is
       Combine : not null access function
         (Accumulator, Item : Ada.Numerics.Big_Numbers.Big_Integers.Big_Integer)
          return Ada.Numerics.Big_Numbers.Big_Integers.Big_Integer) return Big_Integer;
+   --  Apply Combine in ascending order to each ledger integer in First .. Last.
+   --  A reversed range returns Initial without invoking Combine.
+   function Fold_Range
+     (First, Last, Initial : Big_Integer;
+      Combine : not null access function
+        (Accumulator, Item : Ada.Numerics.Big_Numbers.Big_Integers.Big_Integer)
+         return Ada.Numerics.Big_Numbers.Big_Integers.Big_Integer) return Big_Integer;
    --  Return zero for an absent policy or name, including the empty policy
    --  and empty name used for lovelace in a transaction output Value.
    function Quantity (Assets : Value; Policy, Name : Contexts.Bytes) return Big_Integer;
