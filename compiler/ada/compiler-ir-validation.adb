@@ -99,6 +99,10 @@ package body Compiler.IR.Validation with SPARK_Mode is
       Context : Context_Kind := No_Context; Combiners : Combiner_Array := (1 .. 0 => False))
       return Boolean
    is
+      --  The guard and postcondition use the same query predicate. Prove their
+      --  agreement without expanding every script purpose inside Well_Formed.
+      pragma Annotate (GNATprove, Hide_Info, "Expression_Function_Body", Valid_Context_Queries);
+
       --  Highest binding referenced anywhere in a node's expression.
       type Scope_Array is array (Positive range <>) of Natural;
       Scope : Scope_Array (Nodes'Range) := (others => 0);
@@ -108,8 +112,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
         or else (Context = Spending and then
                    (if Datum_Fields = 0 then Parameters /= 2 else Parameters - Datum_Fields /= 1))
         or else (Context in Minting .. Raw_Transaction and then (Datum_Fields /= 0 or else Parameters = 0))
-        or else (for some N of Nodes =>
-                   N.Kind in Context_Query and then (not Supports (Context, N.Kind) or else N.Typ /= Bool_Type))
+        or else not Valid_Context_Queries (Nodes, Context)
         or else (not Has_Layout and then (for some I in 1 .. Datum_Fields =>
                    Symbols (I).Typ not in Int_Type | Ledger_Type))
         or else (for some N of Nodes =>

@@ -102,6 +102,12 @@ begin
       Formals : Binding_Array := ((Bytes_Type, 0), (Int_Type, 0));
    begin
       pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type));  --  No context formal.
+      Query (1).Typ := Ledger_Type;
+      Formals (1).Typ := Ledger_Type;
+      Query (2).Kind := Continues_With_Op;
+      pragma Assert (Well_Formed (Query, Formals, 2, 2, Bool_Type, Context => Spending));
+      Query (2).Kind := Withdraws_Exactly_Op;
+      pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type, Context => Spending));
       for Kind in Signed_By_Op .. Pays_Own_Value_To_Op loop
          Query (2).Kind := Kind;
          Query (1).Typ := (if Kind in Signed_By_Op | Pays_Own_Value_To_Op then Bytes_Type else Ledger_Type);
@@ -130,6 +136,11 @@ begin
       pragma Assert (Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Minting));
       pragma Assert (not Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Spending));
       pragma Assert (not Well_Formed (Query, Formals, 2, 3, Bool_Type));
+      --  Even a query outside the root expression must return a Boolean.
+      pragma Assert (Well_Formed (Query, Formals, 2, 1, Bytes_Type, Context => Minting));
+      Query (3).Typ := Int_Type;
+      pragma Assert (not Well_Formed (Query, Formals, 2, 1, Bytes_Type, Context => Minting));
+      Query (3).Typ := Bool_Type;
       Query (3).B := 1;  --  A byte string cannot be a quantity.
       pragma Assert (not Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Minting));
       Query (3).B := 2;
