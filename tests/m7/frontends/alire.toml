@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: alire.toml
+# Abstract: Pins analysis-only dependencies for the multi-unit frontend study.
+
+name = "spc_frontend_probe"
+description = "Compare Ada project name resolution with the SPARK for Cardano frontend"
+version = "0.1.0-dev"
+licenses = "Apache-2.0"
+project-files = ["probe.gpr"]
+
+[[depends-on]]
+libadalang = "=26.0.0"
+libgpr2 = "=26.0.0"
+langkit_support = "=26.0.0"
+
+[configuration]
+disabled = true

@@ -22,7 +22,7 @@ def check(work):
     project = ROOT / "examples/collections"
     native = work / "native_sum_driver"
     subprocess.run(["gnatmake", "-q", "-gnat2022", "-gnata", "-gnato11", "-I" + str(ROOT / "library"),
-                    "-I" + str(project), ROOT / "tests/m7/native_sum_driver.adb", "-o", native],
+                    "-I" + str(project), "-I" + str(ROOT / "examples/transitions"), ROOT / "tests/m7/native_sum_driver.adb", "-o", native],
                    cwd=work, check=True)
     subprocess.run([native], cwd=work, check=True)
     script = work / "quantities.plutus"
@@ -56,6 +56,47 @@ def check(work):
         ("non-list", {"map": []}, {"int": 2}, False),
         ("bad element", {"list": [{"int": 1}, {"bytes": "01"}]}, {"int": 7}, False),
         ("bad redeemer", quantities(), {"list": []}, False),
+    ])
+
+    subprocess.run([ROOT / "scripts/spc", "build", project / "collections.gpr", "--entry", "Score_Range",
+                    "--target", "plutus-v3-spending", "-o", script], check=True)
+    # Independently compute the closed-form weighted sum at the policy boundary.
+    boundary = 2 * 3**64 + sum(i * 3**(63-i) for i in range(64))
+    evaluate_cases(work, script, [
+        ("empty range", quantities(5, -9), {"int": 2}, True),
+        ("negative to positive", quantities(-1, 1), {"int": 46}, True),
+        ("single arbitrary-precision index", quantities(large, large), {"int": 6 + large}, True),
+        ("two large indices", quantities(large, large + 1), {"int": 19 + 4 * large}, True),
+        ("inclusive bound", quantities(0, 63), {"int": boundary}, True),
+        ("first excluded size", quantities(0, 64), {"int": boundary * 3 + 64}, False),
+        ("large range", quantities(-large, large), {"int": 2}, False),
+        ("wrong order", quantities(-1, 1), {"int": 62}, False),
+        ("malformed endpoint", {"list": [{"int": 1}, {"bytes": "ab"}]}, {"int": 2}, False),
+        ("missing endpoint", quantities(0), {"int": 2}, False),
+        ("extra endpoint", quantities(0, -1, 2), {"int": 2}, False),
+        ("constructor masquerading as list", {"constructor": 0, "fields": [{"int": 1}, {"int": 0}]},
+         {"int": 2}, False),
+    ])
+
+    transition_project = ROOT / "examples/transitions/transitions.gpr"
+    subprocess.run([ROOT / "scripts/spc", "build", transition_project, "--entry", "Claim_Change",
+                    "--target", "plutus-v3-spending", "-o", script], check=True)
+    def variant(tag, *fields):
+        return {"constructor": tag, "fields": list(fields)}
+    active = variant(1, variant(1, {"int": large}))
+    evaluate_cases(work, script, [
+        ("active positive", active, {"int": large}, True),
+        ("redeemer mismatch", active, {"int": large - 1}, False),
+        ("inactive", variant(0), {"int": 1}, False),
+        ("active without change", variant(1, variant(0)), {"int": 1}, False),
+        ("zero change", variant(1, variant(1, {"int": 0})), {"int": 0}, False),
+        ("negative change", variant(1, variant(1, {"int": -1})), {"int": -1}, False),
+        ("invalid outer tag", variant(2, variant(1, {"int": 1})), {"int": 1}, False),
+        ("invalid inner tag", variant(1, variant(2, {"int": 1})), {"int": 1}, False),
+        ("missing inner field", variant(1, variant(1)), {"int": 1}, False),
+        ("extraneous outer field", variant(0, variant(1, {"int": 1})), {"int": 1}, False),
+        ("incorrect inner kind", variant(1, quantities(1)), {"int": 1}, False),
+        ("malformed quantity", variant(1, variant(1, {"bytes": "01"})), {"int": 1}, False),
     ])
 
 

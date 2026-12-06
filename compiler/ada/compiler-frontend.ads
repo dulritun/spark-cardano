@@ -20,9 +20,12 @@ package Compiler.Frontend is
    --  GNAT checks these source snapshots before Parse. An optional library
    --  package can declare byte arrays, records, variants, an enumeration and
    --  pure expression functions shared by the entry. Wire_Schema optionally
-   --  receives JSON wire metadata from those same parsed declarations.
+   --  receives JSON wire metadata from those same parsed declarations. For a
+   --  generic instance, Generic_Source supplies the original template checked
+   --  by GNAT alongside the instance and entry.
    procedure Parse
      (Source, Unit_Name : String; P : out Compiler.IR.Program;
       Spec_Source : String := ""; Spec_Unit : String := "";
-      Wire_Schema : access Ada.Strings.Unbounded.Unbounded_String := null);
+      Wire_Schema : access Ada.Strings.Unbounded.Unbounded_String := null;
+      Generic_Source : String := ""; Generic_Unit : String := "");
 end Compiler.Frontend;

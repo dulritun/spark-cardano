@@ -66,12 +66,10 @@ def schema_specification(source, source_path, project):
     return next(iter(candidates.items()), None)
 
 
-def context_sources(source_path, source, schema_snapshot, project):
+def context_sources(source_path, source, snapshots, project):
     # GNAT and the on-chain intrinsics must refer to the same package. Include
     # GPR naming exceptions when checking for a project-local replacement.
-    texts = [source]
-    if schema_snapshot:
-        texts.append(schema_snapshot[1].decode("utf-8"))
+    texts = [source, *(content.decode("utf-8") for _, content in snapshots)]
     if not any(re.search(r"\bcardano\s*\.\s*(?:contexts|crypto|data|transactions)\b", re.sub(r"--[^\r\n]*", "", text),
                          re.IGNORECASE | re.ASCII) for text in texts):
         return ()
@@ -98,7 +96,7 @@ def context_sources(source_path, source, schema_snapshot, project):
     return tuple(bundled.values())
 
 
-def compile_source(unit_filename, source, backend, target, schema_snapshot=None, parameters=(),
+def compile_source(unit_filename, source, backend, target, snapshots=(), parameters=(),
                    contract_version=None, data_parameters=False):
     env = dict(os.environ, LC_ALL="C")
     version = subprocess.run(
@@ -114,10 +112,11 @@ def compile_source(unit_filename, source, backend, target, schema_snapshot=None,
     with tempfile.TemporaryDirectory() as work:
         snapshot = Path(work) / unit_filename
         snapshot.write_text(source, encoding="utf-8")
-        if schema_snapshot:
-            name, content = schema_snapshot
-            schema = Path(work) / (name + ".ads")
-            schema.write_bytes(content)
+        specs = []
+        for name, content in snapshots:
+            path = Path(work) / (name + ".ads")
+            path.write_bytes(content)
+            specs.append(path)
         result = subprocess.run(
             ["gnatmake", "-q", "-f", "-u", "-c", "-gnatc", "-gnat2022",
              "-gnata", "-gnato11", "-gnatW8", "-I" + str(CONTRACT_LIBRARY), "./" + unit_filename],
@@ -128,8 +127,8 @@ def compile_source(unit_filename, source, backend, target, schema_snapshot=None,
         if backend == "ada":
             driver = build_ada_driver(env)
             command = [driver, snapshot]
-            if schema_snapshot:
-                command.extend(["--schema-spec", schema])
+            for flag, path in zip(("--schema-spec", "--generic-spec"), specs):
+                command.extend([flag, path])
             if target != "uplc":
                 command.append("--" + target)
                 for value in parameters:
@@ -186,19 +185,29 @@ def compile_entry(options, source_path, entry):
     inputs = entry.inputs if entry else (source_path,)
     source = source_path.read_text(encoding="utf-8")
     schema = schema_specification(source, source_path, entry) if options.backend == "ada" else None
-    snapshot = None
+    snapshots = []
     names = {unit_filename: source_path}
     if schema:
-        inputs = (*inputs, schema[1])
-        snapshot = (schema[0], schema[1].read_bytes())
-        names[schema[0] + ".ads"] = schema[1]
-    inputs = (*inputs, *context_sources(source_path, source, snapshot, entry))
+        name, path = schema
+        contents = path.read_bytes()
+        snapshots.append((name, contents))
+        names[name + ".ads"] = path
+        # A package instantiation may import one author-defined generic template.
+        # GNAT and the Ada frontend both receive these exact source snapshots.
+        template = schema_specification(contents.decode("utf-8"), path, entry)
+        if template:
+            name, path = template
+            if name + ".ads" in names:
+                raise ValueError("a generic template must be a distinct package specification")
+            snapshots.append((name, path.read_bytes()))
+            names[name + ".ads"] = path
+    inputs = (*inputs, *names.values(), *context_sources(source_path, source, snapshots, entry))
     if options.output is not None and options.output.exists() and any(
         options.output.samefile(path) for path in inputs
     ):
         raise ValueError("output would overwrite a project input" if entry else "source and output must be different files")
     try:
-        return compile_source(unit_filename, source, options.backend, options.target, snapshot,
+        return compile_source(unit_filename, source, options.backend, options.target, snapshots,
                               options.param_data_bytes or options.param_bytes, options.contract_version,
                               bool(options.param_data_bytes))
     except ValueError as error:

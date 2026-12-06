@@ -92,6 +92,8 @@ package body Compiler.Frontend is
 
    type Package_Schema is record
       Package_Name : Unbounded_String;
+      Generic_Actuals : Literal_Vectors.Vector;
+      Generic_Formals : Name_Map.Map;
       Helpers      : Helper_Vectors.Vector;
       Helper_Names : Name_Map.Map;
       Enum_Name    : Unbounded_String;
@@ -111,7 +113,7 @@ package body Compiler.Frontend is
    ----------------
    procedure Parse_Unit
      (Source, Unit_Name : String; Is_Spec : Boolean;
-      Schema : in out Package_Schema; P : out Program)
+      Schema : in out Package_Schema; P : out Program; Instance_Of : String := "")
    is
       Cursor : Positive := 1;
       Current : Span := (1, 1);
@@ -128,7 +130,7 @@ package body Compiler.Frontend is
       With_Data, With_Transactions : Boolean := False;
       Context_Name : Unbounded_String;
       Last_Byte_Width : Byte_Width := -1;
-      With_Schema : Boolean := False;
+      With_Schema, With_Template : Boolean := False;
       Use_Schema  : Boolean := False;
       Datum_Name  : Unbounded_String;
 
@@ -243,7 +245,10 @@ package body Compiler.Frontend is
                Advance;
             end if;
             loop
-               if not Is_Spec and then Schema.Package_Name = Token
+               if Instance_Of /= "" and then Is_With and then Token = Instance_Of then
+                  With_Template := True;
+                  Advance;
+               elsif not Is_Spec and then Schema.Package_Name = Token
                  and then Length (Schema.Package_Name) > 0
                then
                   Advance;
@@ -410,6 +415,8 @@ package body Compiler.Frontend is
       begin
          if not Is_Identifier (Name) then
             Fail (Item.First, "expected an Ada identifier");
+         elsif Is_Spec and then Schema.Generic_Formals.Contains (Name) then
+            Fail (Item.First, "shadowing a generic formal is unsupported");
          elsif not Is_Spec and then Name in "integer" | "boolean" | "true" | "false" then
             Fail (Item.First, "shadowing predefined name '" & Name & "' is unsupported");
          elsif Name = To_String (Function_Name) or else Datum_Name = Name or else Context_Name = Name
@@ -705,6 +712,7 @@ package body Compiler.Frontend is
       end Arithmetic;
 
       function Expression return Positive;
+      function Returning_Statement return Positive;
       procedure Read_Helper_Spec;
 
       ----------------
@@ -936,36 +944,44 @@ package body Compiler.Frontend is
          Advance;
       end Read_Helper_Name;
 
-      ------------------------
-      -- Read_Fold_Integers --
-      ------------------------
-      function Read_Fold_Integers (Pos : Positive) return Positive is
-         Items, Initial : Positive;
+      ---------------
+      -- Read_Fold --
+      ---------------
+      function Read_Fold (Pos : Positive; Over_Range : Boolean) return Positive is
+         Name : constant String := (if Over_Range then "Fold_Range" else "Fold_Integers");
+         First, Second : Positive;
+         Seed : Natural := 0;
          Target : Natural;
       begin
          Enter_Nesting (Pos);
          Advance;
          Expect ("(");
-         Items := Expression;
-         Require_Type (Items, Data_Type, Pos);
+         First := Expression;
+         Require_Type (First, (if Over_Range then Ledger_Type else Data_Type), Pos);
          Expect (",");
-         Initial := Expression;
-         Require_Type (Initial, Ledger_Type, Pos);
+         Second := Expression;
+         Require_Type (Second, Ledger_Type, Pos);
          Expect (",");
+         if Over_Range then
+            Seed := Expression;
+            Require_Type (Seed, Ledger_Type, Pos);
+            Expect (",");
+         end if;
          Target := Visible_Helper;
          if Target = 0 then
-            Fail (Current.First, "Fold_Integers requires a visible package expression function followed by 'Access");
+            Fail (Current.First, Name & " requires a visible package expression function followed by 'Access");
          elsif not Is_Integer_Combiner (Schema.Helpers.Constant_Reference (Target).Element.Code) then
-            Fail (Current.First, "Fold_Integers requires a function (Big_Integer, Big_Integer) return Big_Integer");
+            Fail (Current.First, Name & " requires a function (Big_Integer, Big_Integer) return Big_Integer");
          end if;
          Read_Helper_Name;
          Expect ("'");
          Expect ("access");
          Expect (")");
          Depth := Depth - 1;
-         return Append ((Kind => Fold_Integers_Op, Typ => Ledger_Type, A => Items,
-                         B => Initial, Symbol => Target, others => <>));
-      end Read_Fold_Integers;
+         return Append ((Kind => (if Over_Range then Fold_Range_Op else Fold_Integers_Op),
+                         Typ => Ledger_Type, A => First, B => Second, C => Seed,
+                         Symbol => Target, others => <>));
+      end Read_Fold;
 
       ----------------------
       -- Read_Helper_Call --
@@ -1072,10 +1088,10 @@ package body Compiler.Frontend is
          return Value;
       end Read_Boolean_Position;
 
-      ---------------------
-      -- Case_Expression --
-      ---------------------
-      function Case_Expression return Positive is
+      ---------------
+      -- Read_Case --
+      ---------------
+      function Read_Case (Statement : Boolean) return Positive is
          Pos : constant Positive := Current.First;
          Arms : Arm_Vectors.Vector;
          Seen : array (1 .. Natural'Max (2, P.Enum_Count)) of Boolean := (others => False);
@@ -1132,7 +1148,7 @@ package body Compiler.Frontend is
                   end loop;
                end if;
                Expect ("=>");
-               Branch := Expression;
+               Branch := (if Statement then Returning_Statement else Expression);
                Arms.Append (Case_Arm'(Condition, Branch));
                if Contexts.Element (Branch).First = 0 then
                   if Fixed_Type then
@@ -1145,12 +1161,19 @@ package body Compiler.Frontend is
                   First := Contexts.Element (Branch).First;
                end if;
             end;
-            exit when Token /= ",";
+            exit when (if Statement then Token /= "when" else Token /= ",");
             if Default_Arm then
                Fail (Current.First, "others must be the last case alternative");
             end if;
-            Advance;
+            if not Statement then
+               Advance;
+            end if;
          end loop;
+         if Statement then
+            Expect ("end");
+            Expect ("case");
+            Expect (";");
+         end if;
          if not Default_Arm and then Covered /= Count then
             Fail (Pos, "missing enumeration case choice");
          end if;
@@ -1180,7 +1203,7 @@ package body Compiler.Frontend is
          end loop;
          Depth := Depth - 1;
          return Result;
-      end Case_Expression;
+      end Read_Case;
 
       -------------
       -- Primary --
@@ -1199,8 +1222,8 @@ package body Compiler.Frontend is
             Fail (Pos, Context_Type_Name (P.Context) &
               " can only be passed to a Cardano.Contexts query");
          elsif not Qualified and then Qualified_Cardano ("data", With_Data) then
-            if Token = "fold_integers" then
-               return Read_Fold_Integers (Pos);
+            if Token in "fold_integers" | "fold_range" then
+               return Read_Fold (Pos, Over_Range => Token = "fold_range");
             end if;
             return Read_Data (Pos);
          elsif not Qualified and then Qualified_Cardano ("transactions", With_Transactions) then
@@ -1239,6 +1262,11 @@ package body Compiler.Frontend is
             end;
          elsif Qualified then
             Fail (Pos, "unsupported member of Ada.Numerics.Big_Numbers.Big_Integers");
+         elsif Is_Spec and then Schema.Generic_Formals.Contains (Word) and then not Names.Contains (Word) then
+            P.Literals.Append (Schema.Generic_Actuals (Schema.Generic_Formals.Element (Word)));
+            Advance;
+            return Append ((Kind => Big_Literal, Typ => Ledger_Type,
+                            Symbol => P.Literals.Last_Index, others => <>));
          elsif Word = "(" then
             Enter_Nesting (Pos);
             Advance;
@@ -1247,7 +1275,7 @@ package body Compiler.Frontend is
             Depth := Depth - 1;
             return Expr;
          elsif Word = "case" then
-            return Case_Expression;
+            return Read_Case (Statement => False);
          elsif Helper /= 0 then
             return Read_Helper_Call (Helper);
          elsif Package_Prefix ("standard") then
@@ -1472,6 +1500,8 @@ package body Compiler.Frontend is
             Require_Type (Expr, P.Result_Type, Pos);
             Expect (";");
             return Expr;
+         elsif Token = "case" then
+            return Read_Case (Statement => True);
          elsif Token = "if" then
             Enter_Nesting (Current.First);
             Advance;
@@ -1759,11 +1789,87 @@ package body Compiler.Frontend is
          Schema.Record_Names.Insert (To_String (Name), Schema.Records.Last_Index);
       end Read_Record;
 
+      -------------------
+      -- Read_Instance --
+      -------------------
+      procedure Read_Instance is
+         Negative : Boolean;
+         Literal : Node;
+      begin
+         if not With_Template then
+            Fail (Current.First, "the package instance must import its generic template");
+         end if;
+         Expect ("package");
+         Expect (Unit_Name);
+         Expect ("is");
+         Expect ("new");
+         Expect (Instance_Of);
+         Expect ("(");
+         loop
+            Negative := Token = "-";
+            if Token in "+" | "-" then
+               Advance;
+            end if;
+            if Current.First = Current.After or else Source (Current.First) not in '0' .. '9' then
+               Fail (Current.First, "expected a positional decimal generic actual");
+            end if;
+            Literal := Typed_Literal ((Current, 0, Negative), Ledger_Type);
+            Schema.Generic_Actuals.Append (P.Literals (Literal.Symbol));
+            Advance;
+            exit when Token /= ",";
+            Advance;
+         end loop;
+         Expect (")");
+         Expect (";");
+         if Current.First /= Current.After then
+            Fail (Current.First, "unexpected text after generic package instance");
+         end if;
+      end Read_Instance;
+
+      ------------------
+      -- Read_Formals --
+      ------------------
+      procedure Read_Formals is
+         Group : Spans.Vector;
+         Position : Natural := 0;
+      begin
+         Expect ("generic");
+         while Token /= "package" loop
+            Group := Name_Group;
+            if Token = "in" then
+               Advance;
+            end if;
+            if Read_Type /= Ledger_Type then
+               Fail (Current.First, "generic formal objects must be Big_Integer");
+            end if;
+            for Item of Group loop
+               Position := Position + 1;
+               if Position > Schema.Generic_Actuals.Last_Index then
+                  Fail (Item.First, "missing generic actual");
+               elsif Schema.Generic_Formals.Contains (Text (Item)) then
+                  Fail (Item.First, "duplicate generic formal");
+               elsif Text (Item) in "true" | "false" | "integer" | "boolean" | "big_integer"
+                 | "to_integer" | "to_big_integer" | "standard" | "cardano" | "ada"
+               then
+                  Fail (Item.First, "a generic formal must not hide a predefined name");
+               end if;
+               Schema.Generic_Formals.Insert (Text (Item), Position);
+            end loop;
+            Expect (";");
+         end loop;
+         if Position /= Schema.Generic_Actuals.Last_Index then
+            Fail (Current.First, "too many generic actuals");
+         end if;
+      end Read_Formals;
+
       -----------------
       -- Read_Schema --
       -----------------
       procedure Read_Schema is
       begin
+         if not Schema.Generic_Actuals.Is_Empty then
+            Read_Formals;
+         end if;
          Expect ("package");
          Schema.Package_Name := To_Unbounded_String (Text (New_Name));
          if Schema.Package_Name /= Unit_Name then
@@ -2041,7 +2147,10 @@ package body Compiler.Frontend is
       end loop;
       Advance;
       Read_Contexts;
-      if Is_Spec then
+      if Instance_Of /= "" then
+         Read_Instance;
+         return;
+      elsif Is_Spec then
          Read_Schema;
          return;
       end if;
@@ -2179,11 +2288,19 @@ package body Compiler.Frontend is
    procedure Parse
      (Source, Unit_Name : String; P : out Program;
       Spec_Source : String := ""; Spec_Unit : String := "";
-      Wire_Schema : access Unbounded_String := null)
+      Wire_Schema : access Unbounded_String := null;
+      Generic_Source : String := ""; Generic_Unit : String := "")
    is
       Schema : Package_Schema;
    begin
-      if Spec_Unit /= "" then
+      if Generic_Unit /= "" then
+         if Spec_Unit = "" then
+            raise Source_Error with "a generic template requires a package instance";
+         end if;
+         Parse_Unit (Spec_Source, Spec_Unit, True, Schema, P, Instance_Of => Generic_Unit);
+         Parse_Unit (Generic_Source, Generic_Unit, True, Schema, P);
+         Schema.Package_Name := To_Unbounded_String (Spec_Unit);
+      elsif Spec_Unit /= "" then
          Parse_Unit (Spec_Source, Spec_Unit, True, Schema, P);
       end if;
       Parse_Unit (Source, Unit_Name, False, Schema, P);

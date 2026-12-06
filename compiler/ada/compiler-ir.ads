@@ -12,7 +12,7 @@ package Compiler.IR is
      (Int_Literal, Bool_Literal, Big_Literal, Enum_Literal, Variable,
       Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
-      If_Op, Bytes_Length_Op, SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Seq_Op, Helper_Call, Fold_Integers_Op, Raw_Field_Op,
+      If_Op, Bytes_Length_Op, SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Seq_Op, Helper_Call, Fold_Integers_Op, Fold_Range_Op, Raw_Field_Op,
       Integer_Data_Op, Bytes_Data_Op, As_Integer_Op, As_Bytes_Op, Kind_Op, Tag_Op, Count_Op,
       Sum_Integers_Op, Element_Op, Map_Key_Op, Map_Value_Op, Has_Key_Op, Lookup_Op, Contains_Op, Quantity_Op,
       Empty_List_Op, Empty_Map_Op, Prepend_Op, Prepend_Entry_Op, Make_Constructor_Op,
@@ -85,7 +85,8 @@ package Compiler.IR is
    --  position in the single supported enumeration. Symbol indexes the bindings for
    --  Variable, or the canonical decimal literal pool for Big_Literal.
    --  Fold_Integers_Op holds list and initial accumulator in A and B, and
-   --  its statically bound combining helper index in Symbol.
+   --  its statically bound combining helper index in Symbol. Fold_Range_Op
+   --  holds the inclusive bounds in A and B, the seed in C, and the helper in Symbol.
    type Node is record
       Kind    : Op_Kind;
       Typ     : Scalar_Type;
