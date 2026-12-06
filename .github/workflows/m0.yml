@@ -63,6 +63,8 @@ jobs:
           sh scripts/m2-setup-oracle "$RUNNER_TEMP/m2-tools"
           export PATH="$RUNNER_TEMP/m1-tools:$RUNNER_TEMP/m2-tools:$PATH"
           alr -n exec -- scripts/m2-check
+          alr -n exec -- scripts/prove-escrow --negative-controls \
+            --expect-script-hash f49291467f5b7c79cb5816fd08a70069335cbfc07ea770449fcc9570
           alr -n exec -- python3 tests/m2/payment_record_check.py
           alr -n exec -- python3 tests/m2/action_check.py
           alr -n exec -- python3 tests/m2/escrow_data_check.py

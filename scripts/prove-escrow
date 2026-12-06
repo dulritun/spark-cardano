@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# File: prove-escrow
+# Abstract: Prove the escrow source contract and check authorization, payout
+#   and validity rules on its serialized script. Emit a reproducible receipt.
+
+import argparse
+from hashlib import blake2b, new as new_hash, sha256
+import json
+import os
+import platform
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests/m10"))
+from settlement_check import check_mutation, prove_settlement
+from target_check import Inconclusive, parse, prove_unsigned_rejection
+sys.path.insert(0, str(ROOT / "tests/m5"))
+from context_check import Spend, apply_constants, context
+
+BODY = "examples/escrow/escrow.adb"
+PROOF_OPTIONS = ["--mode=prove", "--level=1", "--prover=cvc5", "--report=all",
+                 "--output=brief", "--checks-as-errors=on", "-j1"]
+INPUTS = ["alire.toml", "compiler", "library", "examples/escrow", "scripts/spc",
+          "scripts/spark-cardano", "scripts/prove-escrow", "tests/m10", "tests/m5/context_check.py",
+          "tests/m2/uplc_tools.py", "tests/m2/context_examples.py",
+          "scripts/m0-setup", "scripts/m1-setup-uplc", "scripts/m2-setup-oracle"]
+
+
+def run(*args, cwd=None, source=None, check=True):
+    proc = subprocess.run(args, cwd=cwd, input=source, capture_output=True, text=True)
+    if check and proc.returncode:
+        raise RuntimeError(f"{args[0]} exited {proc.returncode}\n{proc.stdout}{proc.stderr}")
+    return proc
+
+
+def snapshot(destination, head):
+    # Build from the exact source bytes that the receipt fingerprints. Preserve
+    # the spc symlink and omit ignored build/proof objects and tool downloads.
+    listed = run("git", "ls-files", "--cached", "--others", "--exclude-standard",
+                 "-z", "--", *INPUTS, cwd=ROOT).stdout.split("\0")
+    git_format = run("git", "rev-parse", "--show-object-format", cwd=ROOT).stdout.strip()
+    git_tree = run("git", "ls-tree", "-r", "-z", head, "--", *INPUTS, cwd=ROOT).stdout
+    expected = {}
+    for entry in filter(None, git_tree.split("\0")):
+        header, name = entry.split("\t", 1)
+        mode, _, oid = header.split()
+        expected[name] = (mode, oid)
+    blobs = {}
+    digests = {}
+    for name in sorted(filter(None, listed)):
+        path = ROOT / name
+        if not path.exists():
+            continue
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_symlink():
+            if name != "scripts/spc" or os.readlink(path) != "spark-cardano":
+                raise ValueError(f"unexpected input symlink: {name}")
+            target.symlink_to("spark-cardano")
+            content = b"spark-cardano"
+            mode = "120000"
+        else:
+            shutil.copyfile(path, target)
+            shutil.copymode(path, target)
+            content = target.read_bytes()
+            mode = "100755" if target.stat().st_mode & 0o100 else "100644"
+        blobs[name] = (mode, new_hash(git_format, b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest())
+        digests[name] = sha256(content).hexdigest()
+    return digests, head if blobs == expected else None
+
+
+def executable_digest(path):
+    digest = sha256()
+    with path.open("rb") as executable:
+        for block in iter(lambda: executable.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def prove_source(tree, negative=False):
+    result = run("gnatprove", "-P", "tests/m10/escrow_proof.gpr", "-u", "escrow.adb",
+                 *PROOF_OPTIONS, cwd=tree, check=False)
+    log = result.stdout + result.stderr
+    if negative:
+        if result.returncode != 1 or not re.search(r"escrow\.ads:\d+:\d+: .*contract case might fail", log):
+            raise RuntimeError("the weakened Ada policy did not fail its named contract case\n" + log)
+        return
+    cases = re.findall(r"escrow\.ads:\d+:\d+: info: contract case proved", log)
+    if result.returncode or len(cases) != 2 or "complete contract cases proved" not in log:
+        raise RuntimeError("the two escrow contract cases were not proved\n" + log)
+
+
+def build(tree, work):
+    envelope = work / "escrow.plutus"
+    run(tree / "scripts/spc", "build", tree / "examples/escrow/escrow.gpr", "--entry", "Escrow",
+        "--target", "plutus-v3-spending", "-o", envelope, cwd=tree)
+    data = json.loads(envelope.read_bytes())
+    if data["type"] != "PlutusScriptV3":
+        raise ValueError("expected a Plutus V3 envelope")
+    decoded = run("uplc", "convert", "--if", "hex", "--of", "textual", "--print-mode", "Classic",
+                  source=data["cborHex"]).stdout
+    return envelope, bytes.fromhex(data["cborHex"]), decoded
+
+
+def witness(work, decoded, spend, accept):
+    script = work / "witness.uplc"
+    script.write_text(decoded, encoding="ascii")
+    cek = apply_constants(work, script, f"data ({context(spend)})", version="1.1.0")
+    if accept:
+        correct = cek.returncode == 0 and cek.stdout.strip() == "(con unit ())"
+    else:
+        correct = cek.returncode == 1 and "Caused by: error" in cek.stderr
+    if not correct:
+        raise RuntimeError(f"unexpected official UPLC decision for {spend}: {cek.stdout} {cek.stderr}")
+
+
+def positive_witnesses(work, decoded):
+    for spend in (Spend(), Spend(action=1, destination="buyer", lower="0c", upper="*")):
+        witness(work, decoded, spend, accept=True)
+
+
+def change_once(tree, name, before, after):
+    path = tree / name
+    text = path.read_text()
+    if text.count(before) != 1:
+        raise ValueError(f"negative control requires one matching expression in {name}")
+    path.write_text(text.replace(before, after))
+
+
+def negative_controls(tree, work, original):
+    run(sys.executable, tree / "tests/m10/mutation_diagnostics_check.py", cwd=tree)
+    original_body = (tree / BODY).read_bytes()
+    change_once(tree, BODY, "and then Cardano.Contexts.Signed_By (Ctx, D.Buyer)", "and then True")
+    # Fresh proof artifacts make the failure independent of incremental caches.
+    shutil.rmtree(tree / "obj/escrow-policy-proof")
+    prove_source(tree, negative=True)
+    (tree / BODY).write_bytes(original_body)
+    # Select the redeemers field instead of the required signer field. This
+    # error still builds and type-checks, but depends on an opaque TxInfo field.
+    signer_field = 'Fields (9) := +"signerData";'
+    lowerers = [path for path in (tree / "compiler/ada").glob("*.adb")
+                if signer_field in path.read_text()]
+    if len(lowerers) != 1:
+        raise ValueError("negative control requires a single signer-field lowering")
+    lowerer = lowerers[0]
+    correct_lowering = lowerer.read_bytes()
+    change_once(tree, lowerer, signer_field, 'Fields (10) := +"signerData";')
+    shutil.rmtree(tree / "obj/ada-compiler")
+    _, _, broken = build(tree, work)
+    try:
+        prove_unsigned_rejection(broken)
+    except Inconclusive as exc:
+        if str(exc) != "unmodeled operand of unListData":
+            raise
+    else:
+        raise ValueError("the target checker missed an incorrect signer-field lowering")
+
+    lowerer.write_bytes(correct_lowering)
+
+    # A faulty policy which pays the value of the first input can underpay an
+    # escrow when a smaller fee-payer input precedes it. Build that replacement
+    # in UPLC's real field encoding and demonstrate the failure in the CEK.
+    def second_field(term):
+        fields = f"[(force (force (builtin sndPair))) [(builtin unConstrData) {term}]]"
+        return f"[(force (builtin headList)) [(force (builtin tailList)) {fields}]]"
+
+    first_input = "[(force (builtin headList)) [(builtin unListData) inputData]]"
+    first_value = second_field(second_field(first_input))
+    same_value = 'Equal_Data ("outputValue", "inputValue")'
+    controls = [
+        ("Release pays buyer", BODY, "Pays_Own_Value_To (Ctx, D.Seller)",
+         "Pays_Own_Value_To (Ctx, D.Buyer)", "payout", Spend(destination="buyer")),
+        ("Refund pays seller", BODY, "Pays_Own_Value_To (Ctx, D.Buyer)",
+         "Pays_Own_Value_To (Ctx, D.Seller)", "payout",
+         Spend(action=1, destination="seller", lower="0c", upper="*")),
+        ("Output omits an asset", lowerer, same_value, "True_Term", "payout", Spend(quantity=0)),
+        ("Uses first input's Value", lowerer, same_value, f'Equal_Data ("outputValue", "{first_value}")',
+         "payout", Spend(lovelace=4_000_000, quantity=0)),
+        ("Release includes deadline", lowerer, "lessThanInteger) instant deadline",
+         "lessThanEqualsInteger) instant deadline", "deadline", Spend(upper="0c")),
+        ("Early refund", lowerer, "lessThanEqualsInteger) deadline instant",
+         "lessThanEqualsInteger) instant deadline", "deadline",
+         Spend(action=1, destination="buyer", lower="-1c", upper="*")),
+        ("Allows another script input", lowerer, 'Is_Key : constant String := "[(builtin equalsInteger) inputTag " & Zero & "]";',
+         "Is_Key : constant String := True_Term;", "otherScript", Spend(inputs="script-after")),
+    ]
+    evidence = [{"mutation": "Weakened Ada authorization", "property": "authorization",
+                 "result": "GNATprove reports a failed named contract case"},
+                {"mutation": "Incorrect signer field", "property": "authorization",
+                 "result": "authorization checker encountered unmodeled operand of unListData"}]
+    reasons = {"payout": "outputs walker returned true", "deadline": "script returned in forbidden domain",
+               "otherScript": "inputs walker returned true"}
+    for name, file, before, after, fault, spend in controls:
+        witness(work, original, spend, accept=False)
+        path = tree / file
+        preserved = path.read_bytes()
+        change_once(tree, path, before, after)
+        if path == lowerer:
+            shutil.rmtree(tree / "obj/ada-compiler")
+        _, _, broken = build(tree, work)
+        path.write_bytes(preserved)
+        witness(work, broken, spend, accept=True)
+        result = check_mutation(parse(broken), spend.action, fault, reasons[fault])
+        result.update(mutation=name, originalCEK="error", mutatedCEK="unit",
+                      witnessContextSha256=sha256(context(spend).encode("ascii")).hexdigest())
+        evidence.append(result)
+    return evidence
+
+
+def main():
+    cli = argparse.ArgumentParser(description="Prove and identify the native Ada escrow.")
+    cli.add_argument("--expect-script-hash", help="verify the freshly built validator has this Cardano script hash")
+    cli.add_argument("--negative-controls", action="store_true",
+                     help="confirm that weakening each authorization, payout and time rule invalidates its proof")
+    args = cli.parse_args()
+    with tempfile.TemporaryDirectory(prefix="spc-escrow-proof-") as scratch:
+        work = Path(scratch)
+        tree = work / "snapshot"
+        head = run("git", "rev-parse", "HEAD", cwd=ROOT).stdout.strip()
+        sources, actual_revision = snapshot(tree, head)
+        prove_source(tree)
+        envelope, serialized, decoded = build(tree, work)
+        script_hash = blake2b(b"\x03" + serialized, digest_size=28).hexdigest()
+        if run("cardano-cli", "hash", "script", "--script-file", envelope).stdout.strip() != script_hash:
+            raise ValueError("Cardano CLI and independently calculated Plutus V3 script hash disagree")
+        if args.expect_script_hash is not None and args.expect_script_hash != script_hash:
+            raise ValueError(f"expected {args.expect_script_hash}, built {script_hash}")
+        rejected = prove_unsigned_rejection(decoded)
+        settlement = prove_settlement(decoded)
+        positive_witnesses(work, decoded)
+        artifact = {"type": "PlutusScriptV3", "scriptHash": script_hash,
+                    "serializedBytes": len(serialized), "envelopeSha256": sha256(envelope.read_bytes()).hexdigest()}
+        controls = negative_controls(tree, work, decoded) if args.negative_controls else []
+        versions = {"python": platform.python_version()}
+        executables = {"python": executable_digest(Path(sys.executable))}
+        for tool in ("alr", "gnatmake", "gprbuild", "gnatprove", "uplc", "cardano-cli"):
+            path = Path(shutil.which(tool)).resolve()
+            executables[tool] = executable_digest(path)
+            out = run(path, "--version").stdout.splitlines()
+            versions[tool] = out[0]
+            if tool == "gnatprove":
+                cvc5 = path.parents[1] / "libexec/spark/bin/cvc5"
+                executables["bundledCvc5"] = executable_digest(cvc5)
+                versions["cvc5"] = next(line.split("This is cvc5 version ", 1)[1]
+                                        for line in out if "This is cvc5 version " in line)
+        report = {
+            "validator": "Escrow", "sourceRevision": actual_revision, "inputsSha256": sources,
+            "artifact": artifact, "tools": versions, "toolExecutablesSha256": executables,
+            "gnatproveOptions": PROOF_OPTIONS,
+            "provedContractCases": ["Release", "Refund"],
+            "sourceAssumptions": "Cardano.Contexts queries return their specified ledger facts.",
+            "targetProperty": "Every well-formed escrow datum and either action reject if the required signers omit the buyer.",
+            "targetDomain": "V3 Spending with a present escrow datum and 16-field TxInfo. Arbitrary 28-byte keys, integer deadline, finite non-buyer key-hash list. Other TxInfo fields and own reference opaque.",
+            "targetRejectedSymbolicPaths": rejected, "positiveCEKActions": ["Release", "Refund"],
+            "targetSettlementProperties": {
+                "payout": "At least one enterprise output pays the whole own input Value to the seller on Release or buyer on Refund.",
+                "deadline": "Release has a finite upper bound before the deadline, or an open bound equal to it. Refund has a finite lower bound at or after it.",
+                "otherScript": "No other ordinary script input shares the payout.",
+                "datum": "The parties differ and the deadline is positive."},
+            "settlementDomain": "Canonical Conway V3 Spending contexts with a present escrow datum, arbitrary finite signer, input and output lists, and canonical ledger Value maps.",
+            "settlementRejectedSymbolicPaths": settlement,
+            "negativeControlsChecked": args.negative_controls,
+            "verifiedNegativeControls": [item["mutation"] for item in controls],
+            "negativeControlEvidence": controls,
+        }
+        print(json.dumps(report, sort_keys=True, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError) as exc:
+        sys.exit(str(exc))

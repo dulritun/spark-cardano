@@ -214,6 +214,12 @@ alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
 
 Import `library/cardano_contracts.gpr` in the contract project and `with Cardano.Contexts;` in the entry. Use its qualified queries with the third formal. The spending wrapper supplies the ledger's own context. The datum and redeemer retain their existing wire format. In this example the datum is constructor 0 with two 28-byte strings followed by an integer. Release and Refund have integer redeemers 0 and 1. [Library interface](library/cardano-contexts.ads)
 
+With the pinned GNATprove, UPLC and Cardano CLI tools on `PATH`, generate a proof receipt for the serialized escrow. It records both source settlement contracts and independent checks of buyer authorization, full-value payout, input isolation and deadline handling on the compiled UPLC. The receipt identifies the Cardano script hash. [Assumptions and proof coverage](docs/escrow-assurance.md)
+
+```sh
+alr -n exec -- sh -c 'scripts/prove-escrow --negative-controls > escrow-assurance.json'
+```
+
 | Query | What it checks |
 | --- | --- |
 | `Signed_By (Ctx, Key)` | The 28-byte hash appears in the required signers of the transaction body. Cardano verifies the corresponding key witness. A wallet building the spend must both list the buyer and obtain the buyer's signature. |
