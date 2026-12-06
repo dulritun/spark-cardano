@@ -20,6 +20,7 @@ class ProjectEntry:
     unit_name: str
     inputs: tuple[Path, ...]
     specifications: dict[str, list[Path]]
+    context_units: tuple[tuple[str, str, Path], ...]
 
 
 def _source_map(project, work, options, env):
@@ -136,6 +137,7 @@ def resolve_entry(project: Path, entry: str) -> ProjectEntry:
     unit = entry.lower()
     bodies = []
     specifications = {}
+    context_units = []
     env = dict(os.environ, LC_ALL="C")
     with tempfile.TemporaryDirectory(prefix="spc-project-") as directory:
         work = Path(directory)
@@ -143,6 +145,8 @@ def resolve_entry(project: Path, entry: str) -> ProjectEntry:
         for language, part, path, attrs in _source_map(project, work, options, env):
             inputs.add(path)
             name = attrs.get("U", "").lower()
+            if language == "ada" and name in ("cardano", "cardano.contexts"):
+                context_units.append((name, part, path))
             if language == "ada" and part == "SPEC" and name and "I" not in attrs:
                 specifications.setdefault(name, []).append(path)
             if language != "ada" or name != unit:
@@ -156,4 +160,4 @@ def resolve_entry(project: Path, entry: str) -> ProjectEntry:
         raise ValueError(f"entry '{entry}' not found in project")
     if len(bodies) != 1:
         raise ValueError(f"ambiguous entry '{entry}' in project")
-    return ProjectEntry(bodies[0], unit, tuple(sorted(inputs)), specifications)
+    return ProjectEntry(bodies[0], unit, tuple(sorted(inputs)), specifications, tuple(context_units))

@@ -117,7 +117,7 @@ alr -n exec -- spc build tests/m2/contracts.gpr --entry Ledger_Matches \
 
 ## Compile a Plutus V3 spending validator
 
-The `plutus-v3-spending` target takes two parameters and returns `Boolean`. The datum can be an `Integer`, `Big_Integer`, byte string, or supported record. The redeemer can be an `Integer`, `Big_Integer`, byte string, or enumeration. The included `Datum_Matches` function accepts a spend when the two signed 32-bit integers are equal. [Example source](tests/m2/fixtures/datum_matches.adb)
+The `plutus-v3-spending` target takes a datum, a redeemer, and an optional third parameter of type `Cardano.Contexts.Spending_Context`. The function returns `Boolean`. The datum can be an `Integer`, `Big_Integer`, byte string, or supported record. The redeemer can be an `Integer`, `Big_Integer`, byte string, or enumeration. The included `Datum_Matches` function accepts a spend when the two signed 32-bit integers are equal. [Example source](tests/m2/fixtures/datum_matches.adb)
 
 **Use only test funds with these examples.** Neither `Datum_Matches` nor `Within_Budget` checks who signed the transaction or where the funds go. Anyone can match a public inline integer datum, and the spender chooses the unit price in `Within_Budget`. Both rules can be satisfied without the original wallet owner's signature.
 
@@ -130,7 +130,7 @@ alr -n exec -- spc build tests/m2/contracts.gpr --entry Datum_Matches \
 
 Use `--entry Within_Budget` with the same project to compile a spending validator that reads quantity from the datum and unit price from the redeemer. It accepts nonnegative values whose signed 32-bit product is at most 100. Quantity 4 and unit price 25 pass. A unit price of 26 exceeds the limit, and multiplying 65,536 by itself raises overflow and rejects the spend. [Example source](tests/m2/fixtures/within_budget.adb)
 
-The compiler emits UPLC 1.1.0. The script checks the spending purpose, requires a present datum matching its declared type, and decodes the redeemer according to its Ada type. Every parameter or component declared as `Integer` must fit in the signed 32-bit range. A true result returns unit. A false result or failed check raises a script error. The predicate has access to the datum and redeemer. The pinned Plutus tool serializes the program, and the launcher writes the bytes as `cborHex` in a `PlutusScriptV3` text envelope. [V3 context definition](https://github.com/IntersectMBO/plutus/blob/889179340895f53f3fbf00502d220fedfbb5b737/plutus-ledger-api/src/PlutusLedgerApi/V3/Contexts.hs)
+The compiler emits UPLC 1.1.0. The script checks the spending purpose, requires a present datum matching its declared type, and decodes the redeemer according to its Ada type. Every parameter or component declared as `Integer` must fit in the signed 32-bit range. A true result returns unit. A false result or failed check raises a script error. Two-parameter predicates read the datum and redeemer. A third spending-context formal enables the transaction queries below. The pinned Plutus tool serializes the program, and the launcher writes the bytes as `cborHex` in a `PlutusScriptV3` text envelope. [V3 context definition](https://github.com/IntersectMBO/plutus/blob/889179340895f53f3fbf00502d220fedfbb5b737/plutus-ledger-api/src/PlutusLedgerApi/V3/Contexts.hs)
 
 ### Record datums
 
@@ -203,6 +203,26 @@ Declare pure expression functions in the imported package specification, after a
 function Is_Positive (X : Big_Integer) return Boolean is (X > 0);
 ```
 
+### Build an escrow that checks the transaction
+
+The native Ada escrow stores the buyer and seller payment key hashes and a positive POSIX deadline in its datum. The buyer must authorize either action. Release pays the seller before the deadline. Refund pays the buyer at or after it. Build the serialized validator from the repository root. [Ada policy](examples/escrow/escrow.adb) · [Datum and action types](examples/escrow/escrow_types.ads)
+
+```sh
+alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
+  --target plutus-v3-spending -o escrow.plutus
+```
+
+Import `library/cardano_contracts.gpr` in the contract project and `with Cardano.Contexts;` in the entry. Use its qualified queries with the third formal. The spending wrapper supplies the ledger's own context. The datum and redeemer retain their existing wire format. In this example the datum is constructor 0 with two 28-byte strings followed by an integer. Release and Refund have integer redeemers 0 and 1. [Library interface](library/cardano-contexts.ads)
+
+| Query | What it checks |
+| --- | --- |
+| `Signed_By (Ctx, Key)` | The 28-byte hash appears in the required signers of the transaction body. Cardano verifies the corresponding key witness. A wallet building the spend must both list the buyer and obtain the buyer's signature. |
+| `Before_Deadline (Ctx, Time)` | The upper validity bound is finite and earlier than `Time`, or equals `Time` with an exclusive endpoint. |
+| `At_Or_After (Ctx, Time)` | The lower validity bound is finite and greater than or equal to `Time`. Both time queries use POSIX milliseconds. |
+| `Pays_Own_Value_To (Ctx, Key)` | Exactly one ordinary script input matches the spending reference. Every other ordinary input is key-controlled. One output pays its complete lovelace and native-token value to the designated enterprise key address. A split, short, or excess payout fails. |
+
+The spending reference identifies the deposit even when its input is later in transaction order. Requiring a single script input prevents two deposits from sharing one payout. Reference inputs are outside that check. The fee can come from a separate key input. The native `Cardano.Contexts.Model` package supplies typed inputs, outputs, assets and time bounds for Ada tests. The raw UPLC target takes a Plutus Data context as the third argument for differential execution.
+
 To run the local ledger checks, install the pinned Cardano CLI and protocol fixtures into the tool directory from setup. The tests evaluate synthetic Conway transactions offline under protocol 10.0.
 
 ```sh
@@ -214,6 +234,10 @@ alr -n exec -- python3 tests/m2/action_check.py
 alr -n exec -- python3 tests/m2/escrow_data_check.py
 alr -n exec -- python3 tests/m2/composite_profile_check.py
 alr -n exec -- python3 tests/m2/helper_check.py
+alr -n exec -- python3 tests/m2/context_frontend_check.py
+alr -n exec -- python3 tests/m5/context_check.py
+alr -n exec -- python3 tests/m5/wire_context_check.py
+alr -n exec -- python3 tests/m5/escrow_ledger.py
 ```
 
 ## Run a signed lock and spend on a local Cardano network
@@ -225,4 +249,4 @@ sh scripts/m2-setup-testnet "$m0_tools/testnet-bin"
 PATH="$m0_tools/testnet-bin:$PATH" alr -n exec -- scripts/m2-testnet-check
 ```
 
-The check starts a private one-node Conway network and signs transactions with a temporary funded wallet. It locks 10 test ada for each scalar and record validator and creates separate Release and Refund locks for both `Action_Matches` and `Escrow_Data_Matches`. The action tests release the datum of 7 and refund the datum of 9. They also check that a wrong action, an out-of-range ordinal and a malformed redeemer leave the script input and collateral intact. The command prints transaction IDs, stops the node, and removes the temporary wallet and ledger files on exit. [Transaction example](tests/m2/testnet/spend.py)
+The check starts a private one-node Conway network and signs transactions with a temporary funded wallet. It locks 10 test ada for each scalar and record validator and creates separate Release and Refund locks for `Action_Matches`, `Escrow_Data_Matches` and the native Ada escrow. The escrow tests require the buyer’s witness, enforce the recipient and exact deposit, and exercise separate time windows. The action tests release the datum of 7 and refund the datum of 9. They also check that a wrong action, an out-of-range ordinal and a malformed redeemer leave the script input and collateral intact. The command prints transaction IDs, stops the node, and removes the temporary wallet and ledger files on exit. [Transaction example](tests/m2/testnet/spend.py)

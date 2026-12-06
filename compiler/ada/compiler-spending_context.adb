@@ -1,0 +1,228 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.Spending_Context (body)
+--  Abstract: Lowers spending-context queries over ledger-provided inputs,
+--    outputs, validity intervals and required payment key hashes.
+
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Compiler.Data_Decoding; use Compiler.Data_Decoding;
+
+package body Compiler.Spending_Context is
+   use Compiler.IR;
+   function "+" (S : String) return Unbounded_String renames To_Unbounded_String;
+
+   True_Term  : constant String := "(con bool True)";
+   False_Term : constant String := "(con bool False)";
+   Zero       : constant String := "(con integer 0)";
+   One        : constant String := "(con integer 1)";
+   Empty_0    : constant String := "(con data (Constr 0 []))";
+   Empty_1    : constant String := "(con data (Constr 1 []))";
+   Empty_2    : constant String := "(con data (Constr 2 []))";
+
+   ----------------
+   -- Query_Name --
+   ----------------
+   function Query_Name (Kind : Query) return String is
+     (case Kind is
+         when Signed_By_Op         => "signedBy",
+         when Before_Deadline_Op   => "beforeDeadline",
+         when At_Or_After_Op       => "atOrAfter",
+         when Pays_Own_Value_To_Op => "paysOwnValueTo");
+
+   ------------
+   -- Branch --
+   ------------
+   function Branch (Test, Yes, No : String) return String is
+     ("(force [(force (builtin ifThenElse)) " & Test &
+      " (delay " & Yes & ") (delay " & No & ")])");
+
+   ----------
+   -- Both --
+   ----------
+   function Both (Left, Right : String) return String is
+     (Branch (Left, Right, False_Term));
+
+   ----------------
+   -- Equal_Data --
+   ----------------
+   function Equal_Data (Left, Right : String) return String is
+     ("[(builtin equalsData) " & Left & " " & Right & "]");
+
+   --  A traversal recurs only when Step evaluates its Next term. Nested
+   --  walkers can reuse these binders: their input list is evaluated outside
+   --  the walker's lambda, and there are no references to an outer Next.
+   ----------------
+   -- Apply_List --
+   ----------------
+   function Apply_List (Items, On_Empty, Step : String) return String is
+     (Bind ("walk", "(lam recur (lam cells " &
+        Branch ("[(force (builtin nullList)) cells]", On_Empty,
+                Bind ("item", "[(force (builtin headList)) cells]", Step)) & "))",
+        "[walk walk " & Items & "]"));
+
+   Rest : constant String := "[(force (builtin tailList)) cells]";
+   Next : constant String := "[recur recur " & Rest & "]";
+
+   -------------------
+   -- Signer_Search --
+   -------------------
+   function Signer_Search return String is
+      Step : constant String :=
+        Bind ("signer", Checked_Bytes ("[(builtin unBData) item]", 28),
+              Branch ("[(builtin equalsByteString) signer keyHash]", True_Term, Next));
+   begin
+      return "(lam supplied " & Bind ("keyHash", Checked_Bytes ("supplied", 28),
+        Apply_List ("[(builtin unListData) signerData]", False_Term, Step)) & ")";
+   end Signer_Search;
+
+   --------------------
+   -- Interval_Query --
+   --------------------
+   function Interval_Query (Upper : Boolean) return String is
+      Names : constant Field_Names :=
+        (if Upper then (+"", +"bound") else (+"bound", +""));
+      --  An exclusive upper bound equal to the deadline excludes it; an
+      --  inclusive upper bound must precede it. A lower bound may equal it.
+      Compare : constant String :=
+        (if Upper then
+           Branch ("[(builtin lessThanInteger) instant deadline]", True_Term,
+                   Both ("[(builtin equalsInteger) instant deadline]", "isOpen"))
+         else "[(builtin lessThanEqualsInteger) deadline instant]");
+      Finite : constant String := Constructor
+        ("extended", "1", (1 => +"timeData"),
+         Bind ("instant", "[(builtin unIData) timeData]", Compare));
+      Infinite : constant String := Branch
+        (Equal_Data ("extended", Empty_0), False_Term,
+         Require (Equal_Data ("extended", Empty_2), False_Term));
+      Endpoint : constant String := Branch
+        ("[(builtin equalsInteger) [(force (force (builtin fstPair))) " &
+         "[(builtin unConstrData) extended]] " & One & "]", Finite, Infinite);
+      Closed_Or_Open : constant String := Bind
+        ("isOpen", Equal_Data ("closure", Empty_0),
+         Require (Branch ("isOpen", True_Term, Equal_Data ("closure", Empty_1)), Endpoint));
+   begin
+      return "(lam deadline " & Constructor ("intervalData", "0", Names,
+        Constructor ("bound", "0", (+"extended", +"closure"), Closed_Or_Open)) & ")";
+   end Interval_Query;
+
+   ------------------------
+   -- Enterprise_Address --
+   ------------------------
+   function Enterprise_Address return String is
+      Nil : constant String := "[(builtin mkNilData) (con unit ())]";
+      Credential : constant String :=
+        "[(builtin constrData) " & Zero &
+        " [(force (builtin mkCons)) [(builtin bData) keyHash] " & Nil & "]]";
+   begin
+      return "[(builtin constrData) " & Zero & " [(force (builtin mkCons)) " & Credential &
+        " [(force (builtin mkCons)) " & Empty_1 & " " & Nil & "]]]";
+   end Enterprise_Address;
+
+   ---------------------
+   -- Reference_Check --
+   ---------------------
+   function Reference_Check return String is
+     ("(lam ref " & Constructor ("ref", "0", (+"txid", +"indexData"),
+        Bind ("txHash", Checked_Bytes ("[(builtin unBData) txid]", 32),
+              "[(builtin lessThanEqualsInteger) " & Zero & " [(builtin unIData) indexData]]")) & ")");
+
+   --------------------
+   -- Credential_Tag --
+   --------------------
+   function Credential_Tag return String is
+      Check_Kind : constant String := Branch
+        ("[(builtin equalsInteger) tag " & Zero & "]", True_Term,
+         "[(builtin equalsInteger) tag " & One & "]");
+      Kind : constant String := Bind ("pair", "[(builtin unConstrData) credential]",
+        Bind ("tag", "[(force (force (builtin fstPair))) pair]",
+          Require (Check_Kind, Bind ("xs", "[(force (force (builtin sndPair))) pair]",
+            Bind_Fields ((1 => +"hashData"),
+              Bind ("paymentHash", Checked_Bytes ("[(builtin unBData) hashData]", 28), "tag"))))));
+   begin
+      return "(lam address " & Constructor ("address", "0", (+"credential", +""), Kind) & ")";
+   end Credential_Tag;
+
+   ----------------
+   -- With_Input --
+   ----------------
+   function With_Input (Continuation : String) return String is
+     (Constructor ("item", "0", (+"inputRef", +"resolved"),
+        Require ("[validRef inputRef]", Constructor ("resolved", "0",
+          (+"inputAddress", +"inputValue", +"", +""),
+          Bind ("inputTag", "[paymentTag inputAddress]", Continuation)))));
+
+   -------------------
+   -- Payout_Search --
+   -------------------
+   function Payout_Search return String is
+      Is_Key : constant String := "[(builtin equalsInteger) inputTag " & Zero & "]";
+      Is_Script : constant String := "[(builtin equalsInteger) inputTag " & One & "]";
+      Is_Own : constant String := Equal_Data ("inputRef", "ownRef");
+
+      --  The ledger translates input and output Values to canonical maps.
+      --  Compare the whole Value in one enterprise output, including ADA and
+      --  every asset under every policy. Unrelated outputs may follow it.
+      Output_Matches : constant String := Constructor ("item", "0",
+        (+"destination", +"outputValue", +"", +""),
+        Branch (Both (Equal_Data ("destination", "expectedAddress"),
+                      Equal_Data ("outputValue", "inputValue")), True_Term, Next));
+      Match_Payout : constant String := Bind ("assets", "[(builtin unMapData) inputValue]",
+        Apply_List ("[(builtin unListData) outputData]", False_Term, Output_Matches));
+
+      --  Exactly one ordinary script input may claim this payout. Reference
+      --  inputs are absent from inputData. A second script input, a missing
+      --  own reference or a duplicate own reference yields Boolean False.
+      Remaining_Keys : constant String := With_Input
+        (Branch (Is_Own, False_Term, Both (Is_Key, Next)));
+      Matched : constant String := Both (Is_Script, Both ("[otherKeys " & Rest & "]", Match_Payout));
+      Find_Own : constant String := With_Input
+        (Branch (Is_Own, Matched, Both (Is_Key, Next)));
+      Scan : constant String := Bind
+        ("validRef", Reference_Check, Bind ("paymentTag", Credential_Tag,
+         Bind ("otherKeys", "(lam remaining " & Apply_List ("remaining", True_Term, Remaining_Keys) & ")",
+          Require ("[validRef ownRef]", Apply_List ("[(builtin unListData) inputData]", False_Term, Find_Own)))));
+   begin
+      return "(lam supplied " & Bind ("keyHash", Checked_Bytes ("supplied", 28),
+        Bind ("expectedAddress", Enterprise_Address, Scan)) & ")";
+   end Payout_Search;
+
+   -----------------
+   -- With_Formal --
+   -----------------
+   function With_Formal (Used : Query_Set; Continuation : String) return String is
+      Fields : Field_Names (1 .. 16);
+      Term   : Unbounded_String := +Continuation;
+   begin
+      --  Conway's V3 TxInfo contains 16 fields. Bind only the projections
+      --  used by this entry. The query lambdas delay list walks and interval
+      --  operations until the corresponding Ada call is actually evaluated.
+      for Kind in Query loop
+         if Used (Kind) then
+            declare
+               Definition : constant String :=
+                 (case Kind is
+                     when Signed_By_Op         => Signer_Search,
+                     when Before_Deadline_Op   => Interval_Query (Upper => True),
+                     when At_Or_After_Op       => Interval_Query (Upper => False),
+                     when Pays_Own_Value_To_Op => Payout_Search);
+            begin
+               Term := +Bind (Query_Name (Kind), Definition, To_String (Term));
+            end;
+         end if;
+      end loop;
+      if Used (Signed_By_Op) then
+         Fields (9) := +"signerData";
+      end if;
+      if Used (Before_Deadline_Op) or else Used (At_Or_After_Op) then
+         Fields (8) := +"intervalData";
+      end if;
+      if Used (Pays_Own_Value_To_Op) then
+         Fields (1) := +"inputData";
+         Fields (3) := +"outputData";
+      end if;
+      Term := +Constructor ("txInfo", "0", Fields, To_String (Term));
+      Term := +Constructor ("spendingInfo", "1", (+"ownRef", +"datumOption"),
+        Constructor ("datumOption", "0", (1 => +""), To_String (Term)));
+      return "(lam spendingContext " & Constructor ("spendingContext", "0",
+        (+"txInfo", +"", +"spendingInfo"), To_String (Term)) & ")";
+   end With_Formal;
+end Compiler.Spending_Context;

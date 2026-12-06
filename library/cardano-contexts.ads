@@ -1,0 +1,98 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Cardano.Contexts (spec)
+--  Abstract: Exposes the ledger-supplied spending context to Ada predicates
+--    and supplies a typed transaction model for native execution.
+
+with Ada.Containers.Ordered_Maps;
+with Ada.Containers.Vectors;
+with Ada.Numerics.Big_Numbers.Big_Integers;
+with Ada.Strings.Bounded;
+with Interfaces;
+
+package Cardano.Contexts with SPARK_Mode is
+   type Bytes is array (Positive range <>) of Interfaces.Unsigned_8;
+   subtype Key_Hash is Bytes (1 .. 28);
+   subtype POSIX_Time is Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer;
+   type Spending_Context is private;
+
+   --  Test the required signer hashes in the transaction body. The ledger
+   --  independently requires a valid witness from each listed signer.
+   function Signed_By (Ctx : Spending_Context; Key : Key_Hash) return Boolean
+     with Global => null;
+
+   --  True when the upper endpoint is finite and excludes the deadline.
+   function Before_Deadline (Ctx : Spending_Context; Deadline : POSIX_Time)
+     return Boolean with Global => null;
+
+   --  True when the lower endpoint is finite and at or after the deadline.
+   function At_Or_After (Ctx : Spending_Context; Deadline : POSIX_Time)
+     return Boolean with Global => null;
+
+   --  Require a single ordinary script input matching the spending reference
+   --  and one enterprise key output carrying exactly its entire value.
+   function Pays_Own_Value_To (Ctx : Spending_Context; Key : Key_Hash)
+     return Boolean with Global => null;
+
+   --  Native clients can construct typed ledger values for differential tests.
+   --  The Plutus spending wrapper obtains these fields from the ledger.
+   package Model with SPARK_Mode => Off is
+      package Integers renames Ada.Numerics.Big_Numbers.Big_Integers;
+      package Asset_Names is new Ada.Strings.Bounded.Generic_Bounded_Length (32);
+      type Asset_Id is record
+         Policy : Key_Hash;
+         Name   : Asset_Names.Bounded_String;
+      end record;
+      function "<" (Left, Right : Asset_Id) return Boolean;
+      package Tokens is new Ada.Containers.Ordered_Maps
+        (Key_Type => Asset_Id, Element_Type => Integers.Big_Integer, "=" => Integers."=");
+      type Asset_Value is record
+         Lovelace : Integers.Big_Integer := Integers.To_Big_Integer (0);
+         Assets   : Tokens.Map;
+      end record;
+      type Payment_Credential is (Verification_Key, Script);
+      type Address is record
+         Credential : Payment_Credential;
+         Hash       : Key_Hash;
+         Enterprise : Boolean;
+      end record;
+      type Output_Reference is record
+         Transaction_Id : Bytes (1 .. 32);
+         Index          : Natural;
+      end record;
+      type Transaction_Output is record
+         Destination : Address;
+         Value       : Asset_Value;
+      end record;
+      type Transaction_Input is record
+         Reference : Output_Reference;
+         Resolved  : Transaction_Output;
+      end record;
+      package Input_Lists is new Ada.Containers.Vectors (Positive, Transaction_Input);
+      package Output_Lists is new Ada.Containers.Vectors (Positive, Transaction_Output);
+      package Key_Lists is new Ada.Containers.Vectors (Positive, Key_Hash);
+      type Bound_Kind is (Negative_Infinity, Finite, Positive_Infinity);
+      type Time_Bound (Kind : Bound_Kind := Finite) is record
+         Closed : Boolean := True;
+         case Kind is
+            when Finite => Instant : POSIX_Time := Integers.To_Big_Integer (0);
+            when others => null;
+         end case;
+      end record;
+      type Transaction_Info is record
+         Inputs           : Input_Lists.Vector;
+         Outputs          : Output_Lists.Vector;
+         Required_Signers : Key_Lists.Vector;
+         Lower            : Time_Bound := (Negative_Infinity, True);
+         Upper            : Time_Bound := (Positive_Infinity, True);
+      end record;
+      function For_Spending (Info : Transaction_Info; Own_Input : Output_Reference)
+        return Spending_Context;
+   end Model;
+
+private
+   pragma SPARK_Mode (Off);
+   type Spending_Context is record
+      Info      : Model.Transaction_Info;
+      Own_Input : Model.Output_Reference;
+   end record;
+end Cardano.Contexts;
