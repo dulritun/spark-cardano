@@ -1,0 +1,235 @@
+{
+  "schemaVersion": 1,
+  "testedCompilerCommit": "04a38e440eee8a3d489a53fd71e1ba93144a7040",
+  "toolchain": {
+    "aiken": "aiken v1.1.24+bacbeb3",
+    "gnatmake": "GNATMAKE 16.1.0",
+    "uplc": "1.73.0.0 - git rev 889179340895f53f3fbf00502d220fedfbb5b737 - 2026-11-30T17:10:08Z",
+    "cardano-cli": "cardano-cli 11.7.0.0 - darwin-aarch64 - ghc-9.12"
+  },
+  "protocolVersion": {
+    "major": 10,
+    "minor": 0
+  },
+  "protocolParametersSha256": "5f40a34dc4b3f1cf5a156cc63a5a126719dd509cf144e6d5d6d3aa9e3969cdce",
+  "eraHistorySha256": "737240464c5a780b5c4b6b92775e178f0cca06afd281d38c05f060c97ef0c35a",
+  "maxTxExecutionUnits": {
+    "memory": 14000000,
+    "steps": 10000000000
+  },
+  "publishedTableSha256": {
+    "escrow-costs.csv": "d0813a1dc5f59bf092e44d1901c8184dc50ef2cabb4e9881f976a7506e155a72",
+    "outcomes.csv": "1d0c4be4e369a1eba3a84f4fec381bf9f53b0facc3ecd3ed47d7cc1247aea50f",
+    "scripts.csv": "04757e7b358cf194add9df1975622dfc08181042abd13bfef853cec7aec8c7ef"
+  },
+  "aikenEscrowEnvelopeSha256": "ab601c6a31833510e4851e76a160477d2e1d7163c4d3c9931be62ecc1395947d",
+  "suites": {
+    "ticket-order": {
+      "rawReceiptSha256": "c11f4ed0b54e782e28ab44f1b1f604694d918e0e31863699b331961d90a4d358",
+      "outcomeRowsSha256": "aa4ce9e427eda5184042fd72c93eb39440e8478c4f0de5a522134a3e94107d40",
+      "accepted": 4,
+      "rejected": 15,
+      "scripts": {
+        "ticket-order": {
+          "spark_hash": "2cde6a39b28c8b7a31dd152cc3b2650c6e9366a5835413d77325a1dc",
+          "aiken_hash": "7b0588bd5f443ea589c9de6e342da6f4b168a4b9c53bf1635e342691",
+          "spark_bytes": "334",
+          "aiken_bytes": "198",
+          "aiken_source_sha256": "9d77e1f97a0c900d3befdb4b309bb626ffc06799b9c32e159d455c4f304e47cd"
+        }
+      }
+    },
+    "native-escrow": {
+      "rawReceiptSha256": "6b58c9e5efeb04ab617e059630c621750149593a4a099548b2b1b1543e3bd52d",
+      "outcomeRowsSha256": "cad49bb97ab523b4fbbb372d71904646e0f78e5f35cd8027ee6b0eb562db6a98",
+      "accepted": 9,
+      "rejected": 30,
+      "scripts": {
+        "native-escrow": {
+          "spark_hash": "f49291467f5b7c79cb5816fd08a70069335cbfc07ea770449fcc9570",
+          "aiken_hash": "c0c1c1cd44d6106347a5078c0826c131e136c354f302631c31527c6d",
+          "spark_bytes": "2146",
+          "aiken_bytes": "995",
+          "aiken_source_sha256": "9bad1c8786177843c10a9b8965dd5bdf7dcafefd7003fe95c28bf292ad654d27"
+        }
+      }
+    },
+    "issued-token": {
+      "rawReceiptSha256": "bc5be6a3bd0ad090e74e01ef5ddfc2cd7d807e503e5488923115a52daeeb05ed",
+      "outcomeRowsSha256": "0bad62523c529ff55ad1e163e43b4ecc65664efe5aa193db02e1591343741636",
+      "accepted": 5,
+      "rejected": 13,
+      "scripts": {
+        "issued-token": {
+          "spark_hash": "035be36fe9076d1d7aad0fc96d0b33423185d225924e73def2d42163",
+          "aiken_hash": "3c79fa59fb4bc44b61440a55a078d5bfee7f7767341420865b86c929",
+          "spark_bytes": "767",
+          "aiken_bytes": "397",
+          "aiken_source_sha256": "cf41b1974a7868bee421601a87e02d4326129ccfdf7a12d0b0a260f38b614d29"
+        }
+      }
+    },
+    "counter": {
+      "rawReceiptSha256": "7c3b06c5ef549016411523fa193d5bd9cbd45e2fc04bc8446ae44c76b54fa89d",
+      "outcomeRowsSha256": "20b6c9679484d997b57e6029a0df6093a9c9d19997f1c880261d2925846a5632",
+      "accepted": 4,
+      "rejected": 15,
+      "scripts": {
+        "counter": {
+          "spark_hash": "8ce10a7f5f5b29be937e4918c7b41555062fcf791a1bbda302b8ee8e",
+          "aiken_hash": "90b2e1092a06b495a2d9c8ce54e241dcba49eef69425f8f39b0f5034",
+          "spark_bytes": "1488",
+          "aiken_bytes": "693",
+          "aiken_source_sha256": "32ed93097614abb2528a32c98e5728c61929b214a1d25cf0f249c67d4f4e2e48"
+        }
+      }
+    },
+    "purposes": {
+      "rawReceiptSha256": "38e12a50b2a423326aa6a75eb6c689173b6263e80d6fd1115589fe6f1a401688",
+      "outcomeRowsSha256": "dad077bb552536c30784a1f420bfcb333b59450c8a21ad620706037de034ad78",
+      "accepted": 20,
+      "rejected": 45,
+      "scripts": {
+        "rewarding": {
+          "spark_hash": "89a0e2faca335e3bcd6465770b19189e4c5052a3083f38bc55c0f882",
+          "aiken_hash": "e9d5ad175302f3fa33f66459efdfb52b66e94c11bf0ddc5444767a98",
+          "spark_bytes": "682",
+          "aiken_bytes": "367",
+          "aiken_source_sha256": "c44787501728a01a70338e92b9a27ee280b0642279bbd5ee032f89019019001b"
+        },
+        "certifying": {
+          "spark_hash": "ea8b3fdae4351d1730f0f9997ca136d322ea6fc9c3a1fb058b670ba0",
+          "aiken_hash": "7fb139e15a0a5ffbbcff42b438896564b50cdb8f4fed726f5ee1947a",
+          "spark_bytes": "1131",
+          "aiken_bytes": "305",
+          "aiken_source_sha256": "c44787501728a01a70338e92b9a27ee280b0642279bbd5ee032f89019019001b"
+        },
+        "voting": {
+          "spark_hash": "09c9a4593490ab481d78e3ebb1845f6717a05939cf392b67620fe4cd",
+          "aiken_hash": "12ee80ec88ff1c7d616ada030bb0d844f8dcb160270b7b2bfea70f3b",
+          "spark_bytes": "664",
+          "aiken_bytes": "294",
+          "aiken_source_sha256": "c44787501728a01a70338e92b9a27ee280b0642279bbd5ee032f89019019001b"
+        },
+        "proposing": {
+          "spark_hash": "84caa2ce09154b4447cd4d4123a25dba81d8ff9a933831b36f7bcecd",
+          "aiken_hash": "8a5e2959a465ab1e71e789f76de68b0b9c222a94b6827e3d4568c7ff",
+          "spark_bytes": "1764",
+          "aiken_bytes": "340",
+          "aiken_source_sha256": "c44787501728a01a70338e92b9a27ee280b0642279bbd5ee032f89019019001b"
+        },
+        "multi": {
+          "spark_hash": "9526c89a2549430be44ee7d45adfbc082cbddbc715dff4f0b11f4ee5",
+          "aiken_hash": "c2ccd5a28e098d56f2c24be1b40e8a598293bc752c258868449b4b1d",
+          "spark_bytes": "2919",
+          "aiken_bytes": "501",
+          "aiken_source_sha256": "c44787501728a01a70338e92b9a27ee280b0642279bbd5ee032f89019019001b"
+        },
+        "transaction": {
+          "spark_hash": "1a71de877053efbe055da19d8a48c65bf11f50ff47fc933e1dfffd3d",
+          "aiken_hash": "8a6081d5da2b21af8115e80a465a931cb81b77f88efefc3907828a7a",
+          "spark_bytes": "3527",
+          "aiken_bytes": "610",
+          "aiken_source_sha256": "c44787501728a01a70338e92b9a27ee280b0642279bbd5ee032f89019019001b"
+        },
+        "assets": {
+          "spark_hash": "7e33f14049cc6b0413e733220b6ab872a4da7047f20c816fee8b846c",
+          "aiken_hash": "e1130e8c3a834dec802daf0be2c99c32fbc6503419361ef13849c38e",
+          "spark_bytes": "1234",
+          "aiken_bytes": "315",
+          "aiken_source_sha256": "c44787501728a01a70338e92b9a27ee280b0642279bbd5ee032f89019019001b"
+        }
+      }
+    },
+    "crypto": {
+      "rawReceiptSha256": "2e69957d05c8f26fa26ff278312778a52104af06ffc2e9b0bd21a37e7fb74835",
+      "outcomeRowsSha256": "451b09aeead6347fbb058b5aca3f61574ae1de8d11fd6ca63abc22cfa3624207",
+      "accepted": 10,
+      "rejected": 14,
+      "scripts": {
+        "Match_SHA2_256": {
+          "spark_hash": "8149985a42e26a297bf682ffac7f7b910670e1c6b3a2487b326d41e0",
+          "aiken_hash": "b8fb39481a7502d38034fc7b8a7c027b22b1eafdd619ea3955d5fbfc",
+          "spark_bytes": "227",
+          "aiken_bytes": "124",
+          "aiken_source_sha256": "713468a0519ba28b10630aad6e3fbfff7487ce84f7ddf823b5ff9b36b84fdca3"
+        },
+        "Match_Blake2b_224": {
+          "spark_hash": "baa50795235b4f40d4cb104224e5974e64692354c573a83dd255a992",
+          "aiken_hash": "9e14888be197d33bbaba3f546c53a4727219a6f0252ece9ef15a1b30",
+          "spark_bytes": "227",
+          "aiken_bytes": "124",
+          "aiken_source_sha256": "713468a0519ba28b10630aad6e3fbfff7487ce84f7ddf823b5ff9b36b84fdca3"
+        },
+        "Match_Blake2b_256": {
+          "spark_hash": "f67d47ca356508bc67636db4721bd8ef49a11788c6792b3cfdee25cb",
+          "aiken_hash": "f1de44e72fb9624375c4b5afa73d95c58902df355aa8e7a5a50a20e4",
+          "spark_bytes": "227",
+          "aiken_bytes": "124",
+          "aiken_source_sha256": "713468a0519ba28b10630aad6e3fbfff7487ce84f7ddf823b5ff9b36b84fdca3"
+        },
+        "Check_Signature": {
+          "spark_hash": "5bf5ab134b0d808adccea68b7e55c0734ad5d74528b5f3113cb89c26",
+          "aiken_hash": "dff4bc22f2d4e5c1a74a467d8b407947b7e8fc1ff180b30099fc10da",
+          "spark_bytes": "400",
+          "aiken_bytes": "215",
+          "aiken_source_sha256": "713468a0519ba28b10630aad6e3fbfff7487ce84f7ddf823b5ff9b36b84fdca3"
+        }
+      }
+    },
+    "collection-fold": {
+      "rawReceiptSha256": "a934c16cde9c743e55ab6fbb038bce4f1580396df981b760f33b5b51d2dde07d",
+      "outcomeRowsSha256": "90e57d32c36d48a90e31b4f236a22044fb67d28f960dd5954c2b073a4ddee113",
+      "accepted": 12,
+      "rejected": 15,
+      "scripts": {
+        "collection-fold": {
+          "spark_hash": "d16e3556d98d36372847a2b896628281be81c2ab0bbd5f6c95340c99",
+          "aiken_hash": "df9ff5a108548897e6193162a59986aeca5490e39811ed2b1b532d08",
+          "spark_bytes": "221",
+          "aiken_bytes": "162",
+          "aiken_source_sha256": "2746192c503a7895875250114df674287f01f118a40a1d4e79950811b2a04f09"
+        }
+      }
+    },
+    "ordered-fold": {
+      "rawReceiptSha256": "e4b238ee4796e829a3dea706702e7667164b9251580a48ca88cc7e302ea3bee8",
+      "outcomeRowsSha256": "036832ac0230428e7dead6dda1bd101678c1148794a78d9cbc52b3f71a2dc347",
+      "accepted": 12,
+      "rejected": 18,
+      "scripts": {
+        "ordered-fold": {
+          "spark_hash": "ebdccd363641a4937b58eecd401c2ab688a6a99d718d8cd6de7656b8",
+          "aiken_hash": "be9de74c9af29facc9acb6f66f4d265cc80a4338804785aba2a7efa7",
+          "spark_bytes": "239",
+          "aiken_bytes": "167",
+          "aiken_source_sha256": "9fa2943232fa04676196b4489a255618dd2e839d04974ee3387a9a74f78134d5"
+        }
+      }
+    },
+    "language-reuse": {
+      "rawReceiptSha256": "90139b52ab30ec491c6197d2b24480d67322346c817e0a7111d415ebe803f982",
+      "outcomeRowsSha256": "f9a16ad2bd9d8869ffeebad5f23a68af6632715339b8f7c39fe18127bede3e22",
+      "accepted": 16,
+      "rejected": 38,
+      "scripts": {
+        "score": {
+          "spark_hash": "f5e684676f65399e07834a2d682c3a61413f81709d39b7c0315d41ed",
+          "aiken_hash": "899ab13d799857cf67ad310223a1e54cf46f5bb81e7f09e0817cba86",
+          "spark_bytes": "525",
+          "aiken_bytes": "217",
+          "aiken_source_sha256": "eb1f12c85e52ac1861b2f2d7e8ef4bbb44b0b6231213fe7a8b3e78c207b49e9a"
+        },
+        "transition": {
+          "spark_hash": "bbd244b0bb7cf5fbcd862dcf1f2b37691d31436507b8dee4d7e43b66",
+          "aiken_hash": "5ce9ecb5ba94e8a135d783be7729a55897217ef4f09e159f8ebdd8c8",
+          "spark_bytes": "559",
+          "aiken_bytes": "322",
+          "aiken_source_sha256": "455e8547bca2579f3323e5e32232a185877637eef0f1fd276d5090dec5aae43b"
+        }
+      }
+    }
+  },
+  "scalingReceiptSha256": "954fc6ead9a48c3ca6f412cf5879453ddbe9b3dd9680b5ea22d4953ba551b2ee",
+  "scalingRowsSha256": "08798b88a658603bdccd9b0c955fd394d403475cb32296af7abeba22a65bf13c"
+}
