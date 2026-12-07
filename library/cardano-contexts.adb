@@ -34,6 +34,13 @@ package body Cardano.Contexts with SPARK_Mode => Off is
       begin
          return (Info, Own_Policy);
       end For_Minting;
+
+      --------------
+      -- Consumes --
+      --------------
+      function Consumes (Ctx : Minting_Context; Ref : Output_Reference) return Boolean is
+        (for some Input of Ctx.Info.Inputs => Input.Reference = Ref);
+
       ----------------
       -- For_Policy --
       ----------------

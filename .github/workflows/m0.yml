@@ -63,6 +63,7 @@ jobs:
           alr -n exec -- gnatprove -P examples/collections/collections.gpr -u order_quantities.adb --mode=prove --level=1 --checks-as-errors=on
           alr -n exec -- gnatprove -P examples/crypto/crypto.gpr -u check_signature.adb --mode=prove --level=1 --checks-as-errors=on
           alr -n exec -- gnatprove -P examples/minting/minting.gpr -u issued_token.adb --mode=prove --level=1 --checks-as-errors=on
+          alr -n exec -- gnatprove -P examples/minting/minting.gpr -u one_shot.adb --mode=prove --level=1 --checks-as-errors=on
       - name: Evaluate serialized Plutus V3 spending and minting scripts offline
         shell: bash
         run: |
@@ -91,6 +92,7 @@ jobs:
           alr -n exec -- python3 tests/m7/fold_frontend_check.py
           alr -n exec -- python3 tests/m7/generic_check.py
           alr -n exec -- python3 tests/m6/mint_context_check.py
+          alr -n exec -- python3 tests/m6/one_shot_check.py
           alr -n exec -- python3 tests/m6/mint_ledger.py
           alr -n exec -- python3 tests/m6/purpose_wire.py
           alr -n exec -- python3 tests/m6/purpose_ledger.py

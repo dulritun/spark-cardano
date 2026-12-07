@@ -311,6 +311,23 @@ Supply `--param-bytes` once for each leading byte-string formal in declaration o
 
 `Cardano.Contexts.Mints_Exactly (Ctx, Name, Quantity)` checks that the executing policy’s mint entry contains exactly one asset with the supplied name and signed nonzero quantity. Other policies can mint or burn in the same transaction. The example limits each authorized operation to one unit. The issuer can sign further transactions, so the example has no lifetime supply cap. [Ledger queries](library/cardano-contexts.ads)
 
+### Mint once using a seed output
+
+`One_Shot` permits one unit of the configured asset name when redeemer `0` accompanies an ordinary input spending the designated seed UTxO. The seed is a `Cardano.Transactions.Output_Reference` containing a 32-byte transaction ID and a zero-based output index from 0 through 65,535. If the seed is output `#0`, spending its sibling `#1` or listing `#0` as a read-only reference input fails. Cardano permits the seed to be spent once. Whoever can spend it controls issuance, and spending it without minting forfeits that opportunity. This example rejects burns. [Ada policy](examples/minting/one_shot.adb) · [Typed input query](library/cardano-transactions.ads)
+
+Export the reusable template or build a script for one deployment. Replace the illustrative seed with an unspent output you control. The asset name `535043` encodes `SPC`.
+
+```sh
+seed='0101010101010101010101010101010101010101010101010101010101010101#0'
+alr -n exec -- spc build examples/minting/minting.gpr --entry One_Shot \
+  --target cip57 -o plutus.json
+alr -n exec -- spc build examples/minting/minting.gpr --entry One_Shot \
+  --target plutus-v3-minting --param-output-reference "$seed" \
+  --param-data-bytes 535043 -o one_shot.plutus
+cardano-cli hash script --script-file one_shot.plutus
+```
+
+For an independent blueprint consumer, apply the seed as Plutus Data constructor 0 with two fields, the transaction ID bytes and the output index integer. Then apply the asset name as a byte string. Changing either parameter changes the policy ID.
 
 ## Compile another Conway script purpose
 

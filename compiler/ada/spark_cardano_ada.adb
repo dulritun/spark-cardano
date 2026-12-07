@@ -29,7 +29,7 @@ procedure Spark_Cardano_Ada is
    -----------------
    function Target_Name (Kind : Context_Kind) return String is
      ("--plutus-v3-" & Ada.Characters.Handling.To_Lower (Kind'Image));
-   Parameters : Compiler.IR.Literal_Vectors.Vector;
+   Parameters : Compiler.Policy_Wrappers.Parameter_Vectors.Vector;
    Form       : Compiler.Policy_Wrappers.Parameter_Form := Compiler.Policy_Wrappers.Inline_Bytes;
    Blueprint  : Boolean := False;
    Metadata   : aliased Unbounded_String;
@@ -96,22 +96,26 @@ begin
             end loop;
          elsif Ada.Command_Line.Argument (I) = "--cip57" and then not Blueprint and then Target = No_Context then
             Blueprint := True;
-         elsif Ada.Command_Line.Argument (I) in "--param-bytes" | "--param-data-bytes"
+         elsif Ada.Command_Line.Argument (I) in "--param-bytes" | "--param-data-bytes" | "--param-output-reference"
            and then I < Ada.Command_Line.Argument_Count
          then
             declare
                F : constant Compiler.Policy_Wrappers.Parameter_Form :=
-                 (if Ada.Command_Line.Argument (I) = "--param-data-bytes" then Compiler.Policy_Wrappers.Plutus_Data
-                  else Compiler.Policy_Wrappers.Inline_Bytes);
+                 (if Ada.Command_Line.Argument (I) = "--param-bytes" then Compiler.Policy_Wrappers.Inline_Bytes
+                  else Compiler.Policy_Wrappers.Plutus_Data);
+               Kind : constant Compiler.Policy_Wrappers.Argument_Kind :=
+                 (if Ada.Command_Line.Argument (I) = "--param-output-reference" then Compiler.Policy_Wrappers.Output_Reference
+                  else Compiler.Policy_Wrappers.Byte_String);
             begin
                if not Parameters.Is_Empty and then F /= Form then
                   Fail ("choose one deployment parameter format");
                   return;
                end if;
                Form := F;
+               I := I + 1;
+               Parameters.Append (Compiler.Policy_Wrappers.Deployment_Argument'
+                 (Kind, To_Unbounded_String (Ada.Command_Line.Argument (I))));
             end;
-            I := I + 1;
-            Parameters.Append (To_Unbounded_String (Ada.Command_Line.Argument (I)));
          elsif Ada.Command_Line.Argument (I) = "--generic-spec" and then Length (Generic_Path) = 0
            and then I < Ada.Command_Line.Argument_Count
          then

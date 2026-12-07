@@ -97,7 +97,7 @@ def context_sources(source_path, source, snapshots, project):
 
 
 def compile_source(unit_filename, source, backend, target, snapshots=(), parameters=(),
-                   contract_version=None, data_parameters=False):
+                   contract_version=None):
     env = dict(os.environ, LC_ALL="C")
     version = subprocess.run(
         ["gnatmake", "--version"], env=env, capture_output=True, text=True, check=True
@@ -131,8 +131,8 @@ def compile_source(unit_filename, source, backend, target, snapshots=(), paramet
                 command.extend([flag, path])
             if target != "uplc":
                 command.append("--" + target)
-                for value in parameters:
-                    command.extend(["--param-data-bytes" if data_parameters else "--param-bytes", value])
+                for flag, value in parameters:
+                    command.extend([flag, value])
             compiled = subprocess.run(
                 command, env=env, capture_output=True, text=True
             )
@@ -208,8 +208,7 @@ def compile_entry(options, source_path, entry):
         raise ValueError("output would overwrite a project input" if entry else "source and output must be different files")
     try:
         return compile_source(unit_filename, source, options.backend, options.target, snapshots,
-                              options.param_data_bytes or options.param_bytes, options.contract_version,
-                              bool(options.param_data_bytes))
+                              options.parameters, options.contract_version)
     except ValueError as error:
         diagnostic = str(error)
         parsed = re.fullmatch(r"(?:(\w+\.ads):)?(\d+:\d+): (.*)", diagnostic)
@@ -250,11 +249,14 @@ def main():
     cli.add_argument("--target", choices=("uplc", "plutus-v3-spending", *POLICY_TARGETS, "cip57"), default="uplc",
                      help="textual UPLC, a Plutus V3 script envelope, or a CIP-57 contract blueprint")
     cli.add_argument("--contract-version", help="contract version for the CIP-57 preamble (default: 0.0.0)")
-    parameters = cli.add_mutually_exclusive_group()
-    parameters.add_argument("--param-data-bytes", action="append", default=[], metavar="HEX",
-                            help="apply a CIP-57 byte parameter to a blueprint or redeemer-only policy")
-    parameters.add_argument("--param-bytes", action="append", default=[], metavar="HEX",
-                     help="apply a 0–32 byte policy deployment parameter, in formal order")
+    # All parameter kinds share one destination so mixed arguments retain Ada formal order.
+    for flag, metavar, help_text in (
+        ("--param-bytes", "HEX", "specialize a 0–32 byte policy parameter"),
+        ("--param-data-bytes", "HEX", "apply a CIP-57 byte parameter to a blueprint or policy"),
+        ("--param-output-reference", "TXID#INDEX", "apply a CIP-57 output reference to a blueprint or policy"),
+    ):
+        cli.add_argument(flag, dest="parameters", action="append", default=[], metavar=metavar,
+                         type=lambda value, flag=flag: (flag, value), help=help_text)
     options = cli.parse_args(sys.argv[2:] if project_mode else sys.argv[1:])
     source_path = options.input
     entry = None
@@ -263,16 +265,19 @@ def main():
             raise ValueError("--contract-version requires --target cip57 and a nonempty version")
         if options.target != "uplc" and options.backend != "ada":
             raise ValueError(f"the Plutus V3 {options.target.rsplit('-', 1)[-1]} target requires the Ada backend")
-        if options.param_bytes and options.target not in POLICY_TARGETS:
+        flags = {flag for flag, _ in options.parameters}
+        if "--param-bytes" in flags and len(flags) > 1:
+            raise ValueError("choose one deployment parameter format: inline bytes or CIP-57 Data")
+        if "--param-bytes" in flags and options.target not in POLICY_TARGETS:
             raise ValueError("--param-bytes requires --target plutus-v3-minting or another redeemer-only policy target")
-        if options.param_data_bytes and options.target not in (*POLICY_TARGETS, "cip57"):
-            raise ValueError("--param-data-bytes requires a redeemer-only policy or its CIP-57 blueprint")
+        if options.parameters and options.target not in (*POLICY_TARGETS, "cip57"):
+            raise ValueError("deployment parameters require a redeemer-only policy or its CIP-57 blueprint")
         if project_mode:
             from gpr_project import resolve_entry
             entries = sorted(name.lower() for name in options.entry)
             if len(set(entries)) != len(entries):
                 raise ValueError("each --entry must be distinct")
-            if len(entries) > 1 and (options.target != "cip57" or options.param_data_bytes):
+            if len(entries) > 1 and (options.target != "cip57" or options.parameters):
                 raise ValueError("multiple entries require an unapplied CIP-57 project blueprint")
             documents = []
             for name in entries:

@@ -152,6 +152,26 @@ begin
       pragma Assert (not Well_Formed (Query, Formals, 2, 3, Bool_Type, Context => Minting));
    end;
    declare
+      Query : Node_Array :=
+        ((Kind => Variable, Typ => Output_Reference_Type, Symbol => 1, others => <>),
+         (Kind => Consumes_Op, Typ => Bool_Type, A => 1, others => <>));
+      Formals : Binding_Array := ((Output_Reference_Type, 0), (Int_Type, 0));
+   begin
+      pragma Assert (Well_Formed (Query, Formals, 2, 2, Bool_Type, Context => Minting));
+      pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type, Context => Spending));
+      Query (1).Typ := Data_Type;
+      Formals (1).Typ := Data_Type;
+      pragma Assert (not Well_Formed (Query, Formals, 2, 2, Bool_Type, Context => Minting));
+      Query (1).Typ := Output_Reference_Type;
+      Formals (1).Typ := Output_Reference_Type;
+      Query (2) := (Kind => Ref_Index_Op, Typ => Int_Type, A => 1, others => <>);
+      pragma Assert (Well_Formed (Query, Formals, 2, 2, Int_Type, Context => Minting));
+      Query (2).Kind := Ref_Id_Op;
+      pragma Assert (not Well_Formed (Query, Formals, 2, 2, Int_Type, Context => Minting));
+      Query (2).Typ := Bytes_Type;
+      pragma Assert (Well_Formed (Query, Formals, 2, 2, Bytes_Type, Context => Minting));
+   end;
+   declare
       Entry_Code : Program;
    begin
       Entry_Code.Symbols.Append (Binding'(To_Unbounded_String ("key"), Bytes_Type, 0));

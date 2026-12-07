@@ -1,11 +1,23 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Cardano.Transactions (spec)
---  Abstract: Exposes all immutable Conway V3 TxInfo fields, the redeemer
---    and the executing ScriptInfo as Plutus Data.
+--  Abstract: Exposes typed Conway output references and immutable Plutus Data
+--    views of all V3 TxInfo fields, the redeemer and the executing ScriptInfo.
 
+with Cardano.Contexts;
 with Cardano.Data;
 
 package Cardano.Transactions with SPARK_Mode is
+   --  A Conway input identifies an output by its transaction hash and
+   --  zero-based, unsigned 16-bit index within that transaction.
+   type Output_Reference is record
+      Transaction_Id : Contexts.Bytes (1 .. 32);
+      Index          : Natural range 0 .. 65_535;
+   end record;
+
+   --  True when the transaction spends this exact output as an ordinary input.
+   function Consumes (Ctx : Contexts.Minting_Context; Ref : Output_Reference)
+     return Boolean with Global => null;
+
    type Transaction_Context is private;
    function Inputs (Ctx : Transaction_Context) return Data.Value with Global => null;
    function Reference_Inputs (Ctx : Transaction_Context) return Data.Value with Global => null;

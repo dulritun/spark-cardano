@@ -130,6 +130,7 @@ package Cardano.Contexts with SPARK_Mode is
         return Spending_Context;
       function For_Minting (Info : Transaction_Info; Own_Policy : Key_Hash)
         return Minting_Context;
+      function Consumes (Ctx : Minting_Context; Ref : Output_Reference) return Boolean;
       function For_Policy
         (Info : Transaction_Info; Kind : Script_Purpose; Variant : Natural := 0;
          Withdrawal : Integers.Valid_Big_Integer := Integers.To_Big_Integer (0))

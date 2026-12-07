@@ -32,6 +32,7 @@ package body Compiler.Ledger_Context is
          when Withdraws_Exactly_Op  => "withdrawsExactly",
          when Certificate_Is_Op | Voter_Is_Op | Proposal_Is_Op => "hasVariant",
          when Purpose_Is_Op        => "hasPurpose",
+         when Consumes_Op          => "consumes",
          when Mints_Exactly_Op     => "mintsExactly");
 
    ------------
@@ -276,6 +277,18 @@ package body Compiler.Ledger_Context is
         Bind ("expectedAddress", Enterprise_Address, Scan)) & ")";
    end Payout_Search;
 
+   --------------------
+   -- Consumes_Search --
+   --------------------
+   function Consumes_Search return String is
+      --  Compare the complete TxOutRef constructor. The resolved output is
+      --  unrelated to identity. Only inspect input references up to the match.
+      Step : constant String := Constructor ("item", "0", (+"inputRef", +""),
+        Branch (Equal_Data (Checked_Output_Reference ("inputRef"), "seed"), True_Term, Next));
+   begin
+      return "(lam seed " & Apply_List ("[(builtin unListData) inputData]", False_Term, Step) & ")";
+   end Consumes_Search;
+
    ------------------
    -- Mint_Matches --
    ------------------
@@ -344,6 +357,7 @@ package body Compiler.Ledger_Context is
                      when Certificate_Is_Op | Voter_Is_Op | Proposal_Is_Op =>
                         "(lam expected [(builtin equalsInteger) expected variantTag])",
                      when Purpose_Is_Op => "(lam expected [(builtin equalsInteger) expected purposeTag])",
+                     when Consumes_Op => Consumes_Search,
                      when Mints_Exactly_Op     => Mint_Matches);
             begin
                Term := +Bind (Query_Name (Kind), Definition, To_String (Term));
@@ -359,6 +373,8 @@ package body Compiler.Ledger_Context is
       if Used (Pays_Own_Value_To_Op) or else Used (Continues_With_Op) then
          Fields (1) := +"inputData";
          Fields (3) := +"outputData";
+      elsif Used (Consumes_Op) then
+         Fields (1) := +"inputData";
       end if;
       if Used (Withdraws_Exactly_Op) then
          Fields (7) := +"withdrawalData";

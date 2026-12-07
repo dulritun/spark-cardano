@@ -1,6 +1,6 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Project: Minting
---  Abstract: Builds a parameterized, issuer-controlled native token policy.
+--  Abstract: Builds the issuer-controlled and one-shot native token policies.
 
 with "../../library/cardano_contracts.gpr";
 project Minting is
