@@ -109,6 +109,8 @@ package body Compiler.IR.Validation with SPARK_Mode is
    begin
       if Root not in Nodes'Range or else Nodes (Root).Typ /= Result_Type
         or else Parameters > Symbols'Length or else Datum_Fields > Parameters
+        or else Result_Type in Ledger_View
+        or else (for some I in 1 .. Parameters => Symbols (I).Typ in Ledger_View)
         or else (Context = Spending and then
                    (if Datum_Fields = 0 then Parameters /= 2 else Parameters - Datum_Fields /= 1))
         or else (Context in Minting .. Raw_Transaction and then (Datum_Fields /= 0 or else Parameters = 0))
@@ -133,6 +135,10 @@ package body Compiler.IR.Validation with SPARK_Mode is
                return False;
             end if;
             case N.Kind is
+               when Own_Reference_Op =>
+                  if N.A /= 0 or else N.B /= 0 or else N.C /= 0 then
+                     return False;
+                  end if;
                when Raw_Field_Op =>
                   if Context /= Raw_Transaction or else N.Value not in 0 .. 17 or else N.Typ /= Data_Type
                     or else N.A /= 0 or else N.B /= 0 or else N.C /= 0
@@ -223,8 +229,8 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         Scope (I) := N.Symbol;
                      when others => null;
                   end case;
-               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | Ref_Id_Op | Ref_Index_Op |
-                    SHA2_256_Op .. Blake2b_256_Op | Unary_Context_Query =>
+               when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | Ledger_Projection |
+                    SHA2_256_Op .. Blake2b_256_Op | Unary_Context_Query | Input_At_Op =>
                   if N.A not in 1 .. I - 1 or else N.B /= 0 or else N.C /= 0
                   then
                      return False;
@@ -238,13 +244,13 @@ package body Compiler.IR.Validation with SPARK_Mode is
                            when Widen_Op => N.Typ = Ledger_Type and then Operand = Int_Type,
                            when Narrow_Op => N.Typ = Int_Type and then Operand = Ledger_Type,
                            when Bytes_Length_Op => N.Typ = Int_Type and then Operand = Bytes_Type,
-                           when Ref_Id_Op => Operand = Output_Reference_Type and then N.Typ = Bytes_Type,
-                           when Ref_Index_Op => Operand = Output_Reference_Type and then N.Typ = Int_Type,
+                           when Ledger_Projection =>
+                             Operand = Projection_Operand (N.Kind) and then N.Typ = Projection_Result (N.Kind),
                            when SHA2_256_Op .. Blake2b_256_Op => N.Typ = Bytes_Type and then Operand = Bytes_Type,
                            when Signed_By_Op | Pays_Own_Value_To_Op => Operand = Bytes_Type,
                            when Before_Deadline_Op | At_Or_After_Op | Withdraws_Exactly_Op | Continues_With_Op => Operand = Ledger_Type,
                            when Certificate_Is_Op .. Purpose_Is_Op => Operand = Int_Type,
-                           when Consumes_Op => Operand = Output_Reference_Type,
+                           when Consumes_Op | Input_At_Op => Operand = Output_Reference_Type,
                            when others => False);
                   begin
                      if not Typed then
@@ -302,7 +308,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                            return False;
                         end if;
                      when Eq_Op | Ne_Op =>
-                        if N.Typ /= Bool_Type then
+                        if N.Typ /= Bool_Type or else Nodes (N.A).Typ in Ledger_View then
                            return False;
                         end if;
                      when Lt_Op | Le_Op | Gt_Op | Ge_Op =>

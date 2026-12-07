@@ -260,6 +260,10 @@ package body Compiler.Lowering is
                      Unary ("[(builtin unIData) " & Head & "[(force (builtin tailList)) " & Fields, N.A, "]]]]]");
                   end if;
                end;
+            when Input_Reference_Op | Output_Address_Op | Address_Is_Script_Op =>
+               Unary ("[", N.A, " (lam first (lam second first))]");
+            when Input_Resolved_Op | Output_Lovelace_Op | Address_Payment_Hash_Op =>
+               Unary ("[", N.A, " (lam first (lam second second))]");
             when Raw_Field_Op =>
                Put ("field" & Decimal (N.Value));
             when Data_Operation =>
@@ -302,6 +306,8 @@ package body Compiler.Lowering is
                Queries (N.Kind) := True;
                if N.Kind = Mints_Exactly_Op then
                   Binary ("[" & Ledger_Context.Query_Name (N.Kind) & " ", N.A, " ", N.B, "]");
+               elsif N.Kind = Own_Reference_Op then
+                  Put ("(force " & Ledger_Context.Query_Name (N.Kind) & ")");
                else
                   Unary ("[" & Ledger_Context.Query_Name (N.Kind) & " ", N.A, "]");
                end if;

@@ -33,6 +33,8 @@ package body Compiler.Ledger_Context is
          when Certificate_Is_Op | Voter_Is_Op | Proposal_Is_Op => "hasVariant",
          when Purpose_Is_Op        => "hasPurpose",
          when Consumes_Op          => "consumes",
+         when Own_Reference_Op     => "ownReference",
+         when Input_At_Op          => "inputAt",
          when Mints_Exactly_Op     => "mintsExactly");
 
    ------------
@@ -277,9 +279,9 @@ package body Compiler.Ledger_Context is
         Bind ("expectedAddress", Enterprise_Address, Scan)) & ")";
    end Payout_Search;
 
-   --------------------
+   ---------------------
    -- Consumes_Search --
-   --------------------
+   ---------------------
    function Consumes_Search return String is
       --  Compare the complete TxOutRef constructor. The resolved output is
       --  unrelated to identity. Only inspect input references up to the match.
@@ -288,6 +290,106 @@ package body Compiler.Ledger_Context is
    begin
       return "(lam seed " & Apply_List ("[(builtin unListData) inputData]", False_Term, Step) & ")";
    end Consumes_Search;
+
+   --  A lookup must return exactly one entry. Keep scanning after a match
+   --  so that a second matching input or ADA policy cannot hide in the tail.
+   --  Step is evaluated with item, cells, seen and selected in scope.
+   -----------------
+   -- Find_Unique --
+   -----------------
+   function Find_Unique (Items, Step : String) return String is
+     (Bind ("scan", "(lam scan (lam cells (lam seen (lam selected " &
+        Branch ("[(force (builtin nullList)) cells]", Require ("seen", "selected"),
+          Bind ("item", "[(force (builtin headList)) cells]", Step)) & "))))",
+        "[scan scan " & Items & " " & False_Term & " (con unit ())]"));
+
+   Skip_Item : constant String := "[scan scan " & Rest & " seen selected]";
+
+   ---------------
+   -- Take_Item --
+   ---------------
+   function Take_Item (Value : String) return String is
+     (Branch ("seen", "(error)", "[scan scan " & Rest & " " & True_Term & " " & Value & "]"));
+
+   --  Internal ledger views contain two already evaluated fields. Selectors
+   --  receive the fields directly, so reusing a view never repeats a lookup.
+   ---------------
+   -- View_Pair --
+   ---------------
+   function View_Pair (Left, Right : String) return String is
+     ("(lam field [field " & Left & " " & Right & "])");
+
+   Pair_First  : constant String := "(force (force (builtin fstPair)))";
+   Pair_Second : constant String := "(force (force (builtin sndPair)))";
+
+   ---------------------
+   -- Credential_View --
+   ---------------------
+   function Credential_View (Value : String) return String is
+      Fields : constant String := Bind ("xs", "[" & Pair_Second & " credential]",
+        Bind_Fields ((1 => +"hashData"), Bind ("paymentHash", Checked_Bytes ("[(builtin unBData) hashData]", 28),
+          View_Pair ("isScript", "paymentHash"))));
+   begin
+      return Bind ("credential", "[(builtin unConstrData) " & Value & "]",
+        Bind ("tag", "[" & Pair_First & " credential]",
+          Bind ("isScript", "[(builtin equalsInteger) tag " & One & "]",
+            Require (Branch ("isScript", True_Term, "[(builtin equalsInteger) tag " & Zero & "]"), Fields))));
+   end Credential_View;
+
+   ------------------
+   -- Address_View --
+   ------------------
+   function Address_View return String is
+      -----------------
+      -- Nonnegative --
+      -----------------
+      function Nonnegative (Name : String) return String is
+        ("[(builtin lessThanEqualsInteger) " & Zero & " [(builtin unIData) " & Name & "]]");
+      Unit : constant String := "(con unit ())";
+      Pointer : constant String := Constructor ("stake", "1", (+"slot", +"transaction", +"certificate"),
+        Require (Nonnegative ("slot"), Require (Nonnegative ("transaction"), Require (Nonnegative ("certificate"), Unit))));
+      Stake : constant String := Constructor ("stakeOption", "0", (1 => +"stake"),
+        Branch ("[(builtin equalsInteger) [" & Pair_First & " [(builtin unConstrData) stake]] " & Zero & "]",
+          Constructor ("stake", "0", (1 => +"stakeCredential"), Credential_View ("stakeCredential")), Pointer));
+   begin
+      return Constructor ("addressData", "0", (+"paymentCredential", +"stakeOption"),
+        Bind ("checkedStake", Branch (Equal_Data ("stakeOption", Empty_1), Unit, Stake),
+          Credential_View ("paymentCredential")));
+   end Address_View;
+
+   --------------------
+   -- Output_Balance --
+   --------------------
+   function Output_Balance return String is
+      --  In a resolved TxOut, ADA has the empty policy and the empty asset
+      --  name. Its token map must be a singleton. Leave the assets under
+      --  other policies untouched; their quantities do not contribute ADA.
+      Ada_Coin : constant String := Bind ("token", "[(force (builtin headList)) tokens]",
+        Require ("[(force (builtin nullList)) [(force (builtin tailList)) tokens]]",
+          Require (Equal_Data ("[" & Pair_First & " token]", "(con data (B #))"),
+            Bind ("amount", "[(builtin unIData) [" & Pair_Second & " token]]",
+              Require ("[(builtin lessThanEqualsInteger) " & Zero & " amount]", "amount")))));
+      Step : constant String :=
+        Bind ("width", "[(builtin lengthOfByteString) [(builtin unBData) [" & Pair_First & " item]]]",
+          Bind ("tokens", "[(builtin unMapData) [" & Pair_Second & " item]]",
+            Branch ("[(builtin equalsInteger) width " & Zero & "]", Take_Item (Ada_Coin),
+              Require ("[(builtin equalsInteger) width (con integer 28)]", Skip_Item))));
+   begin
+      return Find_Unique ("[(builtin unMapData) valueData]", Step);
+   end Output_Balance;
+
+   ------------------
+   -- Input_Lookup --
+   ------------------
+   function Input_Lookup return String is
+      Output : constant String := Constructor ("resolved", "0", (+"addressData", +"valueData", +"", +""),
+        Bind ("address", Address_View, Bind ("lovelace", Output_Balance, View_Pair ("address", "lovelace"))));
+      Found : constant String := Bind ("output", Output, View_Pair ("inputRef", "output"));
+      Step : constant String := Constructor ("item", "0", (+"inputRef", +"resolved"),
+        Branch (Equal_Data (Checked_Output_Reference ("inputRef"), "target"), Take_Item (Found), Skip_Item));
+   begin
+      return "(lam target " & Find_Unique ("[(builtin unListData) inputData]", Step) & ")";
+   end Input_Lookup;
 
    ------------------
    -- Mint_Matches --
@@ -358,6 +460,8 @@ package body Compiler.Ledger_Context is
                         "(lam expected [(builtin equalsInteger) expected variantTag])",
                      when Purpose_Is_Op => "(lam expected [(builtin equalsInteger) expected purposeTag])",
                      when Consumes_Op => Consumes_Search,
+                     when Own_Reference_Op => "(delay " & Checked_Output_Reference ("ownRef") & ")",
+                     when Input_At_Op => Input_Lookup,
                      when Mints_Exactly_Op     => Mint_Matches);
             begin
                Term := +Bind (Query_Name (Kind), Definition, To_String (Term));
@@ -373,7 +477,7 @@ package body Compiler.Ledger_Context is
       if Used (Pays_Own_Value_To_Op) or else Used (Continues_With_Op) then
          Fields (1) := +"inputData";
          Fields (3) := +"outputData";
-      elsif Used (Consumes_Op) then
+      elsif Used (Consumes_Op) or else Used (Input_At_Op) then
          Fields (1) := +"inputData";
       end if;
       if Used (Withdraws_Exactly_Op) then

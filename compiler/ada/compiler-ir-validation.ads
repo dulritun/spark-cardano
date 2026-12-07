@@ -38,10 +38,10 @@ package Compiler.IR.Validation with SPARK_Mode is
                     (for all I in Text'Range => Text (I) in '0' .. '9' or else
                        (I = Text'First and then Text (I) = '-')));
 
-   --  Each context query returns a Boolean and is available for this script purpose.
+   --  Each context query returns its declared type and is available for this script purpose.
    function Valid_Context_Queries (Nodes : Node_Array; Context : Context_Kind) return Boolean is
      (for all N of Nodes =>
-        (if N.Kind in Context_Query then Supports (Context, N.Kind) and then N.Typ = Bool_Type));
+        (if N.Kind in Context_Query then Supports (Context, N.Kind) and then N.Typ = Query_Result (N.Kind)));
 
    --  Every operand is typed and points strictly backwards. A local's
    --  initializer may only reference parameters and previously bound locals.
