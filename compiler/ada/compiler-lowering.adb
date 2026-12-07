@@ -138,6 +138,7 @@ package body Compiler.Lowering is
       Parameter_Prefix : Unbounded_String;
       Queries : Ledger_Context.Query_Set := (others => False);
       Stack  : Piece_Vectors.Vector;
+      With_Assets : constant Boolean := (for some N of P.Nodes => N.Kind = Asset_Quantity_Op);
       Needs_Check : constant Boolean :=
         (for some N of P.Nodes =>
            N.Typ = Int_Type and then N.Kind in Add_Op | Sub_Op | Mul_Op | Neg_Op | Narrow_Op);
@@ -261,9 +262,13 @@ package body Compiler.Lowering is
                   end if;
                end;
             when Input_Reference_Op | Output_Address_Op | Address_Is_Script_Op =>
-               Unary ("[", N.A, " (lam first (lam second first))]");
+               Unary ("[", N.A, (if N.Kind = Output_Address_Op and then With_Assets
+                                 then " (lam first (lam second (lam assets first)))]"
+                                 else " (lam first (lam second first))]"));
             when Input_Resolved_Op | Output_Lovelace_Op | Address_Payment_Hash_Op =>
-               Unary ("[", N.A, " (lam first (lam second second))]");
+               Unary ("[", N.A, (if N.Kind = Output_Lovelace_Op and then With_Assets
+                                 then " (lam first (lam second (lam assets second)))]"
+                                 else " (lam first (lam second second))]"));
             when Raw_Field_Op =>
                Put ("field" & Decimal (N.Value));
             when Data_Operation =>
@@ -304,7 +309,11 @@ package body Compiler.Lowering is
                Push (N.A);
             when Context_Query =>
                Queries (N.Kind) := True;
-               if N.Kind = Mints_Exactly_Op then
+               if N.Kind = Asset_Quantity_Op then
+                  Push ("]");
+                  Push (N.C);
+                  Binary ("[" & Ledger_Context.Query_Name (N.Kind) & " ", N.A, " ", N.B, " ");
+               elsif N.Kind = Mints_Exactly_Op then
                   Binary ("[" & Ledger_Context.Query_Name (N.Kind) & " ", N.A, " ", N.B, "]");
                elsif N.Kind = Own_Reference_Op then
                   Put ("(force " & Ledger_Context.Query_Name (N.Kind) & ")");
@@ -395,6 +404,9 @@ package body Compiler.Lowering is
          end loop;
       end Emit_Expression;
    begin
+      --  Projections and both output producers must always agree on the view
+      --  shape, including when an asset query was folded out of the root.
+      Queries (Asset_Quantity_Op) := With_Assets;
       if Needs_Check then
          Put ("[(lam checked ");
       end if;

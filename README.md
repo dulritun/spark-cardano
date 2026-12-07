@@ -364,7 +364,7 @@ Input : constant Cardano.Transactions.Transaction_Input :=
   Cardano.Transactions.Input_At (Ctx, Cardano.Transactions.Own_Reference (Ctx));
 ```
 
-`Input.Reference` identifies the spent output. `Input.Resolved.Lovelace` gives its ADA amount as an arbitrary-precision integer. `Input.Resolved.Address.Is_Script` distinguishes script and payment-key credentials, and `Payment_Hash` holds the 28-byte hash of that credential. This address view exposes the payment credential only. For stake details or individual native assets, use the raw transaction API below. A missing or duplicate selected reference fails script execution and raises `Constraint_Error` in native Ada. Read-only reference inputs and collateral do not qualify. [Typed transaction API](library/cardano-transactions.ads)
+`Input.Reference` identifies the spent output. `Input.Resolved.Lovelace` gives its ADA amount as an arbitrary-precision integer. `Input.Resolved.Address.Is_Script` distinguishes script and payment-key credentials, and `Payment_Hash` holds the 28-byte hash of that credential. This address view exposes the payment credential only. Use the raw transaction API below for stake details. Use `Asset_Quantity` on the resolved output to look up a native token. A missing or duplicate selected reference fails script execution and raises `Constraint_Error` in native Ada. Read-only reference inputs and collateral do not qualify. [Typed transaction API](library/cardano-transactions.ads)
 
 The `Minimum_Input` example accepts datum and redeemer `0` when its own script output contains at least 5,000,000 lovelace. Exactly 5 ADA passes. At 4,999,999 lovelace, even spending a 9 ADA sibling from the same transaction fails. Anyone can spend a qualifying output, and an underfunded output sent to this example stays locked. [Validator source](examples/transaction/minimum_input.adb)
 
@@ -385,6 +385,21 @@ Anyone may submit a qualifying transaction. The rule checks one minimum payout. 
 alr -n exec -- spc build examples/transaction/transaction.gpr --entry Minimum_Payout \
   --target plutus-v3-spending -o minimum_payout.plutus
 ```
+
+## Check a native token payout
+
+`Cardano.Transactions.Asset_Quantity (Output, Policy, Name)` returns the number of units of a native token in one output. Pass an output from `Output_At` or the `Resolved` field of an ordinary input from `Input_At`. The policy ID is 28 bytes, and the asset name is a sequence of zero to 32 bytes. The result is an arbitrary-precision integer. An absent policy or name yields zero. A duplicate match or a malformed selected quantity fails validation. Use the existing `Lovelace` field to read ADA.
+
+`Ticket_Payout` takes a datum whose fields are the recipient’s payment key hash, the ticket policy ID and a six-byte asset name such as `TICKET`, in that order. Its integer redeemer selects a new output by zero-based index. That output must pay the recipient at least 5 ADA and exactly one unit of that asset. If the genuine ticket is in another output and the selected output carries a same-name token under a different policy, the spend fails. [Validator](examples/transaction/ticket_payout.adb) · [Datum](examples/transaction/ticket_terms.ads)
+
+The example checks delivery. The depositor chooses the asset in the datum, anyone may submit a qualifying spend, and multiple script inputs can share one qualifying payout. The minting policy determines who can issue tickets and how many can exist.
+
+```sh
+alr -n exec -- spc build examples/transaction/transaction.gpr --entry Ticket_Payout \
+  --target plutus-v3-spending -o ticket_payout.plutus
+```
+
+Native Ada tests that construct a `Cardano.Transactions.Transaction_Output` aggregate directly can add `others => <>` after the address and lovelace fields to initialize an empty asset collection. To model tokens, populate `Cardano.Contexts.Model.Transaction_Output.Value.Assets` before calling `Output_At` or `Input_At`.
 
 ## Read the full Conway transaction
 

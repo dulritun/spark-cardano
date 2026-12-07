@@ -32,7 +32,8 @@ package body Cardano.Transactions with SPARK_Mode => Off is
       end if;
       return (Address  => (Is_Script    => Item.Destination.Credential = Contexts.Model.Script,
                            Payment_Hash => Item.Destination.Hash),
-              Lovelace => Item.Value.Lovelace);
+              Lovelace => Item.Value.Lovelace,
+              Assets   => (Tokens => Item.Value.Assets));
    end Output_View;
 
    ----------------
@@ -64,6 +65,36 @@ package body Cardano.Transactions with SPARK_Mode => Off is
    ---------------
    function Output_At (Ctx : Contexts.Minting_Context; Index : Integer) return Transaction_Output is
      (Output_View (Contexts.Model.Output_At (Ctx, Index)));
+
+   --------------------
+   -- Asset_Quantity --
+   --------------------
+   function Asset_Quantity (Output : Transaction_Output; Policy : Contexts.Key_Hash; Name : Contexts.Bytes)
+     return Valid_Big_Integer
+   is
+      package M renames Contexts.Model;
+      Key : M.Asset_Id := (Policy, M.Asset_Names.Null_Bounded_String);
+      Position : M.Tokens.Cursor;
+   begin
+      if Name'Length > 32 then
+         raise Constraint_Error with "asset name exceeds 32 bytes";
+      end if;
+      for Octet of Name loop
+         M.Asset_Names.Append (Key.Name, Character'Val (Octet));
+      end loop;
+      Position := Output.Assets.Tokens.Find (Key);
+      if not M.Tokens.Has_Element (Position) then
+         return 0;
+      end if;
+      declare
+         Quantity : constant Valid_Big_Integer := M.Tokens.Element (Position);
+      begin
+         if Quantity < 0 then
+            raise Constraint_Error with "negative native asset quantity on transaction output";
+         end if;
+         return Quantity;
+      end;
+   end Asset_Quantity;
 
    --------------
    -- Consumes --
