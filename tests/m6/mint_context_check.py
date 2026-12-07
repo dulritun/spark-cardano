@@ -28,10 +28,11 @@ def asset(name, quantity):
     return mapping([(name, f"I {quantity}")])
 
 
-def context(mint, signer="issuer", redeemer="I 0", purpose=None, field_count=16):
+def context(mint, signer="issuer", redeemer="I 0", purpose=None, field_count=16,
+            inputs="List []", reference_inputs="List []"):
     signers = {"issuer": [ISSUER], "other": [OTHER], "none": []}[signer]
     interval = constr(0, constr(0, constr(0), constr(1)), constr(0, constr(2), constr(1)))
-    fields = ["List []", "List []", "List []", "I 0", mint, "List []", "Map []", interval,
+    fields = [inputs, reference_inputs, "List []", "I 0", mint, "List []", "Map []", interval,
               "List [" + ", ".join("B #" + key for key in signers) + "]", "Map []", "Map []",
               "B #" + "00" * 32, "Map []", "List []", constr(1), constr(1), "I 0"]
     return constr(0, constr(0, *fields[:field_count]), redeemer, purpose or constr(0, "B #" + OWN))

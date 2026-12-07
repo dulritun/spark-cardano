@@ -9,5 +9,11 @@ package body Compiler.Minting is
    -- Render --
    ------------
    function Render (P : IR.Program; Parameters : IR.Literal_Vectors.Vector) return String is
-     (Policy_Wrappers.Render (P, IR.Minting, Parameters));
+      Arguments : Policy_Wrappers.Parameter_Vectors.Vector;
+   begin
+      for Hex of Parameters loop
+         Arguments.Append (Policy_Wrappers.Deployment_Argument'(Policy_Wrappers.Byte_String, Hex));
+      end loop;
+      return Policy_Wrappers.Render (P, IR.Minting, Arguments);
+   end Render;
 end Compiler.Minting;

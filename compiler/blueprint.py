@@ -35,6 +35,15 @@ def contract_blueprint(entry, version, metadata, program, applied):
                 value = {"dataType": "integer"}
             elif kind == "data":
                 key, value = "Data", {}
+            elif kind == "output_reference":
+                key = "Cardano.Transactions/Output_Reference"
+                fields = [{"title": "transaction_id", **reference({"type": "bytes", "width": 32})},
+                          {"title": "index", **reference({"type": "output_index"})}]
+                value = {"anyOf": [{"title": "output_reference", "dataType": "constructor",
+                                    "index": 0, "fields": fields}]}
+            elif kind == "output_index":
+                key = "Cardano.Transactions/Output_Index"
+                value = {"dataType": "integer", "minimum": 0, "maximum": 65535}
             elif kind == "bytes":
                 width = item["width"]
                 if width < 0:

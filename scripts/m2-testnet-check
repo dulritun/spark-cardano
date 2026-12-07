@@ -143,6 +143,8 @@ def main():
                                 wallet / "utxo.skey", *issuer], check=True, env=env)
                 subprocess.run([sys.executable, ROOT / "tests/m6/signed_mint.py", work / "mint-test",
                                 address, wallet / "utxo.skey", *issuer], check=True, env=env)
+                subprocess.run([sys.executable, ROOT / "tests/m6/signed_one_shot.py", work / "one-shot",
+                                address, wallet / "utxo.skey"], check=True, env=env)
             finally:
                 stop_node(process)
 

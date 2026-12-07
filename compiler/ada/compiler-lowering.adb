@@ -132,7 +132,8 @@ package body Compiler.Lowering is
    ---------------
    -- Unit_Term --
    ---------------
-   function Unit_Term (P : Program; Numbers : Helper_Numbers) return String is
+   function Unit_Term (P : Program; Numbers : Helper_Numbers; Output_References_Checked : Boolean := False)
+     return String is
       Output : Unbounded_String;
       Parameter_Prefix : Unbounded_String;
       Queries : Ledger_Context.Query_Set := (others => False);
@@ -198,7 +199,9 @@ package body Compiler.Lowering is
          Builtin : constant String :=
            (case N.Kind is
                when Eq_Op | Ne_Op =>
-                 (if P.Nodes (Left).Typ = Bytes_Type then "equalsByteString" elsif P.Nodes (Left).Typ = Data_Type then "equalsData" else "equalsInteger"),
+                 (if P.Nodes (Left).Typ = Bytes_Type then "equalsByteString"
+                  elsif P.Nodes (Left).Typ in Data_Type | Output_Reference_Type then "equalsData"
+                  else "equalsInteger"),
                when Lt_Op | Gt_Op => "lessThanInteger",
                when Le_Op | Ge_Op => "lessThanEqualsInteger",
                when others       => raise Program_Error);
@@ -245,6 +248,18 @@ package body Compiler.Lowering is
                end if;
             when Bytes_Length_Op =>
                Unary ("[(builtin lengthOfByteString) ", N.A, "]");
+            when Ref_Id_Op | Ref_Index_Op =>
+               --  The policy wrapper already checked the complete reference.
+               declare
+                  Fields : constant String := "[(force (force (builtin sndPair))) [(builtin unConstrData) ";
+                  Head   : constant String := "[(force (builtin headList)) ";
+               begin
+                  if N.Kind = Ref_Id_Op then
+                     Unary ("[(builtin unBData) " & Head & Fields, N.A, "]]]]");
+                  else
+                     Unary ("[(builtin unIData) " & Head & "[(force (builtin tailList)) " & Fields, N.A, "]]]]]");
+                  end if;
+               end;
             when Raw_Field_Op =>
                Put ("field" & Decimal (N.Value));
             when Data_Operation =>
@@ -384,6 +399,8 @@ package body Compiler.Lowering is
             Put ("(lam ordinal [");
          elsif I <= P.Parameters and then P.Symbols (I).Typ = Bytes_Type then
             Put ("(lam bytesArg [");
+         elsif I <= P.Parameters and then P.Symbols (I).Typ = Output_Reference_Type and then not Output_References_Checked then
+            Put ("(lam refArg [");
          elsif I > P.Parameters then
             Put ("[");
          end if;
@@ -411,6 +428,8 @@ package body Compiler.Lowering is
             Put (" " & Enum_Ordinal ("ordinal", P.Enum_Count) & "])");
          elsif I <= P.Parameters and then P.Symbols (I).Typ = Bytes_Type then
             Put (" " & Checked_Bytes ("bytesArg", Width_Of (P, I)) & "])");
+         elsif I <= P.Parameters and then P.Symbols (I).Typ = Output_Reference_Type and then not Output_References_Checked then
+            Put (" " & Checked_Output_Reference ("refArg") & "])");
          elsif I > P.Parameters then
             --  Strict lambda application evaluates each local once at its
             --  declaration, including a local absent from the function result.
@@ -439,7 +458,7 @@ package body Compiler.Lowering is
    -----------------
    -- Render_Term --
    -----------------
-   function Render_Term (P : Program) return String is
+   function Render_Term (P : Program; Output_References_Checked : Boolean := False) return String is
       Used : Marks (1 .. P.Helpers.Last_Index) := (others => False);
       Numbers : Helper_Numbers (Used'Range);
       Count : Natural := 0;
@@ -457,7 +476,7 @@ package body Compiler.Lowering is
          end if;
          Numbers (I) := Count;
       end loop;
-      Term := To_Unbounded_String (Unit_Term (P, Numbers));
+      Term := To_Unbounded_String (Unit_Term (P, Numbers, Output_References_Checked));
       for I in reverse Used'Range when Used (I) loop
          declare
             Helper : constant Program := (P.Helpers (I).Code with others => <>);

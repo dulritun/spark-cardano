@@ -9,6 +9,13 @@ use Ada.Numerics.Big_Numbers.Big_Integers;
 package body Cardano.Transactions with SPARK_Mode => Off is
    type Counts is array (Natural range <>) of Natural;
 
+   --------------
+   -- Consumes --
+   --------------
+   function Consumes (Ctx : Contexts.Minting_Context; Ref : Output_Reference)
+     return Boolean is
+     (Contexts.Model.Consumes (Ctx, (Ref.Transaction_Id, Ref.Index)));
+
    -----------
    -- Shape --
    -----------

@@ -34,7 +34,8 @@ package body Compiler.Frontend is
          when Enum_Type   => "enumeration",
          when Bool_Type   => "boolean",
          when Bytes_Type  => "byte string",
-         when Data_Type => "Plutus Data");
+         when Data_Type => "Plutus Data",
+         when Output_Reference_Type => "Output_Reference");
 
    ----------------------
    -- Valid_Separators --
@@ -280,10 +281,14 @@ package body Compiler.Frontend is
                      end if;
                   elsif Token = "transactions" then
                      Advance;
-                     if not Is_With then
+                     if Is_With then
+                        With_Transactions := True;
+                     elsif Is_Type then
+                        Expect (".");
+                        Expect ("output_reference");
+                     else
                         Fail (Current.First, "qualify transaction projections with Cardano.Transactions");
                      end if;
-                     With_Transactions := True;
                   elsif Token = "crypto" then
                      if not Is_With then
                         Fail (Current.First, "qualify cryptographic operations with Cardano.Crypto");
@@ -832,7 +837,7 @@ package body Compiler.Frontend is
       ------------------------
       -- Read_Context_Query --
       ------------------------
-      function Read_Context_Query (Pos : Positive) return Positive is
+      function Read_Context_Query (Pos : Positive; Transaction_Query : Boolean := False) return Positive is
          Kind : Context_Query;
          Argument : Positive;
          Quantity : Natural := 0;
@@ -841,7 +846,9 @@ package body Compiler.Frontend is
          if P.Context = No_Context then
             Fail (Pos, "a ledger query requires a ledger context entry formal");
          end if;
-         if Token = "signed_by" then
+         if Transaction_Query then
+            Kind := Consumes_Op;
+         elsif Token = "signed_by" then
             Kind := Signed_By_Op;
          elsif Token = "before_deadline" then
             Kind := Before_Deadline_Op;
@@ -896,6 +903,8 @@ package body Compiler.Frontend is
             end if;
          elsif Kind in Certificate_Is_Op .. Purpose_Is_Op then
             Require_Type (Argument, Int_Type, Pos);
+         elsif Kind = Consumes_Op then
+            Require_Type (Argument, Output_Reference_Type, Pos);
          else
             Require_Type (Argument, Ledger_Type, Pos);
          end if;
@@ -1227,6 +1236,9 @@ package body Compiler.Frontend is
             end if;
             return Read_Data (Pos);
          elsif not Qualified and then Qualified_Cardano ("transactions", With_Transactions) then
+            if Token = "consumes" then
+               return Read_Context_Query (Pos, Transaction_Query => True);
+            end if;
             return Read_Field (Pos);
          elsif not Qualified and then Qualified_Cardano ("crypto", With_Cardano_Crypto) then
             return Read_Crypto (Pos);
@@ -1312,18 +1324,28 @@ package body Compiler.Frontend is
                Id : constant Positive := Read_Variable (Word, Pos);
                B : constant Binding := P.Symbols.Element (Id);
             begin
-               if Token = "'" and then B.Typ = Bytes_Type then
-                  Advance;
-                  Expect ("length");
-                  Expr := Append ((Kind => Variable, Typ => Bytes_Type, Symbol => Id, others => <>));
-                  return Append ((Kind => Bytes_Length_Op, Typ => Int_Type, A => Expr, others => <>));
-               end if;
                if B.Initializer /= 0 and then
                  P.Nodes.Element (B.Initializer).Kind = Int_Literal
                then
                   return B.Initializer;
                end if;
-               return Append ((Kind => Variable, Typ => B.Typ, Symbol => Id, others => <>));
+               Expr := Append ((Kind => Variable, Typ => B.Typ, Symbol => Id, others => <>));
+               if B.Typ = Output_Reference_Type and then Token = "." then
+                  Advance;
+                  if Token = "transaction_id" then
+                     Advance;
+                     Expr := Append ((Kind => Ref_Id_Op, Typ => Bytes_Type, A => Expr, others => <>));
+                  else
+                     Expect ("index");
+                     Expr := Append ((Kind => Ref_Index_Op, Typ => Int_Type, A => Expr, others => <>));
+                  end if;
+               end if;
+               if Token = "'" and then P.Nodes.Element (Expr).Typ = Bytes_Type then
+                  Advance;
+                  Expect ("length");
+                  return Append ((Kind => Bytes_Length_Op, Typ => Int_Type, A => Expr, others => <>));
+               end if;
+               return Expr;
             end;
          else
             Fail (Pos, "expected a scalar expression");
@@ -2014,12 +2036,19 @@ package body Compiler.Frontend is
             end if;
             Contexts_Selected := not Selected and then Qualified_Contexts;
             if not Selected and then not Contexts_Selected and then Qualified_Cardano ("transactions", With_Transactions) then
-               Expect ("transaction_context");
-               if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields /= 0 or else P.Symbols.Is_Empty then
-                  Fail (Current.First, "Transaction_Context requires a redeemer before the final entry formal");
+               if Token = "output_reference" then
+                  Advance;
+                  for Item of Group loop
+                     Bind (Item, Output_Reference_Type);
+                  end loop;
+               else
+                  Expect ("transaction_context");
+                  if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields /= 0 or else P.Symbols.Is_Empty then
+                     Fail (Current.First, "Transaction_Context requires a redeemer before the final entry formal");
+                  end if;
+                  Context_Name := To_Unbounded_String (Text (Group.First_Element));
+                  P.Context := Raw_Transaction;
                end if;
-               Context_Name := To_Unbounded_String (Text (Group.First_Element));
-               P.Context := Raw_Transaction;
             elsif Contexts_Selected and then Token = "spending_context" then
                if Is_Spec or else Group.Last_Index /= 1 or else
                  (if P.Datum_Fields = 0 then P.Symbols.Last_Index /= 2
@@ -2211,6 +2240,7 @@ package body Compiler.Frontend is
             when Bytes_Type => """bytes"",""width"":" & Integer'Image (Width),
             when Enum_Type => """enum""",
             when Data_Type => """data""",
+            when Output_Reference_Type => """output_reference""",
             when Bool_Type => """boolean"""));
 
       ------------

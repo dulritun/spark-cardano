@@ -229,6 +229,56 @@ def minting_checks(directory, validate, aiken):
     assert run("spc", "build", project, *target, *entries[:2], "--entry", "ESCROW").returncode
 
 
+def output_reference_checks(directory, validate, aiken):
+    mint = ["spc", "build", ROOT / "examples/minting/minting.gpr", "--entry", "One_Shot"]
+    target = ["--target", "cip57"]
+    tx_id = bytes(range(32)).hex()
+    seed = ["--param-output-reference", tx_id + "#65535"]
+    token = ["--param-data-bytes", "535043"]
+    template, partial, bound = (json.loads(checked(*mint, *target, *args))
+                                for args in ([], seed, [*seed, *token]))
+    if validate:
+        for doc in (template, partial, bound):
+            validate(doc)
+    unbound, = template["validators"]
+    assert [p["title"] for p in unbound["parameters"]] == ["seed", "token"]
+    schema = unbound["parameters"][0]["schema"]
+    constructor, = resolve(template, schema)["anyOf"]
+    assert (constructor["index"], constructor["title"]) == (0, "output_reference")
+    digest, index = constructor["fields"]
+    assert [digest["title"], index["title"]] == ["transaction_id", "index"]
+    assert resolve(template, digest) == {"dataType": "bytes", "minLength": 32, "maxLength": 32}
+    assert resolve(template, index) == {"dataType": "integer", "minimum": 0, "maximum": 65535}
+    assert encode(template, schema, ("output_reference", {"transaction_id": bytes(range(32)), "index": 65535})) == {
+        "constructor": 0, "fields": [{"bytes": tx_id}, {"int": 65535}]}
+    assert [p["title"] for p in partial["validators"][0]["parameters"]] == ["token"]
+    final, = bound["validators"]
+    assert "parameters" not in final
+    envelope = json.loads(checked(*mint, "--target", "plutus-v3-minting", *seed, *token))
+    assert envelope["cborHex"] == final["compiledCode"]
+    sibling = json.loads(checked(*mint, *target, "--param-output-reference", tx_id + "#0", *token))
+    assert sibling["validators"][0]["hash"] != final["hash"]
+    if aiken:
+        save(directory / "plutus.json", template)
+        for cbor, expected in [("d8799f5820" + tx_id + "19ffffff", partial), ("43535043", bound)]:
+            subprocess.run([aiken, "blueprint", "apply", cbor, "-o", "applied.json"],
+                           cwd=directory, check=True, capture_output=True)
+            (directory / "applied.json").replace(directory / "plutus.json")
+            applied, = json.loads((directory / "plutus.json").read_bytes())["validators"]
+            validator, = expected["validators"]
+            assert (applied["compiledCode"], applied["hash"]) == (validator["compiledCode"], validator["hash"])
+
+    invalid_seeds = [tx_id, tx_id + "#", tx_id + "#-1", tx_id + "#65536", tx_id + "#1#0",
+                     tx_id + "#1e1", tx_id[:-2] + "#0", tx_id + "00#0", "zz" + tx_id[2:] + "#0"]
+    invalid = [["--param-output-reference", value] for value in invalid_seeds]
+    invalid.extend([token, [*seed, *seed], [*token, *seed], [*seed, "--param-bytes", "535043"]])
+    output = directory / "kept-blueprint.json"
+    output.write_bytes(b"original")
+    for arguments in invalid:
+        assert run(*mint, *target, *arguments, "-o", output).returncode
+        assert output.read_bytes() == b"original"
+
+
 def other_purpose_checks(directory, validate, aiken):
     names = {"rewarding": "withdraw", "certifying": "publish", "voting": "vote", "proposing": "propose",
              "multi": "else"}
@@ -334,9 +384,10 @@ def main():
         spending_checks(directory, validate)
         output_checks(directory)
         minting_checks(directory, validate, options.aiken)
+        output_reference_checks(directory, validate, options.aiken)
         other_purpose_checks(directory, validate, options.aiken)
         raw_spending_checks(directory, validate, options.aiken)
-    print("CIP-57 project, spending, parameterized minting and 18 Conway minting decisions passed.")
+    print("CIP-57 project, spending, byte and output-reference parameters and 18 Conway minting decisions passed.")
 
 
 if __name__ == "__main__":

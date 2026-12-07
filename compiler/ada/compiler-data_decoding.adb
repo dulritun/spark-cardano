@@ -69,6 +69,20 @@ package body Compiler.Data_Decoding is
          "bytes"));
    end Checked_Bytes;
 
+   ------------------------------
+   -- Checked_Output_Reference --
+   ------------------------------
+   function Checked_Output_Reference (Value : String) return String is
+      In_Range : constant String :=
+        Require ("[(builtin lessThanEqualsInteger) (con integer 0) index]",
+          Require ("[(builtin lessThanEqualsInteger) index (con integer 65535)]", "checkedRef"));
+   begin
+      return Bind ("checkedRef", Value,
+        Constructor ("checkedRef", "0", (+"hashData", +"indexData"),
+          Bind ("hash", Checked_Bytes ("[(builtin unBData) hashData]", 32),
+            Bind ("index", "[(builtin unIData) indexData]", In_Range))));
+   end Checked_Output_Reference;
+
    --------------------
    -- Decode_Integer --
    --------------------
