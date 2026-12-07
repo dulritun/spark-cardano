@@ -70,7 +70,7 @@ jobs:
           export PATH="$RUNNER_TEMP/m1-tools:$RUNNER_TEMP/m2-tools:$PATH"
           alr -n exec -- scripts/m2-check
           alr -n exec -- scripts/prove-escrow --negative-controls \
-            --expect-script-hash f49291467f5b7c79cb5816fd08a70069335cbfc07ea770449fcc9570
+            --expect-script-hash 7d432f68b3588e65275ebcd5f0ffab7e0fa081b826045f9301937ddf
           alr -n exec -- python3 tests/m2/payment_record_check.py
           alr -n exec -- python3 tests/m2/action_check.py
           alr -n exec -- python3 tests/m2/escrow_data_check.py
@@ -83,7 +83,7 @@ jobs:
           alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow --target plutus-v3-spending -o "$RUNNER_TEMP/m9-escrow.plutus"
           python3 tests/m9/verify_portfolio.py
           python3 tests/m9/evidence_controls.py
-          alr -n exec -- python3 tests/m9/escrow_costs.py "$RUNNER_TEMP/m9-escrow.plutus" tests/m9/fixtures/aiken-escrow.plutus --check-baseline
+          alr -n exec -- python3 tests/m9/escrow_costs.py "$RUNNER_TEMP/m9-escrow.plutus" tests/m9/fixtures/aiken-escrow.plutus --check-input-scan
           alr -n exec -- python3 tests/m6/counter_ledger.py
           alr -n exec -- python3 tests/m6/crypto_ledger.py
           alr -n exec -- python3 tests/m6/data_check.py

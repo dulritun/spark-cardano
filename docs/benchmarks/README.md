@@ -41,7 +41,19 @@ The escrow sweep varies one dimension at a time, then varies all four together. 
 
 For the generic range scorer at its 64-item boundary, the 525-byte SPARK script uses 82,619,361 steps and 317,181 memory units. The 217-byte Aiken script uses 64,221,338 steps and 219,069 memory units. Both reject length 65 under the example policy. The nested-state validator occupies 559 bytes in SPARK and 322 bytes in Aiken. The case table identifies the tested list lengths and iteration counts.
 
-The SPARK escrow contains 2,146 bytes and the Aiken escrow contains 995. Input growth costs the most of the four individual sweeps. Raising funding inputs from one to sixteen adds 213,055,980 SPARK steps and 703,305 memory units. This makes input decoding in the [escrow payout search](../../compiler/ada/compiler-ledger_context.adb) the first optimization target. A change to that search should retain the same decisions on missing, duplicate and additional script inputs, the lazy time and signer checks, and reproduce the escrow assurance checks before comparing the new costs against this baseline. This benchmark release changes no lowering rules.
+The SPARK escrow contains 2,146 bytes and the Aiken escrow contains 995. Input growth costs the most of the four individual sweeps. Raising funding inputs from one to sixteen adds 213,055,980 SPARK steps and 703,305 memory units. The tables above describe the M9 release.
+
+## Optimized escrow input scan
+
+The compiler now shares list and constructor operations across ordinary inputs. The compiled escrow is 2,004 bytes, down from 2,146. All 18 accepted workloads use fewer steps and memory units than the M9 escrow. The independent Aiken reference reproduced its M9 costs in every row. [Input decoder](../../compiler/ada/compiler-ledger_context.adb) · [Script identities and costs for all 18 workloads](escrow-input-scan.json)
+
+| Escrow release workload | Optimized steps | Steps saved vs. M9 | Optimized memory | Memory saved vs. M9 |
+| --- | ---: | ---: | ---: | ---: |
+| One funding input at baseline | 81,536,901 | 2,016,000 (2.4%) | 268,112 | 12,600 (4.5%) |
+| Sixteen funding inputs, other dimensions at baseline | 278,272,881 | 18,336,000 (6.2%) | 869,417 | 114,600 (11.6%) |
+| Sixteen funding inputs, change outputs, asset policies and signers each | 386,980,539 | 18,336,000 (4.5%) | 1,161,407 | 114,600 (9.0%) |
+
+Increasing only the number of funding inputs from one to sixteen now adds 196,735,980 steps and 601,305 memory units. The comparison uses the same release transactions, ledger parameters and input ordering as the original sweep. [Escrow assurance checks](../escrow-assurance.md)
 
 ## Verify the public evidence
 
@@ -59,7 +71,9 @@ Use the [pinned compiler and offline Cardano tools](../../README.md). From the r
 ```sh
 alr -n exec -- spc build examples/escrow/escrow.gpr --entry Escrow \
     --target plutus-v3-spending -o /tmp/spc-escrow.plutus
-alr -n exec -- python3 tests/m9/escrow_costs.py /tmp/spc-escrow.plutus --check-baseline
+alr -n exec -- python3 tests/m9/escrow_costs.py /tmp/spc-escrow.plutus --check-input-scan
 ```
 
 The command evaluates both scripts by default. An optional second positional argument selects another Aiken envelope. The frozen Aiken escrow has Cardano script hash `c0c1c1cd44d6106347a5078c0826c131e136c354f302631c31527c6d`. The tool builds matched unsigned transactions and prints JSON with the script hashes, sizes and measured execution units. The project keeps the full independent Aiken reference sources, paired suite runners and detailed transaction fixtures in its private comparison workspace.
+
+To replay the historical M9 sweep, build the SPARK escrow from revision `04a38e440eee8a3d489a53fd71e1ba93144a7040`, then pass that envelope to the same measurement command with `--check-baseline`. The two flags each check the script identities and exact execution units for their corresponding release.
