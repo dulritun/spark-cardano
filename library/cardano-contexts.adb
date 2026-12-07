@@ -80,6 +80,30 @@ package body Cardano.Contexts with SPARK_Mode => Off is
       function Input_At (Ctx : Minting_Context; Ref : Output_Reference) return Transaction_Input is
         (Find_Input (Ctx.Info.Inputs, Ref));
 
+      ---------------------
+      -- Selected_Output --
+      ---------------------
+      function Selected_Output (Outputs : Output_Lists.Vector; Index : Integer) return Transaction_Output is
+      begin
+         --  Conway positions start at zero. The Ada vector starts at one.
+         if Index < 0 or else Index >= Outputs.Last_Index then
+            raise Constraint_Error with "transaction output index is out of range";
+         end if;
+         return Outputs (Index + 1);
+      end Selected_Output;
+
+      ---------------
+      -- Output_At --
+      ---------------
+      function Output_At (Ctx : Spending_Context; Index : Integer) return Transaction_Output is
+        (Selected_Output (Ctx.Info.Outputs, Index));
+
+      ---------------
+      -- Output_At --
+      ---------------
+      function Output_At (Ctx : Minting_Context; Index : Integer) return Transaction_Output is
+        (Selected_Output (Ctx.Info.Outputs, Index));
+
       ----------------
       -- For_Policy --
       ----------------

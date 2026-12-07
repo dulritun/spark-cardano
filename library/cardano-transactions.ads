@@ -41,6 +41,14 @@ package Cardano.Transactions with SPARK_Mode is
    function Input_At (Ctx : Contexts.Minting_Context; Ref : Output_Reference)
      return Transaction_Input with Global => null;
 
+   --  Select a newly created transaction output by its zero-based position.
+   --  A negative or missing index fails validation and raises Constraint_Error
+   --  in native Ada. The returned view exposes its payment credential and lovelace.
+   function Output_At (Ctx : Contexts.Spending_Context; Index : Integer)
+     return Transaction_Output with Global => null;
+   function Output_At (Ctx : Contexts.Minting_Context; Index : Integer)
+     return Transaction_Output with Global => null;
+
    --  True when the transaction spends this exact output as an ordinary input.
    function Consumes (Ctx : Contexts.Minting_Context; Ref : Output_Reference)
      return Boolean with Global => null;

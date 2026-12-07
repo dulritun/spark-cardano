@@ -6,6 +6,10 @@
 with Compiler.IR;
 
 package Compiler.Raw_Data is
+   --  Select one element from an unpacked builtin list by its zero-based index.
+   --  A map projection receives the selected pair. Negative or absent indices fail.
+   function Indexed_Element (List, Index : String; Projection : String := "") return String;
+
    function Operation (Kind : IR.Data_Operation) return String;
    --  Closed UPLC term taking the Data list, seed and binary combining closure.
    function Fold_Integers return String;

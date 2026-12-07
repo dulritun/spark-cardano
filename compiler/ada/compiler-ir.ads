@@ -22,7 +22,7 @@ package Compiler.IR is
       Empty_List_Op, Empty_Map_Op, Prepend_Op, Prepend_Entry_Op, Make_Constructor_Op,
       Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op, Continues_With_Op,
       Withdraws_Exactly_Op, Certificate_Is_Op, Voter_Is_Op, Proposal_Is_Op, Purpose_Is_Op, Consumes_Op,
-      Mints_Exactly_Op, Input_At_Op, Own_Reference_Op);
+      Mints_Exactly_Op, Input_At_Op, Output_At_Op, Own_Reference_Op);
 
    --  Context queries capture the ledger context. Own_Reference has no explicit
    --  operand. Mints_Exactly takes a name and quantity. The others take one operand.
@@ -45,8 +45,8 @@ package Compiler.IR is
    function Supports (Context : Context_Kind; Query : Context_Query) return Boolean is
      (case Context is
          when No_Context => False,
-         when Spending => Query in Signed_By_Op .. Continues_With_Op | Input_At_Op | Own_Reference_Op,
-         when Minting => Query in Signed_By_Op | Consumes_Op | Mints_Exactly_Op | Input_At_Op,
+         when Spending => Query in Signed_By_Op .. Continues_With_Op | Input_At_Op | Output_At_Op | Own_Reference_Op,
+         when Minting => Query in Signed_By_Op | Consumes_Op | Mints_Exactly_Op | Input_At_Op | Output_At_Op,
          when Rewarding => Query in Signed_By_Op | Withdraws_Exactly_Op,
          when Certifying => Query in Signed_By_Op | Certificate_Is_Op,
          when Voting => Query in Signed_By_Op | Voter_Is_Op,
@@ -58,6 +58,7 @@ package Compiler.IR is
    function Query_Result (Kind : Context_Query) return Scalar_Type is
      (case Kind is
          when Input_At_Op => Transaction_Input_Type,
+         when Output_At_Op => Transaction_Output_Type,
          when Own_Reference_Op => Output_Reference_Type,
          when others => Bool_Type) with SPARK_Mode;
 

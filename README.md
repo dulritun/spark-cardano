@@ -373,6 +373,19 @@ alr -n exec -- spc build examples/transaction/transaction.gpr --entry Minimum_In
   --target plutus-v3-spending -o minimum_input.plutus
 ```
 
+## Check a payout at a specific output index
+
+`Cardano.Transactions.Output_At (Ctx, Index)` selects one of the new outputs created by a spending or minting transaction. Index zero selects its first output. A negative index or an index beyond the last output fails script execution and raises `Constraint_Error` in native Ada. The result exposes the same payment credential and lovelace fields as a resolved input.
+
+The `Minimum_Payout` example takes a 28-byte payment key hash as its inline datum and an integer output index as its redeemer. If the redeemer is `1`, the **second** output must pay that key at least 5 ADA. A 9 ADA payment in the first output cannot make up a one-lovelace shortfall in the second. A script credential with the same hash also fails. [Validator source](examples/transaction/minimum_payout.adb)
+
+Anyone may submit a qualifying transaction. The rule checks one minimum payout. It permits the spender to direct the remaining funds and allows multiple script inputs to share a qualifying payout. A datum containing an invalid key hash can leave funds locked.
+
+```sh
+alr -n exec -- spc build examples/transaction/transaction.gpr --entry Minimum_Payout \
+  --target plutus-v3-spending -o minimum_payout.plutus
+```
+
 ## Read the full Conway transaction
 
 A policy taking `Cardano.Transactions.Transaction_Context` can read all sixteen Plutus V3 `TxInfo` fields. The interface preserves the ledger's constructors, list order, map entries, arbitrary-size integers and byte strings as immutable `Cardano.Data.Value` objects. It also exposes the raw redeemer and executing `Script_Info`. `examples/transaction/inspect_transaction.adb` checks the purpose, an issuer's required signer and the structure of every field. [Transaction projections](library/cardano-transactions.ads) · [Plutus V3 ledger interface](https://plutus.cardano.intersectmbo.org/haddock/latest/plutus-ledger-api/PlutusLedgerApi-V3-Contexts.html)
