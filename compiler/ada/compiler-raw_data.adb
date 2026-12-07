@@ -78,6 +78,19 @@ package body Compiler.Raw_Data is
          Bind ("found", "[" & Second & " pair]", Found), "[self self " & Tail & "]"))),
          "[(builtin unMapData) " & Map & "]")));
 
+   ---------------------
+   -- Indexed_Element --
+   ---------------------
+   function Indexed_Element (List, Index : String; Projection : String := "") return String is
+      Item : constant String := (if Projection = "" then Head else "[" & Projection & " " & Head & "]");
+      Get : constant String := Walk
+        (Branch ("[(builtin equalsInteger) n " & Zero & "]", Item,
+                 "[self self " & Tail & " [(builtin subtractInteger) n " & One & "]]"),
+         List & " " & Index, With_Integer => True);
+   begin
+      return Require ("[(builtin lessThanEqualsInteger) " & Zero & " " & Index & "]", Get);
+   end Indexed_Element;
+
    ---------------
    -- Operation --
    ---------------
@@ -110,15 +123,10 @@ package body Compiler.Raw_Data is
          when Element_Op | Map_Key_Op | Map_Value_Op =>
             declare
                List : constant String := (if Kind = Element_Op then Items (False) else "[(builtin unMapData) x]");
-               Item : constant String := (case Kind is
-                  when Map_Key_Op => "[" & First & " " & Head & "]",
-                  when Map_Value_Op => "[" & Second & " " & Head & "]",
-                  when others => Head);
-               Get : constant String := Walk (
-                 Branch ("[(builtin equalsInteger) n " & Zero & "]", Item,
-                   "[self self " & Tail & " [(builtin subtractInteger) n " & One & "]]"), List & " y", With_Integer => True);
+               Projection : constant String :=
+                 (case Kind is when Map_Key_Op => First, when Map_Value_Op => Second, when others => "");
             begin
-               return "(lam x (lam y " & Require ("[(builtin lessThanEqualsInteger) " & Zero & " y]", Get) & "))";
+               return "(lam x (lam y " & Indexed_Element (List, "y", Projection) & "))";
             end;
          when Has_Key_Op | Lookup_Op =>
             return "(lam x (lam y " & Find_Key ("x", "y",

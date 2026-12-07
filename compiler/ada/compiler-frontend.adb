@@ -875,6 +875,8 @@ package body Compiler.Frontend is
          end if;
          if Transaction_Query and then Token = "input_at" then
             Kind := Input_At_Op;
+         elsif Transaction_Query and then Token = "output_at" then
+            Kind := Output_At_Op;
          elsif Transaction_Query and then Token = "own_reference" then
             Kind := Own_Reference_Op;
          elsif Transaction_Query then
@@ -937,7 +939,7 @@ package body Compiler.Frontend is
             if not Schema.Uses_Context_Bytes then
                Fail (Pos, "ledger byte queries require Cardano.Contexts.Bytes");
             end if;
-         elsif Kind in Certificate_Is_Op .. Purpose_Is_Op then
+         elsif Kind in Certificate_Is_Op .. Purpose_Is_Op | Output_At_Op then
             Require_Type (Argument, Int_Type, Pos);
          elsif Kind in Consumes_Op | Input_At_Op then
             Require_Type (Argument, Output_Reference_Type, Pos);
@@ -1272,7 +1274,7 @@ package body Compiler.Frontend is
             end if;
             return Read_Data (Pos);
          elsif not Qualified and then Qualified_Cardano ("transactions", With_Transactions) then
-            if Token in "consumes" | "input_at" | "own_reference" then
+            if Token in "consumes" | "input_at" | "output_at" | "own_reference" then
                return Read_Context_Query (Pos, Transaction_Query => True);
             end if;
             return Read_Field (Pos);

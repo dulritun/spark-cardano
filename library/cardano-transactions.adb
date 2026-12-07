@@ -21,21 +21,25 @@ package body Cardano.Transactions with SPARK_Mode => Off is
    function Own_Reference (Ctx : Contexts.Spending_Context) return Output_Reference is
      (Reference_View (Contexts.Model.Own_Reference (Ctx)));
 
+   -----------------
+   -- Output_View --
+   -----------------
+   function Output_View (Item : Contexts.Model.Transaction_Output) return Transaction_Output is
+      use type Contexts.Model.Payment_Credential;
+   begin
+      if Item.Value.Lovelace < 0 then
+         raise Constraint_Error with "transaction output contains negative lovelace";
+      end if;
+      return (Address  => (Is_Script    => Item.Destination.Credential = Contexts.Model.Script,
+                           Payment_Hash => Item.Destination.Hash),
+              Lovelace => Item.Value.Lovelace);
+   end Output_View;
+
    ----------------
    -- Input_View --
    ----------------
    function Input_View (Item : Contexts.Model.Transaction_Input) return Transaction_Input is
-      use type Contexts.Model.Payment_Credential;
-      Destination : Contexts.Model.Address renames Item.Resolved.Destination;
-   begin
-      if Item.Resolved.Value.Lovelace < 0 then
-         raise Constraint_Error with "resolved output contains negative lovelace";
-      end if;
-      return (Reference => Reference_View (Item.Reference),
-              Resolved  => (Address  => (Is_Script    => Destination.Credential = Contexts.Model.Script,
-                                         Payment_Hash => Destination.Hash),
-                            Lovelace => Item.Resolved.Value.Lovelace));
-   end Input_View;
+     ((Reference => Reference_View (Item.Reference), Resolved => Output_View (Item.Resolved)));
 
    --------------
    -- Input_At --
@@ -48,6 +52,18 @@ package body Cardano.Transactions with SPARK_Mode => Off is
    --------------
    function Input_At (Ctx : Contexts.Minting_Context; Ref : Output_Reference) return Transaction_Input is
      (Input_View (Contexts.Model.Input_At (Ctx, (Ref.Transaction_Id, Ref.Index))));
+
+   ---------------
+   -- Output_At --
+   ---------------
+   function Output_At (Ctx : Contexts.Spending_Context; Index : Integer) return Transaction_Output is
+     (Output_View (Contexts.Model.Output_At (Ctx, Index)));
+
+   ---------------
+   -- Output_At --
+   ---------------
+   function Output_At (Ctx : Contexts.Minting_Context; Index : Integer) return Transaction_Output is
+     (Output_View (Contexts.Model.Output_At (Ctx, Index)));
 
    --------------
    -- Consumes --

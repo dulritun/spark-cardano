@@ -230,7 +230,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                      when others => null;
                   end case;
                when Neg_Op | Not_Op | Widen_Op | Narrow_Op | Bytes_Length_Op | Ledger_Projection |
-                    SHA2_256_Op .. Blake2b_256_Op | Unary_Context_Query | Input_At_Op =>
+                    SHA2_256_Op .. Blake2b_256_Op | Unary_Context_Query | Input_At_Op | Output_At_Op =>
                   if N.A not in 1 .. I - 1 or else N.B /= 0 or else N.C /= 0
                   then
                      return False;
@@ -249,7 +249,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                            when SHA2_256_Op .. Blake2b_256_Op => N.Typ = Bytes_Type and then Operand = Bytes_Type,
                            when Signed_By_Op | Pays_Own_Value_To_Op => Operand = Bytes_Type,
                            when Before_Deadline_Op | At_Or_After_Op | Withdraws_Exactly_Op | Continues_With_Op => Operand = Ledger_Type,
-                           when Certificate_Is_Op .. Purpose_Is_Op => Operand = Int_Type,
+                           when Certificate_Is_Op .. Purpose_Is_Op | Output_At_Op => Operand = Int_Type,
                            when Consumes_Op | Input_At_Op => Operand = Output_Reference_Type,
                            when others => False);
                   begin

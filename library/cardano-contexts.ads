@@ -134,6 +134,8 @@ package Cardano.Contexts with SPARK_Mode is
       function Own_Reference (Ctx : Spending_Context) return Output_Reference;
       function Input_At (Ctx : Spending_Context; Ref : Output_Reference) return Transaction_Input;
       function Input_At (Ctx : Minting_Context; Ref : Output_Reference) return Transaction_Input;
+      function Output_At (Ctx : Spending_Context; Index : Integer) return Transaction_Output;
+      function Output_At (Ctx : Minting_Context; Index : Integer) return Transaction_Output;
       function For_Policy
         (Info : Transaction_Info; Kind : Script_Purpose; Variant : Natural := 0;
          Withdrawal : Integers.Valid_Big_Integer := Integers.To_Big_Integer (0))

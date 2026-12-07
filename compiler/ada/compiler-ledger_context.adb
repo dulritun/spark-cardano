@@ -4,6 +4,7 @@
 
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Compiler.Raw_Data;
 with Compiler.Script_Info;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
 
@@ -35,6 +36,7 @@ package body Compiler.Ledger_Context is
          when Consumes_Op          => "consumes",
          when Own_Reference_Op     => "ownReference",
          when Input_At_Op          => "inputAt",
+         when Output_At_Op         => "outputAt",
          when Mints_Exactly_Op     => "mintsExactly");
 
    ------------
@@ -378,12 +380,17 @@ package body Compiler.Ledger_Context is
       return Find_Unique ("[(builtin unMapData) valueData]", Step);
    end Output_Balance;
 
+   -----------------
+   -- Output_View --
+   -----------------
+   function Output_View return String is
+     (Constructor ("resolved", "0", (+"addressData", +"valueData", +"", +""),
+        Bind ("address", Address_View, Bind ("lovelace", Output_Balance, View_Pair ("address", "lovelace")))));
+
    ------------------
    -- Input_Lookup --
    ------------------
-   function Input_Lookup return String is
-      Output : constant String := Constructor ("resolved", "0", (+"addressData", +"valueData", +"", +""),
-        Bind ("address", Address_View, Bind ("lovelace", Output_Balance, View_Pair ("address", "lovelace"))));
+   function Input_Lookup (Output : String) return String is
       Found : constant String := Bind ("output", Output, View_Pair ("inputRef", "output"));
       Step : constant String := Constructor ("item", "0", (+"inputRef", +"resolved"),
         Branch (Equal_Data (Checked_Output_Reference ("inputRef"), "target"), Take_Item (Found), Skip_Item));
@@ -461,13 +468,22 @@ package body Compiler.Ledger_Context is
                      when Purpose_Is_Op => "(lam expected [(builtin equalsInteger) expected purposeTag])",
                      when Consumes_Op => Consumes_Search,
                      when Own_Reference_Op => "(delay " & Checked_Output_Reference ("ownRef") & ")",
-                     when Input_At_Op => Input_Lookup,
+                     when Input_At_Op =>
+                        Input_Lookup ((if Used (Output_At_Op) then "[decodeOutput resolved]" else Output_View)),
+                     when Output_At_Op =>
+                        "(lam index [decodeOutput " &
+                          Raw_Data.Indexed_Element ("[(builtin unListData) outputData]", "index") & "])",
                      when Mints_Exactly_Op     => Mint_Matches);
             begin
                Term := +Bind (Query_Name (Kind), Definition, To_String (Term));
             end;
          end if;
       end loop;
+      if Used (Output_At_Op) then
+         Fields (3) := +"outputData";
+         --  Input_At and Output_At can share the same TxOut decoder.
+         Term := +Bind ("decodeOutput", "(lam resolved " & Output_View & ")", To_String (Term));
+      end if;
       if Used (Signed_By_Op) then
          Fields (9) := +"signerData";
       end if;
