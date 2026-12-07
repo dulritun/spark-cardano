@@ -38,6 +38,11 @@ package Compiler.IR.Validation with SPARK_Mode is
                     (for all I in Text'Range => Text (I) in '0' .. '9' or else
                        (I = Text'First and then Text (I) = '-')));
 
+   --  Each context query returns a Boolean and is available for this script purpose.
+   function Valid_Context_Queries (Nodes : Node_Array; Context : Context_Kind) return Boolean is
+     (for all N of Nodes =>
+        (if N.Kind in Context_Query then Supports (Context, N.Kind) and then N.Typ = Bool_Type));
+
    --  Every operand is typed and points strictly backwards. A local's
    --  initializer may only reference parameters and previously bound locals.
    --  A flat record has integer fields. Composite fields have a checked layout.
@@ -55,8 +60,7 @@ package Compiler.IR.Validation with SPARK_Mode is
                      and then Parameters <= Symbols'Length and then Datum_Fields <= Parameters
                      and then (if not Has_Layout then (for all I in 1 .. Datum_Fields =>
                         Symbols (I).Typ in Int_Type | Ledger_Type))
-                     and then (for all N of Nodes =>
-                        (if N.Kind in Context_Query then Supports (Context, N.Kind) and then N.Typ = Bool_Type))
+                     and then Valid_Context_Queries (Nodes, Context)
                      and then (for all N of Nodes =>
                         (if N.Kind = Enum_Literal then
                            N.Typ = Enum_Type and then N.Value >= 0 and then N.Value < Enum_Count)));
