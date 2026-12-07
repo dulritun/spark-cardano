@@ -355,6 +355,24 @@ alr -n exec -- python3 tests/m6/purpose_wire.py
 alr -n exec -- python3 tests/m6/purpose_ledger.py
 ```
 
+## Read a resolved transaction input
+
+`Cardano.Transactions.Input_At (Ctx, Ref)` looks up an ordinary input by its transaction ID and output index. Use it in a spending validator or minting policy. A spending validator can get the reference of the output it is spending from `Own_Reference (Ctx)`. Binding the result to a local constant lets several field selections share the lookup.
+
+```ada
+Input : constant Cardano.Transactions.Transaction_Input :=
+  Cardano.Transactions.Input_At (Ctx, Cardano.Transactions.Own_Reference (Ctx));
+```
+
+`Input.Reference` identifies the spent output. `Input.Resolved.Lovelace` gives its ADA amount as an arbitrary-precision integer. `Input.Resolved.Address.Is_Script` distinguishes script and payment-key credentials, and `Payment_Hash` holds the 28-byte hash of that credential. This address view exposes the payment credential only. For stake details or individual native assets, use the raw transaction API below. A missing or duplicate selected reference fails script execution and raises `Constraint_Error` in native Ada. Read-only reference inputs and collateral do not qualify. [Typed transaction API](library/cardano-transactions.ads)
+
+The `Minimum_Input` example accepts datum and redeemer `0` when its own script output contains at least 5,000,000 lovelace. Exactly 5 ADA passes. At 4,999,999 lovelace, even spending a 9 ADA sibling from the same transaction fails. Anyone can spend a qualifying output, and an underfunded output sent to this example stays locked. [Validator source](examples/transaction/minimum_input.adb)
+
+```sh
+alr -n exec -- spc build examples/transaction/transaction.gpr --entry Minimum_Input \
+  --target plutus-v3-spending -o minimum_input.plutus
+```
+
 ## Read the full Conway transaction
 
 A policy taking `Cardano.Transactions.Transaction_Context` can read all sixteen Plutus V3 `TxInfo` fields. The interface preserves the ledger's constructors, list order, map entries, arbitrary-size integers and byte strings as immutable `Cardano.Data.Value` objects. It also exposes the raw redeemer and executing `Script_Info`. `examples/transaction/inspect_transaction.adb` checks the purpose, an issuer's required signer and the structure of every field. [Transaction projections](library/cardano-transactions.ads) · [Plutus V3 ledger interface](https://plutus.cardano.intersectmbo.org/haddock/latest/plutus-ledger-api/PlutusLedgerApi-V3-Contexts.html)

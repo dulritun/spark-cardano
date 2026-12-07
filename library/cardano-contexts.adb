@@ -41,6 +41,45 @@ package body Cardano.Contexts with SPARK_Mode => Off is
       function Consumes (Ctx : Minting_Context; Ref : Output_Reference) return Boolean is
         (for some Input of Ctx.Info.Inputs => Input.Reference = Ref);
 
+      -------------------
+      -- Own_Reference --
+      -------------------
+      function Own_Reference (Ctx : Spending_Context) return Output_Reference is (Ctx.Own_Input);
+
+      ----------------
+      -- Find_Input --
+      ----------------
+      function Find_Input (Inputs : Input_Lists.Vector; Ref : Output_Reference) return Transaction_Input is
+         Found : Natural := 0;
+      begin
+         for I in Inputs.First_Index .. Inputs.Last_Index loop
+            if Inputs (I).Reference.Index > 65_535 then
+               raise Constraint_Error with "input reference index exceeds the Conway range";
+            elsif Inputs (I).Reference = Ref then
+               if Found /= 0 then
+                  raise Constraint_Error with "duplicate ordinary input reference";
+               end if;
+               Found := I;
+            end if;
+         end loop;
+         if Found = 0 then
+            raise Constraint_Error with "ordinary input reference was not found";
+         end if;
+         return Inputs (Found);
+      end Find_Input;
+
+      --------------
+      -- Input_At --
+      --------------
+      function Input_At (Ctx : Spending_Context; Ref : Output_Reference) return Transaction_Input is
+        (Find_Input (Ctx.Info.Inputs, Ref));
+
+      --------------
+      -- Input_At --
+      --------------
+      function Input_At (Ctx : Minting_Context; Ref : Output_Reference) return Transaction_Input is
+        (Find_Input (Ctx.Info.Inputs, Ref));
+
       ----------------
       -- For_Policy --
       ----------------

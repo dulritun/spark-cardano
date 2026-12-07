@@ -172,6 +172,33 @@ begin
       pragma Assert (Well_Formed (Query, Formals, 2, 2, Bytes_Type, Context => Minting));
    end;
    declare
+      Nodes : Node_Array :=
+        ((Kind => Own_Reference_Op, Typ => Output_Reference_Type, others => <>),
+         (Kind => Input_At_Op, Typ => Transaction_Input_Type, A => 1, others => <>),
+         (Kind => Input_Resolved_Op, Typ => Transaction_Output_Type, A => 2, others => <>),
+         (Kind => Output_Address_Op, Typ => Address_Type, A => 3, others => <>),
+         (Kind => Address_Is_Script_Op, Typ => Bool_Type, A => 4, others => <>),
+         (Kind => Input_Reference_Op, Typ => Output_Reference_Type, A => 2, others => <>),
+         (Kind => Output_Lovelace_Op, Typ => Ledger_Type, A => 3, others => <>),
+         (Kind => Address_Payment_Hash_Op, Typ => Bytes_Type, A => 4, others => <>));
+      Bindings : Binding_Array := ((Int_Type, 0), (Int_Type, 0));
+   begin
+      pragma Assert (Well_Formed (Nodes, Bindings, 2, 5, Bool_Type, Context => Spending));
+      pragma Assert (not Well_Formed (Nodes, Bindings, 2, 5, Bool_Type, Context => Minting));
+      Nodes (1).Kind := Variable;
+      Nodes (1).Symbol := 1;
+      Bindings (1).Typ := Output_Reference_Type;
+      pragma Assert (Well_Formed (Nodes, Bindings, 2, 5, Bool_Type, Context => Minting));
+      Nodes (2).Typ := Bool_Type;
+      pragma Assert (not Well_Formed (Nodes, Bindings, 2, 5, Bool_Type, Context => Minting));
+      Nodes (2).Typ := Transaction_Input_Type;
+      Nodes (7).A := 4;  --  An address does not carry a lovelace amount.
+      pragma Assert (not Well_Formed (Nodes, Bindings, 2, 5, Bool_Type, Context => Minting));
+      Nodes (7).A := 3;
+      Nodes (5) := (Kind => Eq_Op, Typ => Bool_Type, A => 4, B => 4, others => <>);
+      pragma Assert (not Well_Formed (Nodes, Bindings, 2, 5, Bool_Type, Context => Minting));
+   end;
+   declare
       Entry_Code : Program;
    begin
       Entry_Code.Symbols.Append (Binding'(To_Unbounded_String ("key"), Bytes_Type, 0));

@@ -7,21 +7,26 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
 
 package Compiler.IR is
-   type Scalar_Type is (Int_Type, Bool_Type, Ledger_Type, Enum_Type, Bytes_Type, Data_Type, Output_Reference_Type);
+   type Scalar_Type is (Int_Type, Bool_Type, Ledger_Type, Enum_Type, Bytes_Type, Data_Type, Output_Reference_Type,
+                        Transaction_Input_Type, Transaction_Output_Type, Address_Type);
+   subtype Ledger_View is Scalar_Type range Transaction_Input_Type .. Address_Type;
    type Op_Kind is
      (Int_Literal, Bool_Literal, Big_Literal, Enum_Literal, Variable,
       Add_Op, Sub_Op, Mul_Op, Div_Op, Rem_Op, Neg_Op, Widen_Op, Narrow_Op, Not_Op,
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
-      If_Op, Bytes_Length_Op, Ref_Id_Op, Ref_Index_Op, SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Seq_Op, Helper_Call, Fold_Integers_Op, Fold_Range_Op, Raw_Field_Op,
+      If_Op, Bytes_Length_Op, Ref_Id_Op, Ref_Index_Op, Input_Reference_Op, Input_Resolved_Op,
+      Output_Address_Op, Output_Lovelace_Op, Address_Is_Script_Op, Address_Payment_Hash_Op,
+      SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Seq_Op, Helper_Call, Fold_Integers_Op, Fold_Range_Op, Raw_Field_Op,
       Integer_Data_Op, Bytes_Data_Op, As_Integer_Op, As_Bytes_Op, Kind_Op, Tag_Op, Count_Op,
       Sum_Integers_Op, Element_Op, Map_Key_Op, Map_Value_Op, Has_Key_Op, Lookup_Op, Contains_Op, Quantity_Op,
       Empty_List_Op, Empty_Map_Op, Prepend_Op, Prepend_Entry_Op, Make_Constructor_Op,
       Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op, Continues_With_Op,
-      Withdraws_Exactly_Op, Certificate_Is_Op, Voter_Is_Op, Proposal_Is_Op, Purpose_Is_Op, Consumes_Op, Mints_Exactly_Op);
+      Withdraws_Exactly_Op, Certificate_Is_Op, Voter_Is_Op, Proposal_Is_Op, Purpose_Is_Op, Consumes_Op,
+      Mints_Exactly_Op, Input_At_Op, Own_Reference_Op);
 
-   --  The ledger supplies the context. Mints_Exactly takes an asset name in A
-   --  and a signed ledger quantity in B; all other queries are unary.
-   subtype Context_Query is Op_Kind range Signed_By_Op .. Mints_Exactly_Op;
+   --  Context queries capture the ledger context. Own_Reference has no explicit
+   --  operand. Mints_Exactly takes a name and quantity. The others take one operand.
+   subtype Context_Query is Op_Kind range Signed_By_Op .. Own_Reference_Op;
    subtype Unary_Context_Query is Context_Query range Signed_By_Op .. Consumes_Op;
    type Context_Kind is (No_Context, Spending, Minting, Rewarding, Certifying, Voting, Proposing, Multi, Raw_Transaction);
    subtype Policy_Context_Kind is Context_Kind range Minting .. Multi;
@@ -40,8 +45,8 @@ package Compiler.IR is
    function Supports (Context : Context_Kind; Query : Context_Query) return Boolean is
      (case Context is
          when No_Context => False,
-         when Spending => Query in Signed_By_Op .. Continues_With_Op,
-         when Minting => Query in Signed_By_Op | Consumes_Op | Mints_Exactly_Op,
+         when Spending => Query in Signed_By_Op .. Continues_With_Op | Input_At_Op | Own_Reference_Op,
+         when Minting => Query in Signed_By_Op | Consumes_Op | Mints_Exactly_Op | Input_At_Op,
          when Rewarding => Query in Signed_By_Op | Withdraws_Exactly_Op,
          when Certifying => Query in Signed_By_Op | Certificate_Is_Op,
          when Voting => Query in Signed_By_Op | Voter_Is_Op,
@@ -49,6 +54,30 @@ package Compiler.IR is
          when Multi => Query in Signed_By_Op | Purpose_Is_Op,
          when Raw_Transaction => False)
      with SPARK_Mode;
+
+   function Query_Result (Kind : Context_Query) return Scalar_Type is
+     (case Kind is
+         when Input_At_Op => Transaction_Input_Type,
+         when Own_Reference_Op => Output_Reference_Type,
+         when others => Bool_Type) with SPARK_Mode;
+
+   subtype Ledger_Projection is Op_Kind range Ref_Id_Op .. Address_Payment_Hash_Op;
+   function Projection_Operand (Kind : Ledger_Projection) return Scalar_Type is
+     (case Kind is
+         when Ref_Id_Op | Ref_Index_Op => Output_Reference_Type,
+         when Input_Reference_Op | Input_Resolved_Op => Transaction_Input_Type,
+         when Output_Address_Op | Output_Lovelace_Op => Transaction_Output_Type,
+         when Address_Is_Script_Op | Address_Payment_Hash_Op => Address_Type) with SPARK_Mode;
+
+   function Projection_Result (Kind : Ledger_Projection) return Scalar_Type is
+     (case Kind is
+         when Ref_Id_Op | Address_Payment_Hash_Op => Bytes_Type,
+         when Ref_Index_Op => Int_Type,
+         when Input_Reference_Op => Output_Reference_Type,
+         when Input_Resolved_Op => Transaction_Output_Type,
+         when Output_Address_Op => Address_Type,
+         when Output_Lovelace_Op => Ledger_Type,
+         when Address_Is_Script_Op => Bool_Type) with SPARK_Mode;
 
    subtype Data_Operation is Op_Kind range Integer_Data_Op .. Make_Constructor_Op;
 

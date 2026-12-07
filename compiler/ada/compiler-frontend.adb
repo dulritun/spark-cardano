@@ -35,7 +35,20 @@ package body Compiler.Frontend is
          when Bool_Type   => "boolean",
          when Bytes_Type  => "byte string",
          when Data_Type => "Plutus Data",
-         when Output_Reference_Type => "Output_Reference");
+         when Output_Reference_Type => "Output_Reference",
+         when Transaction_Input_Type => "Transaction_Input",
+         when Transaction_Output_Type => "Transaction_Output",
+         when Address_Type => "Payment_Address");
+
+   ---------------------
+   -- Projection_Name --
+   ---------------------
+   function Projection_Name (Kind : Ledger_Projection) return String is
+     (case Kind is
+         when Ref_Id_Op => "transaction_id", when Ref_Index_Op => "index",
+         when Input_Reference_Op => "reference", when Input_Resolved_Op => "resolved",
+         when Output_Address_Op => "address", when Output_Lovelace_Op => "lovelace",
+         when Address_Is_Script_Op => "is_script", when Address_Payment_Hash_Op => "payment_hash");
 
    ----------------------
    -- Valid_Separators --
@@ -285,7 +298,10 @@ package body Compiler.Frontend is
                         With_Transactions := True;
                      elsif Is_Type then
                         Expect (".");
-                        Expect ("output_reference");
+                        if Token not in "output_reference" | "transaction_input" | "transaction_output" | "payment_address" then
+                           Fail (Current.First, "unknown transaction view type");
+                        end if;
+                        Advance;
                      else
                         Fail (Current.First, "qualify transaction projections with Cardano.Transactions");
                      end if;
@@ -480,7 +496,8 @@ package body Compiler.Frontend is
       -- Read_Type --
       ---------------
       function Read_Type
-        (Already_Selected : Boolean := False; Contexts_Selected : Boolean := False) return Scalar_Type is
+        (Already_Selected : Boolean := False; Contexts_Selected : Boolean := False;
+         Allow_Views : Boolean := False) return Scalar_Type is
          Selected  : constant Boolean := Already_Selected or else Schema_Prefix;
          Qualified : Boolean := False;
          T : Scalar_Type;
@@ -489,6 +506,16 @@ package body Compiler.Frontend is
          if not Selected and then not Contexts_Selected and then Qualified_Cardano ("data", With_Data) then
             Expect ("value");
             return Data_Type;
+         elsif not Selected and then not Contexts_Selected and then Qualified_Cardano ("transactions", With_Transactions) then
+            if Allow_Views then
+               for Kind in Output_Reference_Type .. Address_Type loop
+                  if Token = Ada.Characters.Handling.To_Lower (Type_Name (Kind)) then
+                     Advance;
+                     return Kind;
+                  end if;
+               end loop;
+            end if;
+            Fail (Current.First, "transaction views require a typed local constant");
          elsif Contexts_Selected or else (not Selected and then Qualified_Contexts) then
             if Policy_Context_Type (Token) /= No_Context then
                Fail (Current.First, Context_Type_Name (Policy_Context_Type (Token)) &
@@ -846,7 +873,11 @@ package body Compiler.Frontend is
          if P.Context = No_Context then
             Fail (Pos, "a ledger query requires a ledger context entry formal");
          end if;
-         if Transaction_Query then
+         if Transaction_Query and then Token = "input_at" then
+            Kind := Input_At_Op;
+         elsif Transaction_Query and then Token = "own_reference" then
+            Kind := Own_Reference_Op;
+         elsif Transaction_Query then
             Kind := Consumes_Op;
          elsif Token = "signed_by" then
             Kind := Signed_By_Op;
@@ -894,6 +925,11 @@ package body Compiler.Frontend is
             Expect (")");
          end loop;
          Depth := Depth - Parentheses;
+         if Kind = Own_Reference_Op then
+            Expect (")");
+            Depth := Depth - 1;
+            return Append ((Kind => Kind, Typ => Query_Result (Kind), others => <>));
+         end if;
          Expect (",");
          Argument := Expression;
          if Kind in Signed_By_Op | Pays_Own_Value_To_Op | Mints_Exactly_Op then
@@ -903,7 +939,7 @@ package body Compiler.Frontend is
             end if;
          elsif Kind in Certificate_Is_Op .. Purpose_Is_Op then
             Require_Type (Argument, Int_Type, Pos);
-         elsif Kind = Consumes_Op then
+         elsif Kind in Consumes_Op | Input_At_Op then
             Require_Type (Argument, Output_Reference_Type, Pos);
          else
             Require_Type (Argument, Ledger_Type, Pos);
@@ -915,7 +951,7 @@ package body Compiler.Frontend is
          end if;
          Expect (")");
          Depth := Depth - 1;
-         return Append ((Kind => Kind, Typ => Bool_Type, A => Argument, B => Quantity, others => <>));
+         return Append ((Kind => Kind, Typ => Query_Result (Kind), A => Argument, B => Quantity, others => <>));
       end Read_Context_Query;
 
       --------------------
@@ -1214,10 +1250,10 @@ package body Compiler.Frontend is
          return Result;
       end Read_Case;
 
-      -------------
-      -- Primary --
-      -------------
-      function Primary return Positive is
+      ----------
+      -- Atom --
+      ----------
+      function Atom return Positive is
          Qualified : constant Boolean := Qualified_Ledger;
          Helper : constant Natural := (if Qualified then 0 else Visible_Helper);
          Word : constant String := Token;
@@ -1236,7 +1272,7 @@ package body Compiler.Frontend is
             end if;
             return Read_Data (Pos);
          elsif not Qualified and then Qualified_Cardano ("transactions", With_Transactions) then
-            if Token = "consumes" then
+            if Token in "consumes" | "input_at" | "own_reference" then
                return Read_Context_Query (Pos, Transaction_Query => True);
             end if;
             return Read_Field (Pos);
@@ -1329,27 +1365,51 @@ package body Compiler.Frontend is
                then
                   return B.Initializer;
                end if;
-               Expr := Append ((Kind => Variable, Typ => B.Typ, Symbol => Id, others => <>));
-               if B.Typ = Output_Reference_Type and then Token = "." then
-                  Advance;
-                  if Token = "transaction_id" then
-                     Advance;
-                     Expr := Append ((Kind => Ref_Id_Op, Typ => Bytes_Type, A => Expr, others => <>));
-                  else
-                     Expect ("index");
-                     Expr := Append ((Kind => Ref_Index_Op, Typ => Int_Type, A => Expr, others => <>));
-                  end if;
-               end if;
-               if Token = "'" and then P.Nodes.Element (Expr).Typ = Bytes_Type then
-                  Advance;
-                  Expect ("length");
-                  return Append ((Kind => Bytes_Length_Op, Typ => Int_Type, A => Expr, others => <>));
-               end if;
-               return Expr;
+               return Append ((Kind => Variable, Typ => B.Typ, Symbol => Id, others => <>));
             end;
          else
             Fail (Pos, "expected a scalar expression");
          end if;
+      end Atom;
+
+      ---------------------
+      -- Read_Projection --
+      ---------------------
+      function Read_Projection (Value : Positive) return Positive is
+         Typ : constant Scalar_Type := P.Nodes (Value).Typ;
+         Field : constant String := Token;
+      begin
+         for Kind in Ledger_Projection loop
+            if Typ = Projection_Operand (Kind) and then Field = Projection_Name (Kind) then
+               if Projection_Result (Kind) = Bytes_Type then
+                  if not Schema.Uses_Context_Bytes and then not Schema.Byte_Types.Is_Empty then
+                     Fail (Current.First, "only one byte array type is supported");
+                  end if;
+                  Schema.Uses_Context_Bytes := True;
+               end if;
+               Advance;
+               return Append ((Kind => Kind, Typ => Projection_Result (Kind), A => Value, others => <>));
+            end if;
+         end loop;
+         Fail (Current.First, Type_Name (Typ) & " has no supported field '" & Field & "'");
+      end Read_Projection;
+
+      -------------
+      -- Primary --
+      -------------
+      function Primary return Positive is
+         Expr : Positive := Atom;
+      begin
+         while Token = "." loop
+            Advance;
+            Expr := Read_Projection (Expr);
+         end loop;
+         if Token = "'" and then P.Nodes (Expr).Typ = Bytes_Type then
+            Advance;
+            Expect ("length");
+            Expr := Append ((Kind => Bytes_Length_Op, Typ => Int_Type, A => Expr, others => <>));
+         end if;
+         return Expr;
       end Primary;
 
       ------------
@@ -1462,7 +1522,9 @@ package body Compiler.Frontend is
             Require_Type (Left, P.Nodes.Element (Right).Typ, Pos);
          end if;
          Require_Type (Right, P.Nodes.Element (Left).Typ, Pos);
-         if Op not in Eq_Op | Ne_Op and then
+         if P.Nodes.Element (Left).Typ in Ledger_View then
+            Fail (Pos, "select fields to compare transaction views");
+         elsif Op not in Eq_Op | Ne_Op and then
            P.Nodes.Element (Left).Typ not in Int_Type | Ledger_Type
          then
             Fail (Pos, "ordered comparisons require Integer or Big_Integer");
@@ -2041,6 +2103,8 @@ package body Compiler.Frontend is
                   for Item of Group loop
                      Bind (Item, Output_Reference_Type);
                   end loop;
+               elsif Token in "transaction_input" | "transaction_output" | "payment_address" then
+                  Fail (Current.First, "transaction views require a typed local constant");
                else
                   Expect ("transaction_context");
                   if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields /= 0 or else P.Symbols.Is_Empty then
@@ -2103,7 +2167,7 @@ package body Compiler.Frontend is
             Item := New_Name;
             Expect (":");
             Expect ("constant");
-            T := Read_Type;
+            T := Read_Type (Allow_Views => True);
             Width := Last_Byte_Width;
             Expect (":=");
             Pos := Current.First;
@@ -2241,6 +2305,7 @@ package body Compiler.Frontend is
             when Enum_Type => """enum""",
             when Data_Type => """data""",
             when Output_Reference_Type => """output_reference""",
+            when Ledger_View => raise Program_Error with "internal ledger view in external schema",
             when Bool_Type => """boolean"""));
 
       ------------

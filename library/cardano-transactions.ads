@@ -1,8 +1,9 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Cardano.Transactions (spec)
---  Abstract: Exposes typed Conway output references and immutable Plutus Data
+--  Abstract: Exposes typed Conway input and output views and immutable Plutus Data
 --    views of all V3 TxInfo fields, the redeemer and the executing ScriptInfo.
 
+with Ada.Numerics.Big_Numbers.Big_Integers;
 with Cardano.Contexts;
 with Cardano.Data;
 
@@ -13,6 +14,32 @@ package Cardano.Transactions with SPARK_Mode is
       Transaction_Id : Contexts.Bytes (1 .. 32);
       Index          : Natural range 0 .. 65_535;
    end record;
+
+   --  Payment credential of the resolved address. Stake credentials are not projected.
+   type Payment_Address is record
+      Is_Script    : Boolean;
+      Payment_Hash : Contexts.Key_Hash;
+   end record;
+
+   type Transaction_Output is record
+      Address  : Payment_Address;
+      Lovelace : Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer;
+   end record;
+
+   type Transaction_Input is record
+      Reference : Output_Reference;
+      Resolved  : Transaction_Output;
+   end record;
+
+   --  Output being consumed by this spending script invocation.
+   function Own_Reference (Ctx : Contexts.Spending_Context) return Output_Reference with Global => null;
+
+   --  Resolve a unique ordinary input. A missing or duplicate reference fails
+   --  validation on-chain and raises Constraint_Error in native execution.
+   function Input_At (Ctx : Contexts.Spending_Context; Ref : Output_Reference)
+     return Transaction_Input with Global => null;
+   function Input_At (Ctx : Contexts.Minting_Context; Ref : Output_Reference)
+     return Transaction_Input with Global => null;
 
    --  True when the transaction spends this exact output as an ordinary input.
    function Consumes (Ctx : Contexts.Minting_Context; Ref : Output_Reference)

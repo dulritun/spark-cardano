@@ -9,6 +9,46 @@ use Ada.Numerics.Big_Numbers.Big_Integers;
 package body Cardano.Transactions with SPARK_Mode => Off is
    type Counts is array (Natural range <>) of Natural;
 
+   --------------------
+   -- Reference_View --
+   --------------------
+   function Reference_View (Ref : Contexts.Model.Output_Reference) return Output_Reference is
+     ((Transaction_Id => Ref.Transaction_Id, Index => Ref.Index));
+
+   -------------------
+   -- Own_Reference --
+   -------------------
+   function Own_Reference (Ctx : Contexts.Spending_Context) return Output_Reference is
+     (Reference_View (Contexts.Model.Own_Reference (Ctx)));
+
+   ----------------
+   -- Input_View --
+   ----------------
+   function Input_View (Item : Contexts.Model.Transaction_Input) return Transaction_Input is
+      use type Contexts.Model.Payment_Credential;
+      Destination : Contexts.Model.Address renames Item.Resolved.Destination;
+   begin
+      if Item.Resolved.Value.Lovelace < 0 then
+         raise Constraint_Error with "resolved output contains negative lovelace";
+      end if;
+      return (Reference => Reference_View (Item.Reference),
+              Resolved  => (Address  => (Is_Script    => Destination.Credential = Contexts.Model.Script,
+                                         Payment_Hash => Destination.Hash),
+                            Lovelace => Item.Resolved.Value.Lovelace));
+   end Input_View;
+
+   --------------
+   -- Input_At --
+   --------------
+   function Input_At (Ctx : Contexts.Spending_Context; Ref : Output_Reference) return Transaction_Input is
+     (Input_View (Contexts.Model.Input_At (Ctx, (Ref.Transaction_Id, Ref.Index))));
+
+   --------------
+   -- Input_At --
+   --------------
+   function Input_At (Ctx : Contexts.Minting_Context; Ref : Output_Reference) return Transaction_Input is
+     (Input_View (Contexts.Model.Input_At (Ctx, (Ref.Transaction_Id, Ref.Index))));
+
    --------------
    -- Consumes --
    --------------
