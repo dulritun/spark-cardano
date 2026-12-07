@@ -219,6 +219,31 @@ begin
       pragma Assert (not Well_Formed (Nodes, Formals, 2, 3, Ledger_Type, Context => Spending));
    end;
    declare
+      Nodes : Node_Array :=
+        ((Kind => Int_Literal, Typ => Int_Type, Value => 0, others => <>),
+         (Kind => Output_At_Op, Typ => Transaction_Output_Type, A => 1, others => <>),
+         (Kind => Variable, Typ => Bytes_Type, Symbol => 1, others => <>),
+         (Kind => Variable, Typ => Bytes_Type, Symbol => 2, others => <>),
+         (Kind => Asset_Quantity_Op, Typ => Ledger_Type, A => 2, B => 3, C => 4, others => <>));
+      Formals : constant Binding_Array := ((Bytes_Type, 0), (Bytes_Type, 0));
+   begin
+      pragma Assert (Well_Formed (Nodes, Formals, 2, 5, Ledger_Type, Context => Spending));
+      pragma Assert (Well_Formed (Nodes, Formals, 2, 5, Ledger_Type, Context => Minting));
+      Nodes (5).A := 3;
+      pragma Assert (not Well_Formed (Nodes, Formals, 2, 5, Ledger_Type, Context => Spending));
+      Nodes (5).A := 2;
+      Nodes (5).B := 1;
+      pragma Assert (not Well_Formed (Nodes, Formals, 2, 5, Ledger_Type, Context => Spending));
+      Nodes (5).B := 3;
+      Nodes (5).C := 0;
+      pragma Assert (not Well_Formed (Nodes, Formals, 2, 5, Ledger_Type, Context => Spending));
+      Nodes (5).C := 5;
+      pragma Assert (not Well_Formed (Nodes, Formals, 2, 5, Ledger_Type, Context => Spending));
+      Nodes (5).C := 4;
+      Nodes (5).Typ := Int_Type;
+      pragma Assert (not Well_Formed (Nodes, Formals, 2, 5, Int_Type, Context => Spending));
+   end;
+   declare
       Entry_Code : Program;
    begin
       Entry_Code.Symbols.Append (Binding'(To_Unbounded_String ("key"), Bytes_Type, 0));

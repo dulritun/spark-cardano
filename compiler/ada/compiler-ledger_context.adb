@@ -37,6 +37,7 @@ package body Compiler.Ledger_Context is
          when Own_Reference_Op     => "ownReference",
          when Input_At_Op          => "inputAt",
          when Output_At_Op         => "outputAt",
+         when Asset_Quantity_Op    => "assetQuantity",
          when Mints_Exactly_Op     => "mintsExactly");
 
    ------------
@@ -293,15 +294,15 @@ package body Compiler.Ledger_Context is
       return "(lam seed " & Apply_List ("[(builtin unListData) inputData]", False_Term, Step) & ")";
    end Consumes_Search;
 
-   --  A lookup must return exactly one entry. Keep scanning after a match
-   --  so that a second matching input or ADA policy cannot hide in the tail.
-   --  Step is evaluated with item, cells, seen and selected in scope.
+   --  Keep scanning after a match so a duplicate cannot hide in the tail.
+   --  Step has item, cells, seen and selected in scope. A missing required
+   --  input or ADA policy fails. An absent native asset has quantity zero.
    -----------------
    -- Find_Unique --
    -----------------
-   function Find_Unique (Items, Step : String) return String is
+   function Find_Unique (Items, Step : String; Missing : String := "(error)") return String is
      (Bind ("scan", "(lam scan (lam cells (lam seen (lam selected " &
-        Branch ("[(force (builtin nullList)) cells]", Require ("seen", "selected"),
+        Branch ("[(force (builtin nullList)) cells]", Branch ("seen", "selected", Missing),
           Bind ("item", "[(force (builtin headList)) cells]", Step)) & "))))",
         "[scan scan " & Items & " " & False_Term & " (con unit ())]"));
 
@@ -313,8 +314,8 @@ package body Compiler.Ledger_Context is
    function Take_Item (Value : String) return String is
      (Branch ("seen", "(error)", "[scan scan " & Rest & " " & True_Term & " " & Value & "]"));
 
-   --  Internal ledger views contain two already evaluated fields. Selectors
-   --  receive the fields directly, so reusing a view never repeats a lookup.
+   --  Pair views pass two already evaluated fields to the selector.
+   --  Asset-aware outputs add a third field in Output_View.
    ---------------
    -- View_Pair --
    ---------------
@@ -383,9 +384,36 @@ package body Compiler.Ledger_Context is
    -----------------
    -- Output_View --
    -----------------
-   function Output_View return String is
-     (Constructor ("resolved", "0", (+"addressData", +"valueData", +"", +""),
-        Bind ("address", Address_View, Bind ("lovelace", Output_Balance, View_Pair ("address", "lovelace")))));
+   function Output_View (With_Assets : Boolean) return String is
+      --  Carry the original Value as a third field only for scripts that
+      --  inspect native assets. Existing two-field output scripts keep their bytes.
+      Fields : constant String := (if With_Assets then "(lam field [field address lovelace valueData])"
+                                   else View_Pair ("address", "lovelace"));
+   begin
+      return Constructor ("resolved", "0", (+"addressData", +"valueData", +"", +""),
+        Bind ("address", Address_View, Bind ("lovelace", Output_Balance, Fields)));
+   end Output_View;
+
+   --------------------
+   -- Asset_Quantity --
+   --------------------
+   function Asset_Quantity return String is
+      Value : constant String := "[output (lam address (lam lovelace (lam value value)))]";
+      Key   : constant String := "[" & Pair_First & " item]";
+      Item_Value : constant String := "[" & Pair_Second & " item]";
+      Amount : constant String := Bind ("quantity", "[(builtin unIData) " & Item_Value & "]",
+        Require ("[(builtin lessThanEqualsInteger) " & Zero & " quantity]", "quantity"));
+      Name_Step : constant String := Bind ("tokenName", "[(builtin unBData) " & Key & "]",
+        Require ("[(builtin lessThanEqualsInteger) [(builtin lengthOfByteString) tokenName] (con integer 32)]",
+          Branch ("[(builtin equalsByteString) tokenName name]", Take_Item (Amount), Skip_Item)));
+      Tokens : constant String := Find_Unique ("[(builtin unMapData) " & Item_Value & "]", Name_Step, Zero);
+      Policy_Step : constant String := Branch (Equal_Data (Key, "policyData"), Take_Item (Tokens), Skip_Item);
+   begin
+      return "(lam output (lam policy (lam name " &
+        Bind ("policyData", "[(builtin bData) " & Checked_Bytes ("policy", 28) & "]",
+          Require ("[(builtin lessThanEqualsInteger) [(builtin lengthOfByteString) name] (con integer 32)]",
+            Find_Unique ("[(builtin unMapData) " & Value & "]", Policy_Step, Zero))) & ")))";
+   end Asset_Quantity;
 
    ------------------
    -- Input_Lookup --
@@ -469,10 +497,12 @@ package body Compiler.Ledger_Context is
                      when Consumes_Op => Consumes_Search,
                      when Own_Reference_Op => "(delay " & Checked_Output_Reference ("ownRef") & ")",
                      when Input_At_Op =>
-                        Input_Lookup ((if Used (Output_At_Op) then "[decodeOutput resolved]" else Output_View)),
+                        Input_Lookup ((if Used (Output_At_Op) then "[decodeOutput resolved]"
+                                       else Output_View (Used (Asset_Quantity_Op)))),
                      when Output_At_Op =>
                         "(lam index [decodeOutput " &
                           Raw_Data.Indexed_Element ("[(builtin unListData) outputData]", "index") & "])",
+                     when Asset_Quantity_Op => Asset_Quantity,
                      when Mints_Exactly_Op     => Mint_Matches);
             begin
                Term := +Bind (Query_Name (Kind), Definition, To_String (Term));
@@ -482,7 +512,7 @@ package body Compiler.Ledger_Context is
       if Used (Output_At_Op) then
          Fields (3) := +"outputData";
          --  Input_At and Output_At can share the same TxOut decoder.
-         Term := +Bind ("decodeOutput", "(lam resolved " & Output_View & ")", To_String (Term));
+         Term := +Bind ("decodeOutput", "(lam resolved " & Output_View (Used (Asset_Quantity_Op)) & ")", To_String (Term));
       end if;
       if Used (Signed_By_Op) then
          Fields (9) := +"signerData";

@@ -861,6 +861,36 @@ package body Compiler.Frontend is
                          A => First, B => Second, C => Third, others => <>));
       end Read_Crypto;
 
+      -------------------------
+      -- Read_Asset_Quantity --
+      -------------------------
+      function Read_Asset_Quantity (Pos : Positive) return Positive is
+         Output, Policy, Name : Positive;
+      begin
+         if not Supports (P.Context, Asset_Quantity_Op) then
+            Fail (Pos, "asset quantity requires a spending or minting context");
+         end if;
+         Enter_Nesting (Pos);
+         Advance;
+         Expect ("(");
+         Output := Expression;
+         Require_Type (Output, Transaction_Output_Type, Pos);
+         Expect (",");
+         Policy := Expression;
+         Require_Type (Policy, Bytes_Type, Pos);
+         Expect (",");
+         Name := Expression;
+         Require_Type (Name, Bytes_Type, Pos);
+         if not Schema.Uses_Context_Bytes and then not Schema.Byte_Types.Is_Empty then
+            Fail (Pos, "asset quantity requires Cardano.Contexts.Bytes");
+         end if;
+         Schema.Uses_Context_Bytes := True;
+         Expect (")");
+         Depth := Depth - 1;
+         return Append ((Kind => Asset_Quantity_Op, Typ => Ledger_Type, A => Output,
+                         B => Policy, C => Name, others => <>));
+      end Read_Asset_Quantity;
+
       ------------------------
       -- Read_Context_Query --
       ------------------------
@@ -1274,7 +1304,9 @@ package body Compiler.Frontend is
             end if;
             return Read_Data (Pos);
          elsif not Qualified and then Qualified_Cardano ("transactions", With_Transactions) then
-            if Token in "consumes" | "input_at" | "output_at" | "own_reference" then
+            if Token = "asset_quantity" then
+               return Read_Asset_Quantity (Pos);
+            elsif Token in "consumes" | "input_at" | "output_at" | "own_reference" then
                return Read_Context_Query (Pos, Transaction_Query => True);
             end if;
             return Read_Field (Pos);

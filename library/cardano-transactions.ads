@@ -21,9 +21,12 @@ package Cardano.Transactions with SPARK_Mode is
       Payment_Hash : Contexts.Key_Hash;
    end record;
 
+   --  Native assets carried by an output. Query by policy and name with Asset_Quantity.
+   type Output_Assets is private;
    type Transaction_Output is record
       Address  : Payment_Address;
       Lovelace : Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer;
+      Assets   : Output_Assets;
    end record;
 
    type Transaction_Input is record
@@ -48,6 +51,12 @@ package Cardano.Transactions with SPARK_Mode is
      return Transaction_Output with Global => null;
    function Output_At (Ctx : Contexts.Minting_Context; Index : Integer)
      return Transaction_Output with Global => null;
+
+   --  Quantity of a native asset on this output, or zero when absent. Policy
+   --  contains 28 bytes and Name contains 0 to 32 bytes. A longer name,
+   --  ambiguous match or malformed selected quantity fails validation.
+   function Asset_Quantity (Output : Transaction_Output; Policy : Contexts.Key_Hash; Name : Contexts.Bytes)
+     return Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer with Global => null;
 
    --  True when the transaction spends this exact output as an ordinary input.
    function Consumes (Ctx : Contexts.Minting_Context; Ref : Output_Reference)
@@ -77,6 +86,9 @@ package Cardano.Transactions with SPARK_Mode is
    function From_Data (Context : Data.Value) return Transaction_Context;
 private
    pragma SPARK_Mode (Off);
+   type Output_Assets is record
+      Tokens : Contexts.Model.Tokens.Map;
+   end record;
    type Transaction_Context is record
       Tx_Info, Action, Purpose : Data.Value;
    end record;

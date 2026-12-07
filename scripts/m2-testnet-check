@@ -99,6 +99,9 @@ def main():
         payout = work / "Minimum_Payout.plutus"
         subprocess.run(["spc", "build", ROOT / "examples/transaction/transaction.gpr", "--entry", "Minimum_Payout",
                         "--target", "plutus-v3-spending", "-o", payout], check=True)
+        ticket = work / "Ticket_Payout.plutus"
+        subprocess.run(["spc", "build", ROOT / "examples/transaction/transaction.gpr", "--entry", "Ticket_Payout",
+                        "--target", "plutus-v3-spending", "-o", ticket], check=True)
         network = work / "network"
         magic = "42"
         subprocess.run([testnet, "create-env", "--num-pool-nodes", "1", "--testnet-magic", magic,
@@ -155,6 +158,8 @@ def main():
                                 minimum, address, wallet / "utxo.skey"], check=True, env=env)
                 subprocess.run([sys.executable, ROOT / "tests/m6/signed_minimum_payout.py", work / "minimum-payout",
                                 payout, address, wallet / "utxo.skey"], check=True, env=env)
+                subprocess.run([sys.executable, ROOT / "tests/m6/signed_ticket_payout.py", work / "ticket-payout",
+                                ticket, address, wallet / "utxo.skey"], check=True, env=env)
             finally:
                 stop_node(process)
 
