@@ -1,0 +1,326 @@
+{
+  "profileSha256": "5f40a34dc4b3f1cf5a156cc63a5a126719dd509cf144e6d5d6d3aa9e3969cdce",
+  "eraHistorySha256": "737240464c5a780b5c4b6b92775e178f0cca06afd281d38c05f060c97ef0c35a",
+  "maxTxExecutionUnits": {
+    "memory": 14000000,
+    "steps": 10000000000
+  },
+  "artifacts": {
+    "spark": {
+      "scriptHash": "7d432f68b3588e65275ebcd5f0ffab7e0fa081b826045f9301937ddf",
+      "envelopeCborHexBytes": 2004
+    },
+    "aiken": {
+      "scriptHash": "c0c1c1cd44d6106347a5078c0826c131e136c354f302631c31527c6d",
+      "envelopeCborHexBytes": 995
+    }
+  },
+  "measurements": [
+    {
+      "dimension": "baseline",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 1,
+        "native_assets": 0,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 268112,
+        "steps": 81536901
+      },
+      "aiken": {
+        "memory": 172227,
+        "steps": 64338212
+      }
+    },
+    {
+      "dimension": "funding_inputs",
+      "shape": {
+        "funding_inputs": 2,
+        "change_outputs": 1,
+        "native_assets": 0,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 308199,
+        "steps": 94652633
+      },
+      "aiken": {
+        "memory": 205534,
+        "steps": 76323797
+      }
+    },
+    {
+      "dimension": "funding_inputs",
+      "shape": {
+        "funding_inputs": 4,
+        "change_outputs": 1,
+        "native_assets": 0,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 388373,
+        "steps": 120884097
+      },
+      "aiken": {
+        "memory": 272148,
+        "steps": 100294967
+      }
+    },
+    {
+      "dimension": "funding_inputs",
+      "shape": {
+        "funding_inputs": 8,
+        "change_outputs": 1,
+        "native_assets": 0,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 548721,
+        "steps": 173347025
+      },
+      "aiken": {
+        "memory": 405376,
+        "steps": 148237307
+      }
+    },
+    {
+      "dimension": "funding_inputs",
+      "shape": {
+        "funding_inputs": 16,
+        "change_outputs": 1,
+        "native_assets": 0,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 869417,
+        "steps": 278272881
+      },
+      "aiken": {
+        "memory": 671832,
+        "steps": 244121987
+      }
+    },
+    {
+      "dimension": "change_outputs",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 2,
+        "native_assets": 0,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 281135,
+        "steps": 86544313
+      },
+      "aiken": {
+        "memory": 183140,
+        "steps": 69250759
+      }
+    },
+    {
+      "dimension": "change_outputs",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 4,
+        "native_assets": 0,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 307181,
+        "steps": 96559137
+      },
+      "aiken": {
+        "memory": 204966,
+        "steps": 79075853
+      }
+    },
+    {
+      "dimension": "change_outputs",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 8,
+        "native_assets": 0,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 359273,
+        "steps": 116588785
+      },
+      "aiken": {
+        "memory": 248618,
+        "steps": 98726041
+      }
+    },
+    {
+      "dimension": "change_outputs",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 16,
+        "native_assets": 0,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 463457,
+        "steps": 156648081
+      },
+      "aiken": {
+        "memory": 335922,
+        "steps": 138026417
+      }
+    },
+    {
+      "dimension": "native_assets",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 1,
+        "native_assets": 1,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 268112,
+        "steps": 82137039
+      },
+      "aiken": {
+        "memory": 172227,
+        "steps": 64938350
+      }
+    },
+    {
+      "dimension": "native_assets",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 1,
+        "native_assets": 4,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 268112,
+        "steps": 83937453
+      },
+      "aiken": {
+        "memory": 172227,
+        "steps": 66738764
+      }
+    },
+    {
+      "dimension": "native_assets",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 1,
+        "native_assets": 8,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 268112,
+        "steps": 86338005
+      },
+      "aiken": {
+        "memory": 172227,
+        "steps": 69139316
+      }
+    },
+    {
+      "dimension": "native_assets",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 1,
+        "native_assets": 16,
+        "required_signers": 1
+      },
+      "spark": {
+        "memory": 268112,
+        "steps": 91139109
+      },
+      "aiken": {
+        "memory": 172227,
+        "steps": 73940420
+      }
+    },
+    {
+      "dimension": "required_signers",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 1,
+        "native_assets": 0,
+        "required_signers": 2
+      },
+      "spark": {
+        "memory": 274555,
+        "steps": 83136519
+      },
+      "aiken": {
+        "memory": 175125,
+        "steps": 66276448
+      }
+    },
+    {
+      "dimension": "required_signers",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 1,
+        "native_assets": 0,
+        "required_signers": 4
+      },
+      "spark": {
+        "memory": 287441,
+        "steps": 86335755
+      },
+      "aiken": {
+        "memory": 180921,
+        "steps": 70152920
+      }
+    },
+    {
+      "dimension": "required_signers",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 1,
+        "native_assets": 0,
+        "required_signers": 8
+      },
+      "spark": {
+        "memory": 313213,
+        "steps": 92734227
+      },
+      "aiken": {
+        "memory": 192513,
+        "steps": 77905864
+      }
+    },
+    {
+      "dimension": "required_signers",
+      "shape": {
+        "funding_inputs": 1,
+        "change_outputs": 1,
+        "native_assets": 0,
+        "required_signers": 16
+      },
+      "spark": {
+        "memory": 364757,
+        "steps": 105531171
+      },
+      "aiken": {
+        "memory": 215697,
+        "steps": 93411752
+      }
+    },
+    {
+      "dimension": "combined",
+      "shape": {
+        "funding_inputs": 16,
+        "change_outputs": 16,
+        "native_assets": 16,
+        "required_signers": 16
+      },
+      "spark": {
+        "memory": 1161407,
+        "steps": 386980539
+      },
+      "aiken": {
+        "memory": 878997,
+        "steps": 356485940
+      }
+    }
+  ]
+}

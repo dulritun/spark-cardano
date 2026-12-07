@@ -123,13 +123,17 @@ def compare(spark, aiken, work):
             "maxTxExecutionUnits": limits, "artifacts": artifacts, "measurements": measurements}
 
 
-def check_baseline(report):
+def check_baseline(report, *, input_scan=False):
     tables = ROOT / "docs/benchmarks"
+    if input_scan and report != json.loads((tables / "escrow-input-scan.json").read_bytes()):
+        raise ValueError("measured escrow sweep differs from the published input-scan result")
     with (tables / "scripts.csv").open(newline="") as stream:
         escrow = next(row for row in csv.DictReader(stream) if row["suite"] == "native-escrow")
     if set(report["artifacts"]) != {"spark", "aiken"}:
         raise ValueError("baseline requires SPARK and Aiken escrows")
     for lang, artifact in report["artifacts"].items():
+        if input_scan and lang == "spark":
+            continue  # The candidate hash and size are bound by its own report.
         if (escrow[lang + "_hash"] != artifact["scriptHash"] or
                 int(escrow[lang + "_bytes"]) != artifact["envelopeCborHexBytes"]):
             raise ValueError(f"{lang} escrow differs from the frozen artifact")
@@ -143,7 +147,11 @@ def check_baseline(report):
             raise ValueError("escrow scaling fixture differs")
         for lang in report["artifacts"]:
             for key, actual in measured[lang].items():
-                if int(saved[lang + "_" + key]) != actual:
+                original = int(saved[lang + "_" + key])
+                if input_scan and lang == "spark":
+                    if actual >= original:
+                        raise ValueError(f"SPARK {key} did not improve for {measured['shape']}")
+                elif original != actual:
                     raise ValueError(f"{lang} {key} differs for {measured['shape']}")
 
 
@@ -152,12 +160,15 @@ def main():
     parser.add_argument("spark", type=Path, help="SPARK for Cardano escrow envelope")
     parser.add_argument("aiken", nargs="?", type=Path, default=ROOT / "tests/m9/fixtures/aiken-escrow.plutus",
                         help="Aiken escrow envelope (default: the frozen public reference)")
-    parser.add_argument("--check-baseline", action="store_true", help="check the published hashes, sizes and costs")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--check-baseline", action="store_true", help="reproduce the historical M9 measurements")
+    checks.add_argument("--check-input-scan", action="store_true",
+                        help="reproduce the optimized sweep and check its savings against M9")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="spc-escrow-costs-") as scratch:
         report = compare(options.spark, options.aiken, Path(scratch))
-        if options.check_baseline:
-            check_baseline(report)
+        if options.check_baseline or options.check_input_scan:
+            check_baseline(report, input_scan=options.check_input_scan)
         print(json.dumps(report, indent=2))
 
 

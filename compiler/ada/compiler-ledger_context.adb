@@ -123,13 +123,53 @@ package body Compiler.Ledger_Context is
         " [(force (builtin mkCons)) " & Empty_1 & " " & Nil & "]]]";
    end Enterprise_Address;
 
+   ------------------
+   -- Input_Fields --
+   ------------------
+   function Input_Fields
+     (Names : Field_Names; Trailing : Natural; Continuation : String) return String
+   is
+      --  Names lists one or more leading fields. From the last named field,
+      --  take its tail and skip each trailing field to check the exact arity.
+      --  Share a tail only when both its head and its tail will be read.
+      Suffix : Unbounded_String := +"xs";
+      Term   : Unbounded_String;
+   begin
+      for I in 1 .. Trailing + 1 loop
+         Suffix := +("[inputTail " & To_String (Suffix) & "]");
+      end loop;
+      Term := +Require ("[inputNull " & To_String (Suffix) & "]", Continuation);
+      for I in reverse Names'Range loop
+         if I < Names'Last then
+            Term := +Bind ("xs", "[inputTail xs]", To_String (Term));
+         end if;
+         Term := +Bind (To_String (Names (I)), "[inputHead xs]", To_String (Term));
+      end loop;
+      return To_String (Term);
+   end Input_Fields;
+
+   -----------------------
+   -- Input_Constructor --
+   -----------------------
+   function Input_Constructor
+     (Value : String; Names : Field_Names; Trailing : Natural; Continuation : String)
+      return String is
+     (Bind ("xs", "[inputFields0 " & Value & "]", Input_Fields (Names, Trailing, Continuation)));
+
+   --------------------
+   -- Has_Hash_Width --
+   --------------------
+   function Has_Hash_Width (Value : String; Bytes : Positive) return String is
+     ("[(builtin equalsInteger) [(builtin lengthOfByteString) [(builtin unBData) " &
+      Value & "]] (con integer" & Bytes'Image & ")]");
+
    ---------------------
    -- Reference_Check --
    ---------------------
    function Reference_Check return String is
-     ("(lam ref " & Constructor ("ref", "0", (+"txid", +"indexData"),
-        Bind ("txHash", Checked_Bytes ("[(builtin unBData) txid]", 32),
-              "[(builtin lessThanEqualsInteger) " & Zero & " [(builtin unIData) indexData]]")) & ")");
+     ("(lam ref " & Input_Constructor ("ref", (+"txid", +"indexData"), 0,
+        Require (Has_Hash_Width ("txid", 32),
+                 "[(builtin lessThanEqualsInteger) " & Zero & " [(builtin unIData) indexData]]")) & ")");
 
    --------------------
    -- Credential_Tag --
@@ -139,22 +179,44 @@ package body Compiler.Ledger_Context is
         ("[(builtin equalsInteger) tag " & Zero & "]", True_Term,
          "[(builtin equalsInteger) tag " & One & "]");
       Kind : constant String := Bind ("pair", "[(builtin unConstrData) credential]",
-        Bind ("tag", "[(force (force (builtin fstPair))) pair]",
-          Require (Check_Kind, Bind ("xs", "[(force (force (builtin sndPair))) pair]",
-            Bind_Fields ((1 => +"hashData"),
-              Bind ("paymentHash", Checked_Bytes ("[(builtin unBData) hashData]", 28), "tag"))))));
+        Bind ("tag", "[inputTagOf pair]",
+          Require (Check_Kind, Bind ("xs", "[inputFieldsOf pair]",
+            Input_Fields ((1 => +"hashData"), 0,
+              Require (Has_Hash_Width ("hashData", 28), "tag"))))));
    begin
-      return "(lam address " & Constructor ("address", "0", (+"credential", +""), Kind) & ")";
+      return "(lam address " & Input_Constructor ("address", (1 => +"credential"), 1, Kind) & ")";
    end Credential_Tag;
 
    ----------------
    -- With_Input --
    ----------------
-   function With_Input (Continuation : String) return String is
-     (Constructor ("item", "0", (+"inputRef", +"resolved"),
-        Require ("[validRef inputRef]", Constructor ("resolved", "0",
-          (+"inputAddress", +"inputValue", +"", +""),
-          Bind ("inputTag", "[paymentTag inputAddress]", Continuation)))));
+   function With_Input (Need_Value : Boolean; Continuation : String) return String is
+      Fields : constant Field_Names :=
+        (if Need_Value then (+"inputAddress", +"inputValue") else (1 => +"inputAddress"));
+   begin
+      return Input_Constructor ("item", (+"inputRef", +"resolved"), 0,
+        Require ("[validRef inputRef]", Input_Constructor ("resolved", Fields, 4 - Fields'Length,
+          Bind ("inputTag", "[paymentTag inputAddress]", Continuation))));
+   end With_Input;
+
+   ---------------------------
+   -- With_Input_Primitives --
+   ---------------------------
+   function With_Input_Primitives (Continuation : String) return String is
+      --  UPLC evaluates each binding once per query, outside both input
+      --  walkers. Every fixed-tag input constructor uses the same tag zero.
+      Fields_0 : constant String := "(lam data " &
+        Bind ("pair", "[(builtin unConstrData) data]",
+              Require ("[(builtin equalsInteger) [inputTagOf pair] " & Zero & "]",
+                       "[inputFieldsOf pair]")) & ")";
+   begin
+      return Bind ("inputHead", "(force (builtin headList))",
+        Bind ("inputTail", "(force (builtin tailList))",
+          Bind ("inputNull", "(force (builtin nullList))",
+            Bind ("inputTagOf", "(force (force (builtin fstPair)))",
+              Bind ("inputFieldsOf", "(force (force (builtin sndPair)))",
+                Bind ("inputFields0", Fields_0, Continuation))))));
+   end With_Input_Primitives;
 
    -------------------------
    -- Continuation_Search --
@@ -198,14 +260,14 @@ package body Compiler.Ledger_Context is
       --  inputs are absent from inputData. A second script input, a missing
       --  own reference or a duplicate own reference yields Boolean False.
       Remaining_Keys : constant String := With_Input
-        (Branch (Is_Own, False_Term, Both (Is_Key, Next)));
+        (Need_Value => False, Continuation => Branch (Is_Own, False_Term, Both (Is_Key, Next)));
       Matched : constant String := Both (Is_Script, Both ("[otherKeys " & Rest & "]", Match_Payout));
       Find_Own : constant String := With_Input
-        (Branch (Is_Own, Matched, Both (Is_Key, Next)));
-      Scan : constant String := Bind
+        (Need_Value => True, Continuation => Branch (Is_Own, Matched, Both (Is_Key, Next)));
+      Scan : constant String := With_Input_Primitives (Bind
         ("validRef", Reference_Check, Bind ("paymentTag", Credential_Tag,
          Bind ("otherKeys", "(lam remaining " & Apply_List ("remaining", True_Term, Remaining_Keys) & ")",
-          Require ("[validRef ownRef]", Apply_List ("[(builtin unListData) inputData]", False_Term, Find_Own)))));
+          Require ("[validRef ownRef]", Apply_List ("[(builtin unListData) inputData]", False_Term, Find_Own))))));
    begin
       if Continuing then
          return "(lam nextDatum " & Scan & ")";

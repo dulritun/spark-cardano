@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-from context_check import (BUYER, DEADLINE, EXAMPLE, NOTHING, OWN, SCRIPT,
+from context_check import (BUYER, DEADLINE, EXAMPLE, NOTHING, OTHER, OWN, SCRIPT,
                            SELLER, Spend, apply_constants, bound, constr, context,
                            context_fields, output, run)
 
@@ -69,6 +69,48 @@ def wire_cases():
     yield "unprojected fee", with_field(3, "List []"), True
 
 
+def negated_payout_cases():
+    for mode in ("single", "script-before", "script-after", "missing", "duplicate", "key-own"):
+        yield mode, context(Spend(inputs=mode)), mode != "single"
+
+    own = constr(0, OWN, output(1, SCRIPT, NOTHING, 10_000_000, 1))
+    other_script = constr(0, OTHER, output(1, SCRIPT, NOTHING, 4_000_000, 0))
+    address = constr(0, constr(0, BUYER), NOTHING)
+    value = "Map [(B #, Map [(B #, I 4000000)])]"
+    resolved = constr(0, address, value, constr(0), NOTHING)
+
+    def with_inputs(*inputs):
+        fields, action, spending = context_fields(Spend())
+        fields[0] = f"List [{', '.join(inputs)}]"
+        return constr(0, constr(0, *fields), action, constr(1, *spending))
+
+    def funding_at(destination):
+        return constr(0, OTHER, constr(0, destination, value, constr(0), NOTHING))
+
+    # The two traversals must reject malformed fields even when negated.
+    # None denotes a CEK error, distinguishable from either Boolean result.
+    malformed = {
+        "extra input field": constr(0, OTHER, resolved, NOTHING),
+        "wrong reference tag": constr(0, constr(1, "B #" + "07" * 32, "I 1"), resolved),
+        "short transaction id": constr(0, constr(0, "B #07", "I 1"), resolved),
+        "negative output index": constr(0, constr(0, "B #" + "07" * 32, "I -1"), resolved),
+        "short resolved output": constr(0, OTHER, constr(0, address, value, constr(0))),
+        "long resolved output": constr(0, OTHER, constr(0, address, value, constr(0), NOTHING, NOTHING)),
+        "missing stake field": funding_at(constr(0, constr(0, BUYER))),
+        "unknown credential tag": funding_at(constr(0, constr(2, BUYER), NOTHING)),
+        "extra credential field": funding_at(constr(0, constr(0, BUYER, BUYER), NOTHING)),
+        "short credential hash": funding_at(constr(0, constr(0, "B #01"), NOTHING)),
+    }
+    for name, invalid in malformed.items():
+        yield f"{name} before own", with_inputs(invalid, own), None
+        yield f"{name} after own", with_inputs(own, invalid), None
+
+    # Once another script rules out payout, an unread invalid suffix cannot
+    # turn the query's Boolean False into a decoding error.
+    yield "short circuit before own", with_inputs(other_script, "I 0", own), True
+    yield "short circuit after own", with_inputs(own, other_script, "I 0"), True
+
+
 def check(work):
     raw = work / "spending.uplc"
     envelope = run(work, "spc", "build", EXAMPLE / "escrow.gpr", "--entry", "Escrow",
@@ -97,11 +139,15 @@ def check(work):
         encoding="ascii")
     predicate = work / "unpaid.uplc"
     run(work, "spc", source, "-o", predicate)
-    for mode, expected in [("single", False), ("script-before", True), ("script-after", True)]:
+    for name, ledger_context, expected in negated_payout_cases():
         result = apply_constants(work, predicate, "bytestring #" + "02" * 28, "integer 0",
-                                 f"data ({context(Spend(inputs=mode))})")
-        if result.returncode or result.stdout.strip() != f"(con bool {expected})":
-            raise RuntimeError(f"{mode}: unexpected negated payout result {result}")
+                                 f"data ({ledger_context})")
+        if expected is None:
+            ok = result.returncode == 1 and "The machine terminated because of an error" in result.stderr
+        else:
+            ok = result.returncode == 0 and result.stdout.strip() == f"(con bool {expected})"
+        if not ok:
+            raise RuntimeError(f"{name}: unexpected negated payout result {result}")
         count += 1
     print(f"{count} serialized spending context and raw Boolean query cases passed.")
 

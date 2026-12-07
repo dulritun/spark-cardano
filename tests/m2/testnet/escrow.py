@@ -14,6 +14,7 @@ from spend import cli, query_utxos, sign, tx_id, wait_for_output
 DEPOSIT = 10_000_000
 COLLATERAL = 5_000_000
 FEE_INPUT = 4_000_000
+FUNDING_INPUTS = 4
 FEE = 1_000_000
 
 
@@ -36,22 +37,27 @@ def check_action(directory, validator, fee_address, fee_key, buyer, seller, acti
     datum_path.write_text(json.dumps(datum))
     funding = next((ref for ref, utxo in query_utxos("--address", fee_address).items()
                     if set(utxo["value"]) == {"lovelace"}
-                    and utxo["value"]["lovelace"] > DEPOSIT + COLLATERAL + FEE_INPUT + FEE), None)
+                    and utxo["value"]["lovelace"] > DEPOSIT + COLLATERAL + FUNDING_INPUTS * FEE_INPUT + FEE), None)
     if funding is None:
         raise RuntimeError("fee payer needs a funded ADA-only input for the escrow test")
     body = directory / "lock.body"
     cli("conway", "transaction", "build", "--tx-in", funding, "--tx-out", f"{script_address}+{DEPOSIT}",
         "--tx-out-inline-datum-file", datum_path, "--tx-out", f"{fee_address}+{COLLATERAL}",
-        "--tx-out", f"{fee_address}+{FEE_INPUT}", "--change-address", fee_address, "--out-file", body)
+        *(["--tx-out", f"{fee_address}+{FEE_INPUT}"] * FUNDING_INPUTS),
+        "--change-address", fee_address, "--out-file", body)
     signed = sign(body, fee_key)
     lock_id = tx_id(signed)
     cli("conway", "transaction", "submit", "--tx-file", signed)
-    locked, collateral, fee_input = (f"{lock_id}#{index}" for index in range(3))
+    locked, collateral = f"{lock_id}#0", f"{lock_id}#1"
+    funding_refs = [f"{lock_id}#{i + 2}" for i in range(FUNDING_INPUTS)]
+    funding_args = [arg for ref in funding_refs for arg in ("--tx-in", ref)]
+    all_inputs = ["--tx-in", locked, "--tx-in", collateral, *funding_args]
     lock = wait_for_output(locked)
     if (lock["address"], lock["inlineDatum"], lock["value"]) != (script_address, datum, {"lovelace": DEPOSIT}):
         raise RuntimeError("escrow lock did not confirm as specified")
-    original = query_utxos("--tx-in", locked, "--tx-in", collateral, "--tx-in", fee_input)
-    for ref, amount in [(collateral, COLLATERAL), (fee_input, FEE_INPUT)]:
+    original = query_utxos(*all_inputs)
+    for ref in [collateral, *funding_refs]:
+        amount = COLLATERAL if ref == collateral else FEE_INPUT
         if original[ref]["address"] != fee_address or original[ref]["value"] != {"lovelace": amount}:
             raise RuntimeError("unexpected escrow funding or collateral")
     protocol = directory / "protocol.json"
@@ -70,9 +76,9 @@ def check_action(directory, validator, fee_address, fee_key, buyer, seller, acti
         cli("conway", "transaction", "build-raw", "--script-valid", "--tx-in", locked,
             "--tx-in-script-file", validator, "--tx-in-inline-datum-present",
             "--tx-in-redeemer-value", str(action), "--tx-in-execution-units", "(1000000000,3000000)",
-            "--tx-in", fee_input, "--tx-in-collateral", collateral, *required_args, *bounds,
+            *funding_args, "--tx-in-collateral", collateral, *required_args, *bounds,
             "--tx-out", f"{payout_to['address']}+{amount}",
-            "--tx-out", f"{fee_address}+{DEPOSIT + FEE_INPUT - amount - FEE}", "--fee", str(FEE),
+            "--tx-out", f"{fee_address}+{DEPOSIT + FUNDING_INPUTS * FEE_INPUT - amount - FEE}", "--fee", str(FEE),
             "--protocol-params-file", protocol, "--out-file", body)
         signed = body.with_suffix(".signed")
         keys = ["--signing-key-file", witness["key"]] if witness else []
@@ -87,7 +93,7 @@ def check_action(directory, validator, fee_address, fee_key, buyer, seller, acti
         if (not result.returncode or any(token not in diagnostic for token in expected)
                 or "overspending" in diagnostic.lower()):
             raise RuntimeError(f"expected {expected} for {label}: {diagnostic}")
-        if query_utxos("--tx-in", locked, "--tx-in", collateral, "--tx-in", fee_input) != original:
+        if query_utxos(*all_inputs) != original:
             raise RuntimeError(f"rejected {label} spend changed an input or collateral")
         print(f"Escrow action {action} rejected {label} and preserved all inputs", flush=True)
 
@@ -102,8 +108,9 @@ def check_action(directory, validator, fee_address, fee_key, buyer, seller, acti
     payout = wait_for_output(spend_id + "#0")
     if payout["address"] != recipient["address"] or payout["value"] != {"lovelace": DEPOSIT}:
         raise RuntimeError("escrow payout differs from full agreed value or recipient")
-    if query_utxos("--tx-in", locked, "--tx-in", fee_input, "--tx-in", collateral) != {collateral: original[collateral]}:
-        raise RuntimeError("confirmed spend must consume both ordinary inputs and preserve collateral")
+    if query_utxos(*all_inputs) != {collateral: original[collateral]}:
+        raise RuntimeError("confirmed spend must consume every ordinary input and preserve collateral")
+    print(f"Escrow action {action} consumed {len(funding_refs)} key funding inputs", flush=True)
     print(f"Confirmed native escrow action {action} consumed {locked} and paid {spend_id}#0", flush=True)
 
 

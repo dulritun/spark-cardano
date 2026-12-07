@@ -8,7 +8,7 @@ Use the pinned toolchain and the CLI setup from the repository README. Run the f
 
 ```sh
 alr -n exec -- sh -c 'scripts/prove-escrow --negative-controls \
-  --expect-script-hash f49291467f5b7c79cb5816fd08a70069335cbfc07ea770449fcc9570 \
+  --expect-script-hash 7d432f68b3588e65275ebcd5f0ffab7e0fa081b826045f9301937ddf \
   > escrow-assurance.json'
 ```
 
@@ -16,7 +16,9 @@ The receipt lists the SHA-256 digests of the selected source, compiler, checker 
 
 The receipt also records GNATprove options, tool-reported versions and SHA-256 digests of the named executable files and bundled cvc5. Version strings are self-reported. The digests identify particular binaries for comparison with trusted copies. Binary hashes can differ across platforms. The receipt's scope excludes dynamically loaded libraries, transitive toolchain dependencies and the host operating system.
 
-The Cardano script hash is BLAKE2b-224 of the V3 language byte `03` followed by the ledger-serialized script bytes. The previously tested M5 escrow is 2,146 serialized bytes. Its envelope SHA-256 is `888e6cd9508b4cf66a2387548772226d49386f83aa93ba712717fe85e27f3a23`.
+The Cardano script hash is BLAKE2b-224 of the V3 language byte `03` followed by the ledger-serialized script bytes. The escrow built with the optimized input decoder has the script hash in the command above, 2,004 serialized bytes, and envelope SHA-256 `c4d5930e41318cc2488ab7835868d5421f2eaccf31734fe5e1a8ec014db0b980`.
+
+The original M5 escrow has script hash `f49291467f5b7c79cb5816fd08a70069335cbfc07ea770449fcc9570`, 2,146 serialized bytes, and envelope SHA-256 `888e6cd9508b4cf66a2387548772226d49386f83aa93ba712717fe85e27f3a23`. To reproduce its assurance receipt, use commit `21228cd88aceb9537d1f9e7ad48848af0cadde31` with that script hash. [Original escrow assurance](https://github.com/dulritun/spark-cardano/blob/21228cd88aceb9537d1f9e7ad48848af0cadde31/docs/escrow-assurance.md)
 
 ## Claims and assumptions
 
