@@ -463,6 +463,8 @@ alr -n exec -- python3 tests/m6/counter_ledger.py
 alr -n exec -- python3 tests/m6/crypto_ledger.py
 ```
 
+For native Ada programs, `Cardano.Crypto.Verify_ML_DSA_44 (Key, Message, Signature)` verifies pure ML-DSA-44 with an empty context. Pass a 1,312-byte raw public key and a 2,420-byte detached signature. The Plutus target rejects this call. The [M11 measurements and test instructions](docs/post-quantum-readiness.md) describe the current execution budget limit.
+
 ## Compare validator costs
 
 The frozen Conway portfolio pairs SPARK for Cardano and Aiken decisions and execution units. It also measures how escrow costs change as funding inputs, change outputs, native assets and required signers grow. [Portfolio, measurements and rerun commands](docs/benchmarks/README.md)

@@ -837,6 +837,8 @@ package body Compiler.Frontend is
             Kind := Blake2b_224_Op;
          elsif Token = "blake2b_256" then
             Kind := Blake2b_256_Op;
+         elsif Token = "verify_ml_dsa_44" then
+            Fail (Current.First, "ML-DSA-44 verification is native only");
          elsif Token = "verify_ed25519" then
             Kind := Verify_Ed25519_Op;
          else

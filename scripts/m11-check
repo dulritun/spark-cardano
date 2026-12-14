@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# File: m11-check
+# Abstract: Run the native ML-DSA-44 comparisons and compiler rejection test.
+
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build/m11
+(
+    cd build/m11
+    for unit in check_encoding check_shake check_verify; do
+        gnatmake -q -gnat2022 -gnata -gnato -O2 -fstack-usage -I../../library \
+            "../../tests/m11/$unit.adb"
+    done
+)
+build/m11/check_encoding
+python3 tests/m11/check_shake.py
+python3 tests/m11/check_verify.py
+if scripts/spc tests/m11/native_only.adb --target plutus-v3-spending \
+    -o build/m11/native_only.plutus 2>build/m11/diagnostic.log; then
+    echo 'Unexpectedly compiled native ML-DSA-44' >&2
+    exit 1
+fi
+grep -Fx 'tests/m11/native_only.adb:15:26: ML-DSA-44 verification is native only' build/m11/diagnostic.log
