@@ -78,6 +78,11 @@ Bind both public keys to the locked policy. Require **both** detached signatures
 
 Test release and refund on distinct locks. Reject each signature alone, substituted keys, altered terms and replay against another input. Compare the policy with an independent Aiken implementation using the same [offline ledger cases](ledger-testing.md). Bind the independent review and measurements to the script hash. Require a full spend within the target limits on a [disposable local network](../README.md#run-a-signed-lock-and-spend-on-a-local-cardano-network), then on Preview with the same compiled script. Keep this stage open if either network cannot run the complete spend.
 
-## Optional Plutus builtin
+## CIP-0206 tracking
 
-[CIP-0206](https://cips.cardano.org/cip/CIP-0206) proposes `verifyMlDsaSignature`. Enable this path only for a protocol version that supplies the builtin. Validate lengths before wrapping the raw key and signature in the specified versioned envelopes. Check the proposal's encoding and rejection vectors, including the distinction between malformed envelopes that fail evaluation and invalid signatures that return `False`. Rerun the native comparisons and transaction measurements before enabling this backend for users.
+**13 December 2026 — Proposed.** Keep native ML-DSA-44 as the reference implementation. Pause work on the raw UPLC backend after the measured budget failure. The [CIP-0206 activation criteria](https://cips.cardano.org/cip/CIP-0206#path-to-active) require a hard fork and cost model parameters.
+
+- [ ] Resume M11.3 when a released Plutus evaluator supports `verifyMlDsaSignature` with a calibrated cost model. Record the evaluator release, language version, protocol version and cost model digest.
+- [ ] Validate raw lengths before constructing versioned envelopes. Run the CIP vectors and all 86 native comparison cases. Record malformed-envelope evaluation errors separately from Boolean rejections.
+- [ ] Measure a complete spend under the target network limits. Record the script hash, transaction size and remaining CPU and memory. Keep the native-only compiler diagnostic for unsupported targets.
+- [ ] Resume M11.4 when the verification spend fits. Measure the full hybrid escrow again, then confirm signed local spends before testing the same script on Preview after network activation.
