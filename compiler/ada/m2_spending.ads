@@ -11,4 +11,7 @@ package M2_Spending is
    --  record, byte string or integer. The redeemer may also be an enumeration
    --  encoded as its zero-based declaration position in integer Data.
    function Render (P : Compiler.IR.Program) return String;
+   --  Apply a five-byte-array predicate to the authenticated keys, canonical
+   --  spending message and two signatures in a Hydra release.
+   function Hydra_Release (P : Compiler.IR.Program) return String;
 end M2_Spending;

@@ -62,4 +62,38 @@ package body M2_Spending is
          return "(program 1.1.0 (lam context " & Context & "))";
       end;
    end Render;
+
+   -------------------
+   -- Hydra_Release --
+   -------------------
+   function Hydra_Release (P : Compiler.IR.Program) return String is
+      use Compiler.IR;
+      Term : Unbounded_String;
+      Message : constant String :=
+        "[(builtin appendByteString) (con bytestring #48513100) " &
+        "[(builtin appendByteString) [(builtin serialiseData) " &
+        Checked_Output_Reference ("own") & "] [(builtin serialiseData) outputs]]]";
+   begin
+      if P.Context /= No_Context or else P.Result_Type /= Bool_Type
+        or else P.Parameters /= 5 or else P.Datum_Fields /= 0 or else not P.Layout.Is_Empty
+        or else (for some I in 1 .. 5 => P.Symbols (I).Typ /= Bytes_Type)
+      then
+         raise Constraint_Error with "Hydra release requires five byte arrays and a Boolean result";
+      end if;
+      Term := +Require
+        ("[" & Compiler.Lowering.Render_Term (P) & " ed pk " & Message &
+           " [(builtin unBData) classical] [(builtin unBData) quantum]]", "(con unit ())");
+      Term := +Require ("[(builtin equalsByteString) [(builtin sha2_256) pk] [(builtin unBData) digest]]",
+                        To_String (Term));
+      Term := +Bind ("pk", Checked_Bytes ("[(builtin unBData) publicKey]", 1312), To_String (Term));
+      Term := +Bind ("ed", Checked_Bytes ("[(builtin unBData) signer]", 32), To_String (Term));
+      Term := +Bind ("xs", "[(builtin unListData) redeemer]",
+                      Bind_Fields ((+"publicKey", +"quantum", +"classical"), To_String (Term)));
+      Term := +Constructor ("datum", "0", (+"signer", +"digest"), To_String (Term));
+      Term := +Constructor ("option", "0", (1 => +"datum"), To_String (Term));
+      Term := +Constructor ("purpose", "1", (+"own", +"option"), To_String (Term));
+      Term := +Constructor ("info", "0", (3 => +"outputs", 1 .. 2 | 4 .. 16 => +""), To_String (Term));
+      return "(program 1.1.0 (lam context " &
+        Constructor ("context", "0", (+"info", +"redeemer", +"purpose"), To_String (Term)) & "))";
+   end Hydra_Release;
 end M2_Spending;

@@ -31,6 +31,8 @@ procedure Spark_Cardano_Ada is
      ("--plutus-v3-" & Ada.Characters.Handling.To_Lower (Kind'Image));
    Parameters : Compiler.Policy_Wrappers.Parameter_Vectors.Vector;
    Form       : Compiler.Policy_Wrappers.Parameter_Form := Compiler.Policy_Wrappers.Inline_Bytes;
+   type Profile is (Standard_Target, Hydra, Hydra_Release, Hydra_UPLC);
+   Mode : Profile := Standard_Target;
    Blueprint  : Boolean := False;
    Metadata   : aliased Unbounded_String;
    use type Compiler.Policy_Wrappers.Parameter_Form;
@@ -85,7 +87,14 @@ begin
       I : Positive := 2;
    begin
       while I <= Ada.Command_Line.Argument_Count loop
-         if not Blueprint and then Target = No_Context and then
+         if not Blueprint and then Target = No_Context and then Mode = Standard_Target
+           and then Ada.Command_Line.Argument (I) in "--hydra" | "--hydra-release" | "--hydra-uplc"
+         then
+            Target := Spending;
+            Mode := (if Ada.Command_Line.Argument (I) = "--hydra" then Hydra
+                     elsif Ada.Command_Line.Argument (I) = "--hydra-release" then Hydra_Release
+                     else Hydra_UPLC);
+         elsif not Blueprint and then Target = No_Context and then
            (for some Kind in Spending .. Multi => Ada.Command_Line.Argument (I) = Target_Name (Kind))
          then
             for Kind in Spending .. Multi loop
@@ -144,7 +153,8 @@ begin
          (if Length (Spec_Path) = 0 then "" else Unit_Name (To_String (Spec_Path), ".ads")),
          (if Blueprint then Metadata'Access else null),
          (if Length (Generic_Path) = 0 then "" else Read_Source (To_String (Generic_Path))),
-         (if Length (Generic_Path) = 0 then "" else Unit_Name (To_String (Generic_Path), ".ads")));
+         (if Length (Generic_Path) = 0 then "" else Unit_Name (To_String (Generic_Path), ".ads")),
+         Hydra => Mode /= Standard_Target);
       if not Compiler.IR.Valid (Unit) then
          Fail ("internal error: compiler generated invalid typed IR");
          return;
@@ -163,7 +173,11 @@ begin
                   Compiler.Policy_Wrappers.Render
                     (Unit, Target, Parameters, (if Blueprint then Compiler.Policy_Wrappers.Plutus_Data else Form),
                      Allow_Unapplied => Blueprint),
-               when Spending   => M2_Spending.Render (Unit),
+               when Spending =>
+                  (case Mode is
+                      when Hydra_UPLC => "(program 1.1.0 " & Compiler.Lowering.Render_Term (Unit) & ")",
+                      when Hydra_Release => M2_Spending.Hydra_Release (Unit),
+                      when others => M2_Spending.Render (Unit)),
                when No_Context => Compiler.Lowering.Render (Unit));
       begin
          if Blueprint then

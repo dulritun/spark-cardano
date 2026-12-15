@@ -127,7 +127,7 @@ package body Compiler.Frontend is
    ----------------
    procedure Parse_Unit
      (Source, Unit_Name : String; Is_Spec : Boolean;
-      Schema : in out Package_Schema; P : out Program; Instance_Of : String := "")
+      Schema : in out Package_Schema; P : out Program; Instance_Of : String := ""; Hydra : Boolean := False)
    is
       Cursor : Positive := 1;
       Current : Span := (1, 1);
@@ -837,6 +837,11 @@ package body Compiler.Frontend is
             Kind := Blake2b_224_Op;
          elsif Token = "blake2b_256" then
             Kind := Blake2b_256_Op;
+         elsif Token = "verify_ml_dsa_44" then
+            if not Hydra then
+               Fail (Current.First, "ML-DSA-44 requires a Hydra target");
+            end if;
+            Kind := Verify_ML_DSA_44_Op;
          elsif Token = "verify_ed25519" then
             Kind := Verify_Ed25519_Op;
          else
@@ -847,7 +852,7 @@ package body Compiler.Frontend is
          Expect ("(");
          First := Expression;
          Require_Type (First, Bytes_Type, Pos);
-         if Kind = Verify_Ed25519_Op then
+         if Kind in Verify_Ed25519_Op | Verify_ML_DSA_44_Op then
             Expect (",");
             Second := Expression;
             Require_Type (Second, Bytes_Type, Pos);
@@ -857,7 +862,7 @@ package body Compiler.Frontend is
          end if;
          Expect (")");
          Depth := Depth - 1;
-         return Append ((Kind => Kind, Typ => (if Kind = Verify_Ed25519_Op then Bool_Type else Bytes_Type),
+         return Append ((Kind => Kind, Typ => (if Kind in Verify_Ed25519_Op | Verify_ML_DSA_44_Op then Bool_Type else Bytes_Type),
                          A => First, B => Second, C => Third, others => <>));
       end Read_Crypto;
 
@@ -2418,7 +2423,7 @@ package body Compiler.Frontend is
      (Source, Unit_Name : String; P : out Program;
       Spec_Source : String := ""; Spec_Unit : String := "";
       Wire_Schema : access Unbounded_String := null;
-      Generic_Source : String := ""; Generic_Unit : String := "")
+      Generic_Source : String := ""; Generic_Unit : String := ""; Hydra : Boolean := False)
    is
       Schema : Package_Schema;
    begin
@@ -2426,13 +2431,13 @@ package body Compiler.Frontend is
          if Spec_Unit = "" then
             raise Source_Error with "a generic template requires a package instance";
          end if;
-         Parse_Unit (Spec_Source, Spec_Unit, True, Schema, P, Instance_Of => Generic_Unit);
-         Parse_Unit (Generic_Source, Generic_Unit, True, Schema, P);
+         Parse_Unit (Spec_Source, Spec_Unit, True, Schema, P, Instance_Of => Generic_Unit, Hydra => Hydra);
+         Parse_Unit (Generic_Source, Generic_Unit, True, Schema, P, Hydra => Hydra);
          Schema.Package_Name := To_Unbounded_String (Spec_Unit);
       elsif Spec_Unit /= "" then
-         Parse_Unit (Spec_Source, Spec_Unit, True, Schema, P);
+         Parse_Unit (Spec_Source, Spec_Unit, True, Schema, P, Hydra => Hydra);
       end if;
-      Parse_Unit (Source, Unit_Name, False, Schema, P);
+      Parse_Unit (Source, Unit_Name, False, Schema, P, Hydra => Hydra);
       P.Helpers := Schema.Helpers;
       if Wire_Schema /= null and then P.Parameters > 0 then
          Wire_Schema.all := Wire_Metadata (Schema, P);

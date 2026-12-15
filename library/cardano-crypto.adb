@@ -1,10 +1,11 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Cardano.Crypto (body)
---  Abstract: Uses libsodium for native execution of the matching Plutus
---    hash and detached signature verification operations.
+--  Abstract: Uses libsodium for hashes and Ed25519, and delegates native
+--    ML-DSA-44 verification to the scalar SPARK implementation.
 
 with Interfaces.C;
 with System;
+with Cardano.ML_DSA_44;
 
 package body Cardano.Crypto with SPARK_Mode => Off is
    pragma Linker_Options ("-lsodium");
@@ -63,6 +64,12 @@ package body Cardano.Crypto with SPARK_Mode => Off is
    function Verify_Ed25519 (Key, Message, Signature : Bytes) return Boolean is
      (Key'Length = 32 and then Signature'Length = 64 and then
       Verify (Signature'Address, Message'Address, C.unsigned_long_long (Message'Length), Key'Address) = 0);
+
+   ----------------------
+   -- Verify_ML_DSA_44 --
+   ----------------------
+   function Verify_ML_DSA_44 (Key, Message, Signature : Bytes) return Boolean is
+     (Cardano.ML_DSA_44.Verify_ML_DSA_44 (Key, Message, Signature));
 begin
    if Init < 0 then
       raise Program_Error with "libsodium initialization failed";
