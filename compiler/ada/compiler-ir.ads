@@ -16,7 +16,7 @@ package Compiler.IR is
       And_Then_Op, Or_Else_Op, Eq_Op, Ne_Op, Lt_Op, Le_Op, Gt_Op, Ge_Op,
       If_Op, Bytes_Length_Op, Ref_Id_Op, Ref_Index_Op, Input_Reference_Op, Input_Resolved_Op,
       Output_Address_Op, Output_Lovelace_Op, Address_Is_Script_Op, Address_Payment_Hash_Op,
-      SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Seq_Op, Helper_Call, Fold_Integers_Op, Fold_Range_Op, Raw_Field_Op,
+      SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Verify_ML_DSA_44_Op, Seq_Op, Helper_Call, Fold_Integers_Op, Fold_Range_Op, Raw_Field_Op,
       Integer_Data_Op, Bytes_Data_Op, As_Integer_Op, As_Bytes_Op, Kind_Op, Tag_Op, Count_Op,
       Sum_Integers_Op, Element_Op, Map_Key_Op, Map_Value_Op, Has_Key_Op, Lookup_Op, Contains_Op, Quantity_Op,
       Empty_List_Op, Empty_Map_Op, Prepend_Op, Prepend_Entry_Op, Make_Constructor_Op,

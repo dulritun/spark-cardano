@@ -463,7 +463,7 @@ alr -n exec -- python3 tests/m6/counter_ledger.py
 alr -n exec -- python3 tests/m6/crypto_ledger.py
 ```
 
-For native Ada programs, `Cardano.Crypto.Verify_ML_DSA_44 (Key, Message, Signature)` verifies pure ML-DSA-44 with an empty context. Pass a 1,312-byte raw public key and a 2,420-byte detached signature. The Plutus target rejects this call. The [M11 measurements and test instructions](docs/post-quantum-readiness.md) describe the current execution budget limit.
+For native Ada programs, `Cardano.Crypto.Verify_ML_DSA_44 (Key, Message, Signature)` verifies pure ML-DSA-44 with an empty context. Pass a 1,312-byte raw public key and a 2,420-byte detached signature. Layer 1 targets reject this call. The experimental [Hydra targets](docs/hydra.md) compile it for Heads with larger execution budgets. The [M11 measurements and test instructions](docs/post-quantum-readiness.md) describe the current execution budget limit.
 
 ## Compare validator costs
 

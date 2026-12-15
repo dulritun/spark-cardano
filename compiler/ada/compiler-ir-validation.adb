@@ -272,7 +272,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
                      return False;
                   end if;
                   Scope (I) := Natural'Max (Scope (N.A), Scope (N.B));
-               when Verify_Ed25519_Op | Asset_Quantity_Op =>
+               when Verify_Ed25519_Op | Verify_ML_DSA_44_Op | Asset_Quantity_Op =>
                   if N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C not in 1 .. I - 1
                     or else (if N.Kind = Asset_Quantity_Op then Nodes (N.A).Typ /= Transaction_Output_Type
                              else N.Typ /= Bool_Type or else Nodes (N.A).Typ /= Bytes_Type)

@@ -21,4 +21,4 @@ if scripts/spc tests/m11/native_only.adb --target plutus-v3-spending \
     echo 'Unexpectedly compiled native ML-DSA-44' >&2
     exit 1
 fi
-grep -Fx 'tests/m11/native_only.adb:15:26: ML-DSA-44 verification is native only' build/m11/diagnostic.log
+grep -Fx 'tests/m11/native_only.adb:15:26: ML-DSA-44 requires a Hydra target' build/m11/diagnostic.log

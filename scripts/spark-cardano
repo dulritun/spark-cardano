@@ -138,6 +138,8 @@ def compile_source(unit_filename, source, backend, target, snapshots=(), paramet
             )
             if compiled.returncode:
                 raise ValueError(compiled.stderr.strip() or "Ada compiler failed")
+            if target == "hydra-uplc":
+                return compiled.stdout
             if target == "cip57":
                 from blueprint import contract_blueprint
                 metadata, _, program = compiled.stdout.partition("\n")
@@ -246,8 +248,8 @@ def main():
     cli.add_argument("-o", "--output", type=Path, help="output file (default: stdout)")
     cli.add_argument("--backend", choices=("ada", "python"), default="ada",
                      help="compiler implementation (default: ada)")
-    cli.add_argument("--target", choices=("uplc", "plutus-v3-spending", *POLICY_TARGETS, "cip57"), default="uplc",
-                     help="textual UPLC, a Plutus V3 script envelope, or a CIP-57 contract blueprint")
+    cli.add_argument("--target", choices=("uplc", "hydra", "hydra-release", "hydra-uplc", "plutus-v3-spending", *POLICY_TARGETS, "cip57"), default="uplc",
+                     help="Hydra spending, hybrid release, textual UPLC, a Plutus V3 script envelope, or a CIP-57 contract blueprint")
     cli.add_argument("--contract-version", help="contract version for the CIP-57 preamble (default: 0.0.0)")
     # All parameter kinds share one destination so mixed arguments retain Ada formal order.
     for flag, metavar, help_text in (

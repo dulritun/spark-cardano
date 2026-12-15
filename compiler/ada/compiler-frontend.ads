@@ -27,5 +27,5 @@ package Compiler.Frontend is
      (Source, Unit_Name : String; P : out Compiler.IR.Program;
       Spec_Source : String := ""; Spec_Unit : String := "";
       Wire_Schema : access Ada.Strings.Unbounded.Unbounded_String := null;
-      Generic_Source : String := ""; Generic_Unit : String := "");
+      Generic_Source : String := ""; Generic_Unit : String := ""; Hydra : Boolean := False);
 end Compiler.Frontend;

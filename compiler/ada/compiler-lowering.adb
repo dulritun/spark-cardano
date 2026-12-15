@@ -7,6 +7,7 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
 with Compiler.Composite_Data;
+with Compiler.ML_DSA;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
 with Compiler.Raw_Data;
 with Compiler.Ledger_Context;
@@ -292,6 +293,14 @@ package body Compiler.Lowering is
             when SHA2_256_Op => Unary ("[(builtin sha2_256) ", N.A, "]");
             when Blake2b_224_Op => Unary ("[(builtin blake2b_224) ", N.A, "]");
             when Blake2b_256_Op => Unary ("[(builtin blake2b_256) ", N.A, "]");
+            when Verify_ML_DSA_44_Op =>
+               Put ("[" & Compiler.ML_DSA.Verifier & " ");
+               Push ("]");
+               Push (N.C);
+               Push (" ");
+               Push (N.B);
+               Push (" ");
+               Push (N.A);
             when Verify_Ed25519_Op =>
                --  Evaluate every Ada actual once before the length guards. A
                --  malformed key or signature has a total Boolean result.

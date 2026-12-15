@@ -1,6 +1,6 @@
 # M11 · Post-quantum readiness
 
-**Status — native verification implemented.** The experimental spending probe exceeds the pinned Conway transaction budget. Hybrid escrow remains blocked on a feasible on-chain verifier.
+**Status — native verification implemented.** The experimental spending probe exceeds the pinned Conway transaction budget. Layer 1 hybrid escrow remains blocked on a feasible verifier. [M13](hydra.md) adds an experimental Hydra release path.
 
 This milestone covers detached signatures in application logic. Cardano's transaction witnesses and [required signers](../README.md#use-hashes-and-detached-signatures) retain their existing roles. Key generation, signing and key custody are outside this plan.
 
@@ -54,7 +54,7 @@ On Apple Silicon, GNAT 16.1.0 with `-O2 -gnata -gnato -fstack-usage` measured a 
 
 ## M11.3 · Compare a Plutus V3 verifier
 
-The compiler reports a source-located native-only diagnostic. The feasibility probe uses an independently compiled [improve.blue baseline](https://github.com/Ryun1/improve.blue/tree/92dd78a8cef3687788ae4f7ab76dc2436046521e/challenges/plutus-ml-dsa-44/baseline) as an experimental reference. It has 9,824 Flat bytes. The scripts check the input digest. With the challenge's `uplc-judge`, the repository's pinned `uplc` and the `scripts/m2-setup-oracle` tools on PATH, set `BASELINE` to the baseline's `program.flat.hex` and run after exporting the native cases
+Layer 1 targets report a source-located diagnostic. The feasibility probe uses an independently compiled [improve.blue baseline](https://github.com/Ryun1/improve.blue/tree/92dd78a8cef3687788ae4f7ab76dc2436046521e/challenges/plutus-ml-dsa-44/baseline) as an experimental reference. It has 9,824 Flat bytes. The scripts check the input digest. With the challenge's `uplc-judge`, the repository's pinned `uplc` and the `scripts/m2-setup-oracle` tools on PATH, set `BASELINE` to the baseline's `program.flat.hex` and run after exporting the native cases
 
 ```sh
 python3 tests/m11/compare_uplc.py "$BASELINE"
@@ -80,9 +80,9 @@ Test release and refund on distinct locks. Reject each signature alone, substitu
 
 ## CIP-0206 tracking
 
-**13 December 2026 — Proposed.** Keep native ML-DSA-44 as the reference implementation. Pause work on the raw UPLC backend after the measured budget failure. The [CIP-0206 activation criteria](https://cips.cardano.org/cip/CIP-0206#path-to-active) require a hard fork and cost model parameters.
+**13 December 2026 — Proposed.** Keep native ML-DSA-44 as the reference implementation. Keep the raw UPLC verifier restricted to Hydra after the measured Layer 1 budget failure. The [CIP-0206 activation criteria](https://cips.cardano.org/cip/CIP-0206#path-to-active) require a hard fork and cost model parameters.
 
 - [ ] Resume M11.3 when a released Plutus evaluator supports `verifyMlDsaSignature` with a calibrated cost model. Record the evaluator release, language version, protocol version and cost model digest.
 - [ ] Validate raw lengths before constructing versioned envelopes. Run the CIP vectors and all 86 native comparison cases. Record malformed-envelope evaluation errors separately from Boolean rejections.
-- [ ] Measure a complete spend under the target network limits. Record the script hash, transaction size and remaining CPU and memory. Keep the native-only compiler diagnostic for unsupported targets.
+- [ ] Measure a complete spend under the target network limits. Record the script hash, transaction size and remaining CPU and memory. Keep the compiler diagnostic for unsupported targets.
 - [ ] Resume M11.4 when the verification spend fits. Measure the full hybrid escrow again, then confirm signed local spends before testing the same script on Preview after network activation.

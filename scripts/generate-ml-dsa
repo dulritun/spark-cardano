@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# File: generate-ml-dsa
+# Abstract: Generate a closed UPLC implementation of the SPARK ML-DSA-44
+# verifier. Only the resulting constant is needed by the Ada compiler.
+
+import re
+from pathlib import Path
+
+# Small prefix notation for strict applications, sequential bindings, lazy
+# branches and tail loops. No source text from the compiled contract enters it.
+builtins = dict(zip(
+    "+ - * / % = < cat at cut len same int enc xor and inv rot cons zeros".split(),
+    ("addInteger subtractInteger multiplyInteger divideInteger modInteger equalsInteger "
+     "lessThanInteger appendByteString indexByteString sliceByteString lengthOfByteString "
+     "equalsByteString byteStringToInteger integerToByteString xorByteString andByteString "
+     "complementByteString rotateByteString consByteString replicateByte").split()))
+
+
+def render(t):
+    if isinstance(t, str):
+        if t in builtins:
+            return "(builtin " + builtins[t] + ")"
+        if t.startswith("#"):
+            return "(con bytestring " + t + ")"
+        if t in ("True", "False"):
+            return "(con bool " + t + ")"
+        if t.lstrip("-").isdigit():
+            return "(con integer " + t + ")"
+        return t
+    op, *args = t
+    if op == "fn":
+        value = render(args.pop())
+        for name in reversed(args):
+            value = f"(lam {name} {value})"
+        return value
+    if op == "let":
+        result = args.pop()
+        while args:
+            value = args.pop()
+            result = [["fn", args.pop(), result], value]
+        return render(result)
+    if op == "loop":
+        # (loop f i init ... body) binds the recursion as (f f next ...).
+        name, *pairs, body = args
+        return render(["let", name, ["fn", name, *pairs[::2], body], [name, name, *pairs[1::2]]])
+    if op == "if":
+        test, yes, no = map(render, args)
+        return f"(force [(force (builtin ifThenElse)) {test} (delay {yes}) (delay {no})])"
+    if op == "all":
+        return render(["if", args[0], ["all", *args[1:]], "False"]) if len(args)>1 else render(args[0])
+    return "[" + " ".join(map(render, t)) + "]"
+
+
+def parse(tokens):
+    token = next(tokens)
+    if token != "(":
+        return token
+    result = []
+    while (item := parse(tokens)) != ")":
+        result.append(item)
+    return result
+
+
+# Unroll the lane permutation only. Lanes are stored in little-endian order.
+def permutation():
+    shake = Path("library/cardano-shake.adb").read_text()
+    rc = "".join(bytes.fromhex(x)[::-1].hex() for x in re.findall(r"16#([0-9A-F]{16})#", shake))
+    assert len(rc) == 384
+    rotations = [int(x) for x in re.findall(r"\d+", shake.split("Rotation :",1)[1].split(":=")[1].split(";")[0])]
+    assert len(rotations)==25
+    bindings = []
+    for i in range(25):
+        bindings.append(f"a{i} (cut {8*i} 8 state)")
+    for x in range(5):
+        parity = f"a{x}"
+        for i in range(x+5,25,5):
+            parity = f"(mix {parity} a{i})"
+        bindings.append(f"p{x} {parity}")
+    for x in range(5):
+        bindings.append(f"d{x} (mix p{(x+4)%5} (rotate p{(x+1)%5} 1))")
+        for y in range(5):
+            b = y+5*((2*x+3*y)%5)
+            bindings.append(f"b{b} (rotate (mix a{x+5*y} d{x}) {rotations[x*5+y]})")
+    result = "#"
+    for i in reversed(range(25)):
+        j = 5*(i//5)
+        lane = f"(mix b{i} (and False (inv b{j+(i+1)%5}) b{j+(i+2)%5}))"
+        if i == 0:
+            lane = f"(mix {lane} (cut offset 8 #{rc}))"
+        result = f"(cat {lane} {result})"
+    return "(let " + " ".join(bindings) + " " + result + ")"
+
+
+# Roots are in bit-reversed order, matching Cardano.ML_DSA_44.Roots.
+roots = b"".join(pow(1753, int(f"{i:08b}"[::-1],2), 8380417).to_bytes(3,"little") for i in range(256))
+# The sponge pads with SHAKE domain 0x1f. Each transform stage packs
+# coefficients as three little-endian bytes. Inverse stages run in reverse
+# order and finish with multiplication by 256^-1 mod Q.
+#
+# The first two loops under "all" reject noncanonical hints and oversized
+# responses before the polynomial work. The challenge uses 39 signed draws.
+# Each row computes inverse NTT(A*z - c*t*2^13), applies the hint and
+# packs 256 six-bit high parts. The final hash binds the key and message.
+source = """
+(fn key msg sig
+(all (= (len key) 1312) (= (len sig) 2420)
+(let
+ mix (fn a b (xor False a b))
+ reverseLane (fn lane (enc True 8 (int False lane)))
+ rotate (fn lane bits (reverseLane (rot (reverseLane lane) bits)))
+ permute (fn initial
+   (loop round offset 0 state initial
+     (if (= offset 192) state (round round (+ offset 8) PERMUTATION))))
+ absorb (fn rate input
+   (loop absorbBlock rest input st (zeros 200 0)
+     (if (< (len rest) rate)
+       (let n (- rate (len rest))
+            pad (if (= n 1) #9f (cat #1f (cat (zeros (- n 2) 0) #80)))
+            (permute (xor True st (cat rest pad))))
+       (absorbBlock absorbBlock (cut rate (len rest) rest)
+         (permute (xor True st (cut 0 rate rest)))))))
+ hash (fn input (cut 0 64 (absorb 136 input)))
+ read (fn buf pos (int False (cut (* pos 3) 3 buf)))
+ pack (fn n (enc False 3 (% n 8380417)))
+ table (fn size item (loop fill i 0 acc #
+   (if (= i size) acc (fill fill (+ i 1) (cat acc (item i))))))
+ transform (fn poly inverse
+   (loop stage width (if inverse 1 128) current poly
+     (if (if inverse (= width 256) (= width 0))
+       (if inverse (table 256 (fn i (pack (* 8347681 (read current i))))) current)
+       (let blocks (/ 128 width)
+            next (table blocks (fn block
+              (let root (if inverse (- (- (* 2 blocks) 1) block) (+ blocks block))
+                   zeta (read ROOTS root)
+                   start (* (* block 2) width)
+                   (loop butterfly j 0 lo # hi #
+                     (if (= j width) (cat lo hi)
+                       (let l (read current (+ start j))
+                            r (read current (+ (+ start j) width))
+                            t (if inverse r (* zeta r))
+                            (butterfly butterfly (+ j 1)
+                              (cat lo (pack (+ l t)))
+                              (cat hi (pack (if inverse (* zeta (- r l)) (- l t)))))))))))
+            (stage stage (if inverse (* 2 width) (/ width 2)) next)))))
+ unpack (fn buf bits index
+   (let pos (* bits index)
+        (/ (int False (cut (/ pos 8) 3 buf)) (at #01041040 (/ (% pos 8) 2)))))
+ response (fn i (- 131072 (% (unpack (cut 32 2304 sig) 18 i) 262144)))
+ limit (fn row (if (< row 0) 0 (at sig (+ 2416 row))))
+ hint (fn pos (at sig (+ 2336 pos)))
+ (all
+   (loop valid row 0
+     (if (= row 4)
+       (same (cut (+ 2336 (limit 3)) (- 80 (limit 3)) sig) (zeros (- 80 (limit 3)) 0))
+       (let a (limit (- row 1)) b (limit row)
+         (all (< b 81) (< a (+ b 1))
+           (loop ordered j (+ a 1)
+             (if (< j b) (all (< (hint (- j 1)) (hint j)) (ordered ordered (+ j 1))) True))
+           (valid valid (+ row 1))))))
+   (loop check i 0
+     (if (= i 1024) True
+       (let z (response i) (all (< -130994 z) (< z 130994) (check check (+ i 1))))))
+   (let
+     seed (cut 0 32 sig)
+     stream (absorb 136 seed)
+     challenge (loop draw i 217 signs (int False (cut 0 8 stream)) buf stream pos 8 c (zeros 768 0)
+       (if (= i 256) (transform c False)
+         (if (= pos 136) (draw draw i signs (permute buf) 0 c)
+           (let j (at buf pos)
+             (if (< i j) (draw draw i signs buf (+ pos 1) c)
+               (let replace (fn a n v (cat (cut 0 (* n 3) a)
+                       (cat (pack v) (cut (* (+ n 1) 3) 768 a))))
+                    (draw draw (+ i 1) (/ signs 2) buf (+ pos 1)
+                      (replace (replace c i (read c j)) j (if (= (% signs 2) 0) 1 -1)))))))))
+     zvec (table 4 (fn col (transform (table 256 (fn i
+       (pack (response (+ (* col 256) i))))) False)))
+     rows (table 4 (fn row
+       (let
+        t (transform (table 256 (fn i (pack (* 8192 (% (unpack (cut 32 1280 key) 10 (+ (* row 256) i)) 1024))))) False)
+        initial (table 256 (fn i (pack (- 0 (* (read t i) (read challenge i))))))
+        sum (loop add col 0 acc initial
+          (if (= col 4) (transform acc True)
+            (let state (absorb 168 (cat (cut 0 32 key) (cons col (cons row #))))
+                 next (loop sample i 0 buf state pos 0 out #
+                   (if (= i 256) out
+                     (if (= pos 56) (sample sample i (permute buf) 0 out)
+                       (let v (% (read buf pos) 8388608)
+                         (if (< v 8380417)
+                           (sample sample (+ i 1) buf (+ pos 1)
+                             (cat out (pack (+ (read acc i) (* v (read zvec (+ (* col 256) i)))))))
+                           (sample sample i buf (+ pos 1) out))))))
+                 (add add (+ col 1) next))))
+        (loop compress i 0 h (limit (- row 1)) acc 0
+          (if (= i 256) (enc False 192 acc)
+            (let v (read sum i)
+                 high (/ (+ v 95231) 190464)
+                 used (all (< h (limit row)) (= (hint h) i))
+                 low (- (- v (* high 190464)) (if (= high 44) 1 0))
+                 w (% (if used (+ high (if (< 0 low) 1 -1)) high) 44)
+                 shift (at #01041040 (% (- 4 (% i 4)) 4))
+                 (compress compress (+ i 1) (if used (+ h 1) h)
+                   (+ acc (* w (int False (cat (zeros (/ (* i 6) 8) 0) (cons shift #))))))))))))
+     mu (hash (cat (hash key) (cat #0000 msg)))
+     (same seed (cut 0 32 (hash (cat mu rows)))))))))
+"""
+source = source.replace("PERMUTATION", permutation()).replace("ROOTS", "#" + roots.hex())
+tokens = iter(re.findall(r"[()]|[^()\s]+", source))
+term = render(parse(tokens))
+assert next(tokens, None) is None
+
+print("""--  SPDX-License-Identifier: Apache-2.0
+--  Unit: Compiler.ML_DSA (spec)
+--  Abstract: Closed UPLC verifier generated by scripts/generate-ml-dsa.
+--    Regenerate after changing the lowering or the SPARK SHAKE tables.
+
+package Compiler.ML_DSA is
+   Verifier : constant String :=""")
+print(" &\n".join('     "' + term[i:i+100] + '"' for i in range(0,len(term),100)) + ";")
+print("end Compiler.ML_DSA;")
