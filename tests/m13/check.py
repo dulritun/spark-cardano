@@ -48,3 +48,5 @@ for case in cases:
     if result.splitlines()[0] != f"(con bool {want})":
         raise ValueError((case["id"],want,result[:120]))
 print("All 86 serialized UPLC decisions match native SPARK")
+
+subprocess.run([sys.executable, "tests/m13/release_check.py"],check=True)
