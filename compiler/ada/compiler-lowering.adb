@@ -139,6 +139,7 @@ package body Compiler.Lowering is
       Parameter_Prefix : Unbounded_String;
       Queries : Ledger_Context.Query_Set := (others => False);
       Stack  : Piece_Vectors.Vector;
+      With_Stake : constant Boolean := (for some N of P.Nodes => N.Kind = Address_Has_Stake_Op);
       With_Assets : constant Boolean := (for some N of P.Nodes => N.Kind = Asset_Quantity_Op);
       Needs_Check : constant Boolean :=
         (for some N of P.Nodes =>
@@ -262,12 +263,16 @@ package body Compiler.Lowering is
                      Unary ("[(builtin unIData) " & Head & "[(force (builtin tailList)) " & Fields, N.A, "]]]]]");
                   end if;
                end;
+            when Address_Has_Stake_Op =>
+               Unary ("[", N.A, " (lam first (lam second (lam stake stake)))]");
             when Input_Reference_Op | Output_Address_Op | Address_Is_Script_Op =>
-               Unary ("[", N.A, (if N.Kind = Output_Address_Op and then With_Assets
+               Unary ("[", N.A, (if (N.Kind = Output_Address_Op and then With_Assets)
+                                   or else (N.Kind = Address_Is_Script_Op and then With_Stake)
                                  then " (lam first (lam second (lam assets first)))]"
                                  else " (lam first (lam second first))]"));
             when Input_Resolved_Op | Output_Lovelace_Op | Address_Payment_Hash_Op =>
-               Unary ("[", N.A, (if N.Kind = Output_Lovelace_Op and then With_Assets
+               Unary ("[", N.A, (if (N.Kind = Output_Lovelace_Op and then With_Assets)
+                                   or else (N.Kind = Address_Payment_Hash_Op and then With_Stake)
                                  then " (lam first (lam second (lam assets second)))]"
                                  else " (lam first (lam second second))]"));
             when Raw_Field_Op =>
@@ -448,7 +453,7 @@ package body Compiler.Lowering is
       end if;
       for I in reverse 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
          if P.Context /= No_Context and then I = P.Parameters then
-            Output := Parameter_Prefix & Ledger_Context.With_Formal (P.Context, Queries, To_String (Output));
+            Output := Parameter_Prefix & Ledger_Context.With_Formal (P.Context, Queries, To_String (Output), With_Stake);
          end if;
          Put (")");
          if I <= P.Parameters and then P.Symbols (I).Typ = Enum_Type then

@@ -31,7 +31,8 @@ package body Cardano.Transactions with SPARK_Mode => Off is
          raise Constraint_Error with "transaction output contains negative lovelace";
       end if;
       return (Address  => (Is_Script    => Item.Destination.Credential = Contexts.Model.Script,
-                           Payment_Hash => Item.Destination.Hash),
+                           Payment_Hash => Item.Destination.Hash,
+                           Has_Stake_Reference => not Item.Destination.Enterprise),
               Lovelace => Item.Value.Lovelace,
               Assets   => (Tokens => Item.Value.Assets));
    end Output_View;

@@ -7,6 +7,7 @@ with Ada.Numerics.Big_Numbers.Big_Integers; use Ada.Numerics.Big_Numbers.Big_Int
 with Cardano.Contexts;
 with Cardano.Transactions;
 with Minimum_Payout;
+with Enterprise_Payout;
 
 -------------------------
 -- Native_Typed_Output --
@@ -98,6 +99,11 @@ begin
       pragma Assert (not Minimum_Payout (Payee, 2, Spending));
       pragma Assert (Minimum_Payout (Payee, 3, Spending));
       pragma Assert (Minimum_Payout (Payee, 4, Spending));
+      pragma Assert (Payout.Address.Has_Stake_Reference);
+      pragma Assert (not Enterprise_Payout (Payee, 3, Spending));
+      pragma Assert (Enterprise_Payout (Payee, 4, Spending));
+      pragma Assert (not T.Output_At (Minting, 4).Address.Has_Stake_Reference);
+      pragma Assert (not T.Input_At (Spending, T.Own_Reference (Spending)).Resolved.Address.Has_Stake_Reference);
       pragma Assert (Payout = T.Output_At (Minting, 3));
       pragma Assert (not Payout.Address.Is_Script and then Payout.Address.Payment_Hash = Payee);
       pragma Assert (Payout.Lovelace = 5_000_000 and then T.Output_At (Minting, 4).Lovelace = 2 ** 80);

@@ -116,6 +116,44 @@ end Matching_Payout;
         evaluate_wire(work, wire, ledger(outputs, index, datum="I 0"), expected)
 
 
+def check_stake_reference(work):
+    from typed_input_wire import ledger as inputs, output as resolved
+
+    source = ROOT / "examples/transaction/enterprise_payout.adb"
+    wire = decode(work, run(work, ROOT / "scripts/spc", source, "--target", "plutus-v3-spending").stdout)
+    key = constr(0, constr(0, constr(0, SELLER)))
+    script = constr(0, constr(0, constr(1, SELLER)))
+    pointer = constr(0, constr(1, "I 1", "I 0", "I 2"))
+    malformed = [constr(0, constr(0, constr(0, "B #01"))),
+                 constr(0, constr(1, "I -1", "I 0", "I 2")), constr(2)]
+    for item, expected in [
+        (payout(), True), (payout(credential=1), False), (payout(key=SELLER), False),
+        (payout(4_999_999), False), *[(payout(stake=s), False) for s in [key, script, pointer, *malformed]],
+    ]:
+        evaluate_wire(work, wire, ledger(wire_list(item), 0), expected)
+
+    # Positive tests for both producers. A malformed stake must fail before projection.
+    for mint in (False, True):
+        entry = work / "has_stake.adb"
+        formals = ("R : Integer; Ctx : Cardano.Contexts.Minting_Context" if mint else
+                   "D, R : Integer; Ctx : Cardano.Contexts.Spending_Context")
+        selected = ("Cardano.Transactions.Output_At (Ctx, R)" if mint else
+                    "Cardano.Transactions.Input_At (Ctx, Cardano.Transactions.Own_Reference (Ctx)).Resolved")
+        entry.write_text(f"""with Cardano.Contexts; with Cardano.Transactions;
+function Has_Stake ({formals}) return Boolean is
+begin
+   return {selected}.Address.Has_Stake_Reference;
+end Has_Stake;
+""")
+        target = "plutus-v3-minting" if mint else "plutus-v3-spending"
+        wire = decode(work, run(work, ROOT / "scripts/spc", entry, "--target", target).stdout)
+        for stake in [NOTHING, key, script, pointer, *malformed]:
+            addr = constr(0, constr(0, BUYER), stake)
+            ctx = (ledger(wire_list(payout(stake=stake)), 0, minting=True) if mint else
+                   inputs([constr(0, OWN, resolved(addr))]))
+            evaluate_wire(work, wire, ctx, stake in (key, script, pointer))
+
+
 def check_minting(work):
     # A minting author can inspect a selected output or short-circuit the lookup.
     source = work / "mint_payout.adb"
@@ -146,5 +184,6 @@ if __name__ == "__main__":
         run(work, work / native.stem)
         check_spending(work)
         check_minting(work)
+        check_stake_reference(work)
         check_input_and_output(work)
     print("Native, raw UPLC and serialized typed output checks passed.")

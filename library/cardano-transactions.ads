@@ -15,10 +15,12 @@ package Cardano.Transactions with SPARK_Mode is
       Index          : Natural range 0 .. 65_535;
    end record;
 
-   --  Payment credential of the resolved address. Stake credentials are not projected.
+   --  Payment credential and staking reference presence for an input or output.
    type Payment_Address is record
       Is_Script    : Boolean;
       Payment_Hash : Contexts.Key_Hash;
+      --  True for a staking key, staking script or pointer. False for enterprise addresses.
+      Has_Stake_Reference : Boolean;
    end record;
 
    --  Native assets carried by an output. Query by policy and name with Asset_Quantity.

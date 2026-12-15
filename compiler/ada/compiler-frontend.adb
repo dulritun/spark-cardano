@@ -48,7 +48,8 @@ package body Compiler.Frontend is
          when Ref_Id_Op => "transaction_id", when Ref_Index_Op => "index",
          when Input_Reference_Op => "reference", when Input_Resolved_Op => "resolved",
          when Output_Address_Op => "address", when Output_Lovelace_Op => "lovelace",
-         when Address_Is_Script_Op => "is_script", when Address_Payment_Hash_Op => "payment_hash");
+         when Address_Is_Script_Op => "is_script", when Address_Payment_Hash_Op => "payment_hash",
+         when Address_Has_Stake_Op => "has_stake_reference");
 
    ----------------------
    -- Valid_Separators --
