@@ -230,6 +230,37 @@ The `hash` in each blueprint identifies precisely the code in that document. App
 
 The `Approve_Withdrawal`, `Approve_Certificate`, `Approve_Vote`, `Approve_Proposal` and `Approve_Multiple` entries use the same parameter and project export commands. A single multi-purpose policy can serve each of the six Conway script purposes. For `.vote`, `.propose` and `.else` (multi-purpose), the blueprint identifies the handler in its title and omits the optional argument-level `purpose` because the pinned CIP-57 schema enumerates only `spend`, `mint`, `withdraw` and `publish`. [CIP-57 argument schema](https://github.com/cardano-foundation/CIPs/blob/2536aeb5097b033e8cdb06e16b5b2939cf20839b/CIP-0057/schemas/plutus-blueprint-argument.json)
 
+### Deploy a policy with a record and an integer
+
+A redeemer-only policy can take one record as its first formal, followed by
+scalar deployment arguments, the redeemer and the context. The
+[test policy](tests/m6/configured_policy.adb) accepts actions inside an inclusive
+range except for one excluded action. It has no authorization check and is for
+testing only. These commands export its template and specialize it to accept
+−2, −1, 1, 2, 3 and 4.
+
+```sh
+alr -n exec -- spc tests/m6/configured_policy.adb --target cip57 -o template.json
+alr -n exec -- spc tests/m6/configured_policy.adb --target plutus-v3-minting \
+  --param-record '{"minimum":-2,"maximum":4}' --param-integer 0 -o configured.plutus
+```
+
+Use `--target cip57` with just the record to leave the integer open for later
+application. A script envelope requires all arguments in declaration order.
+`--param-integer` accepts signed decimal values. Ada `Integer` uses the range
+−2³¹ through 2³¹−1. Use `Big_Integer` for larger values.
+
+Use the exact lowercase field names from the blueprint in `--param-record`.
+The compiler encodes fields in declaration order and rejects missing, extra
+or duplicate fields. Use JSON objects for nested records and hexadecimal strings
+for fixed-length byte fields. For a variant, include
+`"$constructor"` with the numeric constructor index and supply only the
+fields active for that constructor. Ordinary records use constructor 0.
+On-chain decoding checks the supplied Data even when another tool applies it.
+
+Run `alr -n exec -- python3 tests/m6/deployment_check.py` to check the template,
+partial application, serialized policy and rejection cases.
+
 ### Navigate, format, test and document the project
 
 Open `examples/` as the editor workspace with the Ada language server. Its `.als.json` selects `contracts.gpr`, so Go to Definition on `Cardano.Contexts.Signed_By` in `issued_token.adb` reaches the shared ledger API. Format Document uses Ada formatting on the active buffer. CI checks both operations against Ada Language Server 2026.3.202607051. Compiler diagnostics identify the physical source file, line and column selected by GPR. [Ada Language Server settings](https://github.com/AdaCore/ada_language_server/blob/2026.3.202607051/doc/settings.md)

@@ -178,6 +178,16 @@ end Has_Stake;
                    inputs([constr(0, OWN, resolved(addr))]))
             evaluate_wire(work, wire, ctx, stake in (key, script))
 
+        # Force an unguarded coordinate on both input and output views.
+        entry.write_text("with Ada.Numerics.Big_Numbers.Big_Integers; use Ada.Numerics.Big_Numbers.Big_Integers;\n"
+                         + entry.read_text().replace(".Stake_Hash'Length = 28;", ".Stake_Transaction_Index = 0;"))
+        wire = decode(work, run(work, ROOT / "scripts/spc", entry, "--target", target).stdout)
+        for stake in [NOTHING, key, script, pointer]:
+            addr = constr(0, constr(0, BUYER), stake)
+            ctx = (ledger(wire_list(payout(stake=stake)), 0, minting=True) if mint else
+                   inputs([constr(0, OWN, resolved(addr))]))
+            evaluate_wire(work, wire, ctx, stake == pointer)
+
 
 def check_minting(work):
     # A minting author can inspect a selected output or short-circuit the lookup.
