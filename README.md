@@ -388,7 +388,10 @@ return Address.Has_Stake_Credential
 Reading either credential field on an enterprise or pointer address raises
 `Constraint_Error` in native Ada and fails script evaluation. A reference alone
 does not establish delegation or authorize spending. The [test predicate](tests/m6/stake_matches.adb)
-illustrates the four cases. Use the raw transaction API for pointer coordinates.
+illustrates the four cases. Guard `Stake_Slot`, `Stake_Transaction_Index` and
+`Stake_Certificate_Index` with `Stake_Is_Pointer`. These nonnegative big integers
+identify the slot, transaction and certificate. Reading them on another address
+raises `Constraint_Error` in Ada and fails script evaluation.
 
 In native models, replace the old `Enterprise` Boolean in `Model.Address`
 aggregates with `No_Stake`, `(Stake_Key, Hash)`, `(Stake_Script, Hash)` or

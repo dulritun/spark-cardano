@@ -16,19 +16,25 @@ package Cardano.Transactions with SPARK_Mode is
    end record;
 
    --  Payment credential and staking reference presence for an input or output.
-   type Payment_Address (Has_Stake_Credential : Boolean := False) is record
+   type Payment_Address (Has_Stake_Credential, Stake_Is_Pointer : Boolean := False) is record
       Is_Script    : Boolean;
       Payment_Hash : Contexts.Key_Hash;
       --  True for a staking key, staking script or pointer. False for enterprise addresses.
       Has_Stake_Reference : Boolean;
-      Stake_Is_Pointer    : Boolean;
       --  Guard these projections with Has_Stake_Credential. Enterprise and
       --  pointer addresses have no inline credential.
       case Has_Stake_Credential is
          when True =>
             Stake_Is_Script : Boolean;
             Stake_Hash      : Contexts.Key_Hash;
-         when False => null;
+         when False =>
+            --  Read coordinates only after checking Stake_Is_Pointer.
+            case Stake_Is_Pointer is
+               when True =>
+                  Stake_Slot, Stake_Transaction_Index, Stake_Certificate_Index :
+                    Ada.Numerics.Big_Numbers.Big_Integers.Valid_Big_Integer;
+               when False => null;
+            end case;
       end case;
    end record;
 

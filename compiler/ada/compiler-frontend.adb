@@ -53,7 +53,10 @@ package body Compiler.Frontend is
          when Address_Has_Credential_Op => "has_stake_credential",
          when Address_Stake_Pointer_Op => "stake_is_pointer",
          when Address_Stake_Script_Op => "stake_is_script",
-         when Address_Stake_Hash_Op => "stake_hash");
+         when Address_Stake_Hash_Op => "stake_hash",
+         when Stake_Slot_Op => "stake_slot",
+         when Stake_Tx_Op => "stake_transaction_index",
+         when Stake_Cert_Op => "stake_certificate_index");
 
    ----------------------
    -- Valid_Separators --

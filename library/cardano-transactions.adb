@@ -41,9 +41,16 @@ package body Cardano.Transactions with SPARK_Mode => Off is
             then
                raise Constraint_Error with "negative stake pointer component";
             end if;
+            if Item.Stake.Kind = Stake_Pointer then
+               return (Has_Stake_Credential => False, Stake_Is_Pointer => True,
+                       Is_Script => Script_Payment, Payment_Hash => Item.Hash,
+                       Has_Stake_Reference => True, Stake_Slot => Item.Stake.Slot,
+                       Stake_Transaction_Index => Item.Stake.Transaction,
+                       Stake_Certificate_Index => Item.Stake.Certificate);
+            end if;
             return (Has_Stake_Credential => False, Is_Script => Script_Payment,
-                    Payment_Hash => Item.Hash, Has_Stake_Reference => Item.Stake.Kind /= Absent,
-                    Stake_Is_Pointer => Item.Stake.Kind = Stake_Pointer);
+                    Payment_Hash => Item.Hash, Has_Stake_Reference => False,
+                    Stake_Is_Pointer => False);
       end case;
    end Address_View;
 

@@ -352,11 +352,12 @@ package body Compiler.Ledger_Context is
       Unit : constant String := "(con unit ())";
       --  The fourth field delays a credential pair. For absent and pointer
       --  references only forcing that field is an error.
-      Missing : constant String := "(lam pick [pick (con bool False) (con bool False) (con bool False) (delay (error))])";
-      Indirect : constant String := "(lam pick [pick (con bool True) (con bool False) (con bool True) (delay (error))])";
+      Missing : constant String := "(lam pick [pick (con bool False) (con bool False) (con bool False) (delay (error)) (delay (error))])";
+      Indirect : constant String := "(lam pick [pick (con bool True) (con bool False) (con bool True) (delay (error)) " &
+        "(delay (lam select [select [(builtin unIData) slot] [(builtin unIData) transaction] [(builtin unIData) certificate]]))])";
       Direct : constant String :=
         Bind ("inlineStake", Credential_View ("stakeCredential"),
-              "(lam pick [pick (con bool True) (con bool True) (con bool False) (delay inlineStake)])");
+              "(lam pick [pick (con bool True) (con bool True) (con bool False) (delay inlineStake) (delay (error))])");
       Pointer : constant String := Constructor ("stake", "1", (+"slot", +"transaction", +"certificate"),
         Require (Nonnegative ("slot"), Require (Nonnegative ("transaction"), Require (Nonnegative ("certificate"), (if With_Stake then Indirect else Unit)))));
       Stake : constant String := Constructor ("stakeOption", "0", (1 => +"stake"),

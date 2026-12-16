@@ -17,6 +17,7 @@ package Compiler.IR is
       If_Op, Bytes_Length_Op, Ref_Id_Op, Ref_Index_Op, Input_Reference_Op, Input_Resolved_Op,
       Output_Address_Op, Output_Lovelace_Op, Address_Is_Script_Op, Address_Payment_Hash_Op, Address_Has_Stake_Op,
       Address_Has_Credential_Op, Address_Stake_Pointer_Op, Address_Stake_Script_Op, Address_Stake_Hash_Op,
+      Stake_Slot_Op, Stake_Tx_Op, Stake_Cert_Op,
       SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Verify_ML_DSA_44_Op, Seq_Op, Helper_Call, Fold_Integers_Op, Fold_Range_Op, Raw_Field_Op,
       Integer_Data_Op, Bytes_Data_Op, As_Integer_Op, As_Bytes_Op, Kind_Op, Tag_Op, Count_Op,
       Sum_Integers_Op, Element_Op, Map_Key_Op, Map_Value_Op, Has_Key_Op, Lookup_Op, Contains_Op, Quantity_Op,
@@ -65,13 +66,13 @@ package Compiler.IR is
          when Own_Reference_Op => Output_Reference_Type,
          when others => Bool_Type) with SPARK_Mode;
 
-   subtype Ledger_Projection is Op_Kind range Ref_Id_Op .. Address_Stake_Hash_Op;
+   subtype Ledger_Projection is Op_Kind range Ref_Id_Op .. Stake_Cert_Op;
    function Projection_Operand (Kind : Ledger_Projection) return Scalar_Type is
      (case Kind is
          when Ref_Id_Op | Ref_Index_Op => Output_Reference_Type,
          when Input_Reference_Op | Input_Resolved_Op => Transaction_Input_Type,
          when Output_Address_Op | Output_Lovelace_Op => Transaction_Output_Type,
-         when Address_Is_Script_Op .. Address_Stake_Hash_Op => Address_Type) with SPARK_Mode;
+         when Address_Is_Script_Op .. Stake_Cert_Op => Address_Type) with SPARK_Mode;
 
    function Projection_Result (Kind : Ledger_Projection) return Scalar_Type is
      (case Kind is
@@ -80,7 +81,7 @@ package Compiler.IR is
          when Input_Reference_Op => Output_Reference_Type,
          when Input_Resolved_Op => Transaction_Output_Type,
          when Output_Address_Op => Address_Type,
-         when Output_Lovelace_Op => Ledger_Type,
+         when Output_Lovelace_Op | Stake_Slot_Op .. Stake_Cert_Op => Ledger_Type,
          when Address_Is_Script_Op | Address_Has_Stake_Op .. Address_Stake_Script_Op => Bool_Type) with SPARK_Mode;
 
    subtype Data_Operation is Op_Kind range Integer_Data_Op .. Make_Constructor_Op;

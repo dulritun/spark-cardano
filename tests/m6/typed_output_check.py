@@ -140,6 +140,9 @@ def check_stake_reference(work):
             evaluate_wire(work, wire, ledger(outputs, selector, datum=SELLER), selector == mode)
         if mode < 2:
             evaluate_wire(work, wire, ledger(outputs, mode, datum=BUYER), False)
+    for coords in [(2, 0, 2), (1, 1, 2), (1, 0, 3), (2**64, 0, 2)]:
+        stake = constr(0, constr(1, *(f"I {i}" for i in coords)))
+        evaluate_wire(work, wire, ledger(wire_list(payout(stake=stake)), 2, datum=SELLER), False)
     for stake in [*malformed, constr(0, constr(0, constr(2, SELLER))),
                   constr(0, constr(0, constr(1, SELLER, SELLER)))]:
         evaluate_wire(work, wire, ledger(wire_list(payout(stake=stake)), 3), False)
