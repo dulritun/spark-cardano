@@ -139,7 +139,7 @@ package body Compiler.Lowering is
       Parameter_Prefix : Unbounded_String;
       Queries : Ledger_Context.Query_Set := (others => False);
       Stack  : Piece_Vectors.Vector;
-      With_Stake : constant Boolean := (for some N of P.Nodes => N.Kind = Address_Has_Stake_Op);
+      With_Stake : constant Boolean := (for some N of P.Nodes => N.Kind in Address_Has_Stake_Op .. Address_Stake_Hash_Op);
       With_Assets : constant Boolean := (for some N of P.Nodes => N.Kind = Asset_Quantity_Op);
       Needs_Check : constant Boolean :=
         (for some N of P.Nodes =>
@@ -263,8 +263,20 @@ package body Compiler.Lowering is
                      Unary ("[(builtin unIData) " & Head & "[(force (builtin tailList)) " & Fields, N.A, "]]]]]");
                   end if;
                end;
-            when Address_Has_Stake_Op =>
-               Unary ("[", N.A, " (lam first (lam second (lam stake stake)))]");
+            when Address_Has_Stake_Op .. Address_Stake_Hash_Op =>
+               declare
+                  Pick : constant String :=
+                    (case N.Kind is
+                        when Address_Has_Stake_Op => "present",
+                        when Address_Has_Credential_Op => "direct",
+                        when Address_Stake_Pointer_Op => "pointer",
+                        when Address_Stake_Script_Op => "[(force credential) (lam script (lam hash script))]",
+                        when Address_Stake_Hash_Op => "[(force credential) (lam script (lam hash hash))]",
+                        when others => raise Program_Error);
+               begin
+                  Unary ("[[", N.A, " (lam first (lam second (lam stake stake)))] " &
+                         "(lam present (lam direct (lam pointer (lam credential " & Pick & "))))]");
+               end;
             when Input_Reference_Op | Output_Address_Op | Address_Is_Script_Op =>
                Unary ("[", N.A, (if (N.Kind = Output_Address_Op and then With_Assets)
                                    or else (N.Kind = Address_Is_Script_Op and then With_Stake)

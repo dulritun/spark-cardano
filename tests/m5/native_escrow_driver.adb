@@ -55,10 +55,10 @@ procedure Native_Escrow_Driver is
 
    Ref   : constant Output_Reference := ((others => 7), 0);
    Other : constant Output_Reference := (Ref.Transaction_Id, 1);
-   Own   : Transaction_Input := (Ref, ((Script, Contract, True), Value (10_000_000, 1)));
-   Extra : Transaction_Input := (Other, ((Verification_Key, Buyer, True), Value (4_000_000, 0)));
+   Own   : Transaction_Input := (Ref, ((Script, Contract, No_Stake), Value (10_000_000, 1)));
+   Extra : Transaction_Input := (Other, ((Verification_Key, Buyer, No_Stake), Value (4_000_000, 0)));
    Paid  : Transaction_Output :=
-     ((Verification_Key, Seller, True),
+     ((Verification_Key, Seller, No_Stake),
       Value (Natural'Value (Argument (6)), Natural'Value (Argument (7))));
 begin
    if Argument (2) in "buyer" | "both" then
@@ -72,15 +72,15 @@ begin
    if Argument (5) = "buyer" then
       Paid.Destination.Hash := Buyer;
    elsif Argument (5) = "staked" then
-      Paid.Destination.Enterprise := False;
+      Paid.Destination.Stake := (Stake_Key, Buyer);
    elsif Argument (5) = "script" then
       Paid.Destination.Credential := Script;
    end if;
    if Argument (8) in "script-before" | "script-after" then
-      Extra.Resolved.Destination := (Script, Contract, True);
+      Extra.Resolved.Destination := (Script, Contract, No_Stake);
    end if;
    if Argument (8) = "key-own" then
-      Own.Resolved.Destination := (Verification_Key, Buyer, True);
+      Own.Resolved.Destination := (Verification_Key, Buyer, No_Stake);
    end if;
    if Argument (8) /= "script-after" then
       Tx.Inputs.Append (Extra);

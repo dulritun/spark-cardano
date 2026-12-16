@@ -132,6 +132,18 @@ def check_stake_reference(work):
     ]:
         evaluate_wire(work, wire, ledger(wire_list(item), 0), expected)
 
+    source = ROOT / "tests/m6/stake_matches.adb"
+    wire = decode(work, run(work, ROOT / "scripts/spc", source, "--target", "plutus-v3-spending").stdout)
+    for mode, stake in enumerate([key, script, pointer, NOTHING]):
+        outputs = wire_list(payout(stake=stake))
+        for selector in range(4):
+            evaluate_wire(work, wire, ledger(outputs, selector, datum=SELLER), selector == mode)
+        if mode < 2:
+            evaluate_wire(work, wire, ledger(outputs, mode, datum=BUYER), False)
+    for stake in [*malformed, constr(0, constr(0, constr(2, SELLER))),
+                  constr(0, constr(0, constr(1, SELLER, SELLER)))]:
+        evaluate_wire(work, wire, ledger(wire_list(payout(stake=stake)), 3), False)
+
     # Positive tests for both producers. A malformed stake must fail before projection.
     for mint in (False, True):
         entry = work / "has_stake.adb"
@@ -152,6 +164,16 @@ end Has_Stake;
             ctx = (ledger(wire_list(payout(stake=stake)), 0, minting=True) if mint else
                    inputs([constr(0, OWN, resolved(addr))]))
             evaluate_wire(work, wire, ctx, stake in (key, script, pointer))
+
+        # Force the hash without a guard. Absent references and pointers
+        # must fail rather than produce a placeholder credential.
+        entry.write_text(entry.read_text().replace(".Has_Stake_Reference;", ".Stake_Hash'Length = 28;"))
+        wire = decode(work, run(work, ROOT / "scripts/spc", entry, "--target", target).stdout)
+        for stake in [NOTHING, key, script, pointer]:
+            addr = constr(0, constr(0, BUYER), stake)
+            ctx = (ledger(wire_list(payout(stake=stake)), 0, minting=True) if mint else
+                   inputs([constr(0, OWN, resolved(addr))]))
+            evaluate_wire(work, wire, ctx, stake in (key, script))
 
 
 def check_minting(work):

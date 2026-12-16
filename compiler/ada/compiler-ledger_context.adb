@@ -331,7 +331,7 @@ package body Compiler.Ledger_Context is
    function Credential_View (Value : String; With_Stake : Boolean := False) return String is
       Fields : constant String := Bind ("xs", "[" & Pair_Second & " credential]",
         Bind_Fields ((1 => +"hashData"), Bind ("paymentHash", Checked_Bytes ("[(builtin unBData) hashData]", 28),
-          (if With_Stake then "(lam field [field isScript paymentHash hasStake])"
+          (if With_Stake then "(lam field [field isScript paymentHash stakeView])"
            else View_Pair ("isScript", "paymentHash")))));
    begin
       return Bind ("credential", "[(builtin unConstrData) " & Value & "]",
@@ -350,18 +350,25 @@ package body Compiler.Ledger_Context is
       function Nonnegative (Name : String) return String is
         ("[(builtin lessThanEqualsInteger) " & Zero & " [(builtin unIData) " & Name & "]]");
       Unit : constant String := "(con unit ())";
+      --  The fourth field delays a credential pair. For absent and pointer
+      --  references only forcing that field is an error.
+      Missing : constant String := "(lam pick [pick (con bool False) (con bool False) (con bool False) (delay (error))])";
+      Indirect : constant String := "(lam pick [pick (con bool True) (con bool False) (con bool True) (delay (error))])";
+      Direct : constant String :=
+        Bind ("inlineStake", Credential_View ("stakeCredential"),
+              "(lam pick [pick (con bool True) (con bool True) (con bool False) (delay inlineStake)])");
       Pointer : constant String := Constructor ("stake", "1", (+"slot", +"transaction", +"certificate"),
-        Require (Nonnegative ("slot"), Require (Nonnegative ("transaction"), Require (Nonnegative ("certificate"), Unit))));
+        Require (Nonnegative ("slot"), Require (Nonnegative ("transaction"), Require (Nonnegative ("certificate"), (if With_Stake then Indirect else Unit)))));
       Stake : constant String := Constructor ("stakeOption", "0", (1 => +"stake"),
         Branch ("[(builtin equalsInteger) [" & Pair_First & " [(builtin unConstrData) stake]] " & Zero & "]",
-          Constructor ("stake", "0", (1 => +"stakeCredential"), Credential_View ("stakeCredential")), Pointer));
+          Constructor ("stake", "0", (1 => +"stakeCredential"), (if With_Stake then Direct else Credential_View ("stakeCredential"))), Pointer));
    begin
-      --  Validate a present stake before returning True, even for a pointer.
+      --  Validate the complete stake before exposing any address fields.
       --  Keep the earlier two-field view unchanged when no projection needs it.
       return Constructor ("addressData", "0", (+"paymentCredential", +"stakeOption"),
         (if With_Stake then
-            Bind ("hasStake", Branch (Equal_Data ("stakeOption", Empty_1), False_Term,
-                  Bind ("checkedStake", Stake, True_Term)), Credential_View ("paymentCredential", True))
+            Bind ("stakeView", Branch (Equal_Data ("stakeOption", Empty_1), Missing, Stake),
+                  Credential_View ("paymentCredential", True))
          else
             Bind ("checkedStake", Branch (Equal_Data ("stakeOption", Empty_1), Unit, Stake),
                   Credential_View ("paymentCredential"))));

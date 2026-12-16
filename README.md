@@ -364,7 +364,37 @@ Input : constant Cardano.Transactions.Transaction_Input :=
   Cardano.Transactions.Input_At (Ctx, Cardano.Transactions.Own_Reference (Ctx));
 ```
 
-`Input.Reference` identifies the spent output. `Input.Resolved.Lovelace` gives its ADA amount as an arbitrary-precision integer. `Input.Resolved.Address.Is_Script` distinguishes script and payment-key credentials, and `Payment_Hash` holds the 28-byte hash of that credential. `Address.Has_Stake_Reference` is false for enterprise addresses and true for a staking key, staking script or pointer. It cannot identify the staking credential or establish delegation. Use the raw transaction API below for those credential details. Native code constructing a `Payment_Address` aggregate must supply the new Boolean field. Use `Asset_Quantity` on the resolved output to look up a native token. A missing or duplicate selected reference fails script execution and raises `Constraint_Error` in native Ada. Read-only reference inputs and collateral do not qualify. [Typed transaction API](library/cardano-transactions.ads)
+`Input.Reference` identifies the spent output. `Input.Resolved.Lovelace` gives its ADA amount as an arbitrary-precision integer. `Input.Resolved.Address.Is_Script` distinguishes script and payment-key credentials, and `Payment_Hash` holds the 28-byte hash of that credential. Use `Asset_Quantity` on the resolved output to look up a native token. A missing or duplicate selected reference fails script execution and raises `Constraint_Error` in native Ada. Read-only reference inputs and collateral do not qualify. [Typed transaction API](library/cardano-transactions.ads)
+
+### Inspect a staking reference
+
+The same fields are available on `Input.Resolved.Address` and `Output.Address`.
+
+| Reference | Has_Stake_Reference | Has_Stake_Credential | Stake_Is_Pointer | Stake_Is_Script |
+| --- | --- | --- | --- | --- |
+| Enterprise | False | False | False | unavailable |
+| Key | True | True | False | False |
+| Script | True | True | False | True |
+| Pointer | True | False | True | unavailable |
+
+Guard the 28-byte hash and script flag with short-circuit evaluation.
+
+```ada
+return Address.Has_Stake_Credential
+  and then not Address.Stake_Is_Script
+  and then Address.Stake_Hash = Expected_Key;
+```
+
+Reading either credential field on an enterprise or pointer address raises
+`Constraint_Error` in native Ada and fails script evaluation. A reference alone
+does not establish delegation or authorize spending. The [test predicate](tests/m6/stake_matches.adb)
+illustrates the four cases. Use the raw transaction API for pointer coordinates.
+
+In native models, replace the old `Enterprise` Boolean in `Model.Address`
+aggregates with `No_Stake`, `(Stake_Key, Hash)`, `(Stake_Script, Hash)` or
+`(Stake_Pointer, Slot, Transaction, Certificate)` from `Cardano.Contexts.Model`.
+Native callers building a `Payment_Address` directly must supply its new discriminant
+and corresponding fields.
 
 The `Minimum_Input` example accepts datum and redeemer `0` when its own script output contains at least 5,000,000 lovelace. Exactly 5 ADA passes. At 4,999,999 lovelace, even spending a 9 ADA sibling from the same transaction fails. Anyone can spend a qualifying output, and an underfunded output sent to this example stays locked. [Validator source](examples/transaction/minimum_input.adb)
 

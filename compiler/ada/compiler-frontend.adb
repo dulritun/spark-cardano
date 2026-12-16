@@ -49,7 +49,11 @@ package body Compiler.Frontend is
          when Input_Reference_Op => "reference", when Input_Resolved_Op => "resolved",
          when Output_Address_Op => "address", when Output_Lovelace_Op => "lovelace",
          when Address_Is_Script_Op => "is_script", when Address_Payment_Hash_Op => "payment_hash",
-         when Address_Has_Stake_Op => "has_stake_reference");
+         when Address_Has_Stake_Op => "has_stake_reference",
+         when Address_Has_Credential_Op => "has_stake_credential",
+         when Address_Stake_Pointer_Op => "stake_is_pointer",
+         when Address_Stake_Script_Op => "stake_is_script",
+         when Address_Stake_Hash_Op => "stake_hash");
 
    ----------------------
    -- Valid_Separators --

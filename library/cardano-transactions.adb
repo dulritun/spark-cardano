@@ -21,18 +21,41 @@ package body Cardano.Transactions with SPARK_Mode => Off is
    function Own_Reference (Ctx : Contexts.Spending_Context) return Output_Reference is
      (Reference_View (Contexts.Model.Own_Reference (Ctx)));
 
+   ------------------
+   -- Address_View --
+   ------------------
+   function Address_View (Item : Contexts.Model.Address) return Payment_Address is
+      use Contexts.Model;
+      Script_Payment : constant Boolean := Item.Credential = Script;
+      use type Ada.Numerics.Big_Numbers.Big_Integers.Big_Integer;
+   begin
+      case Item.Stake.Kind is
+         when Stake_Key | Stake_Script =>
+            return (Has_Stake_Credential => True, Is_Script => Script_Payment,
+                    Payment_Hash => Item.Hash, Has_Stake_Reference => True,
+                    Stake_Is_Pointer => False, Stake_Is_Script => Item.Stake.Kind = Stake_Script,
+                    Stake_Hash => Item.Stake.Hash);
+         when Absent | Stake_Pointer =>
+            if Item.Stake.Kind = Stake_Pointer and then
+              (Item.Stake.Slot < 0 or else Item.Stake.Transaction < 0 or else Item.Stake.Certificate < 0)
+            then
+               raise Constraint_Error with "negative stake pointer component";
+            end if;
+            return (Has_Stake_Credential => False, Is_Script => Script_Payment,
+                    Payment_Hash => Item.Hash, Has_Stake_Reference => Item.Stake.Kind /= Absent,
+                    Stake_Is_Pointer => Item.Stake.Kind = Stake_Pointer);
+      end case;
+   end Address_View;
+
    -----------------
    -- Output_View --
    -----------------
    function Output_View (Item : Contexts.Model.Transaction_Output) return Transaction_Output is
-      use type Contexts.Model.Payment_Credential;
    begin
       if Item.Value.Lovelace < 0 then
          raise Constraint_Error with "transaction output contains negative lovelace";
       end if;
-      return (Address  => (Is_Script    => Item.Destination.Credential = Contexts.Model.Script,
-                           Payment_Hash => Item.Destination.Hash,
-                           Has_Stake_Reference => not Item.Destination.Enterprise),
+      return (Address  => Address_View (Item.Destination),
               Lovelace => Item.Value.Lovelace,
               Assets   => (Tokens => Item.Value.Assets));
    end Output_View;
