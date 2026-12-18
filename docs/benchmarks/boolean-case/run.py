@@ -252,13 +252,18 @@ def main():
                          "runner_sha256": sha(HERE / "run.py"),
                          "optimized_source_dirty": bool(run("git", "status", "--porcelain", "--",
                                                              "compiler", "library", "scripts/spark-cardano",
+                                                             "docs/benchmarks/boolean-case/aiken",
                                                              *EVIDENCE_SOURCES, cwd=ROOT)),
                          "aiken": run("aiken", "--version"),
                          "cardano_cli": run("cardano-cli", "--version").splitlines()[0],
                          "gnatmake": run("gnatmake", "--version").splitlines()[0],
                          "uplc": run("uplc", "--version")},
             "ledger": ledger, "protocol_10_byte_identical": compatibility,
-            "aiken_source_sha256": {path.name: sha(path) for path in sorted((HERE / "aiken/validators").glob("*.ak"))},
+            "aiken_source_sha256": {
+                str(path.relative_to(HERE)): sha(path)
+                for path in (HERE / "aiken/aiken.toml", HERE / "aiken/aiken.lock",
+                             *sorted((HERE / "aiken/validators").glob("*.ak")))
+            },
             "evidence_source_sha256": {name: sha(ROOT / name) for name in EVIDENCE_SOURCES},
             "policies": results,
         }
