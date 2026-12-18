@@ -100,7 +100,7 @@ def ledger_cases(envelope, work, issuer=ISSUER):
                   "--protocol-params-file", protocol, "--utxo-file", utxos, "--tx-file", body)
         if res.returncode:
             if (not all(s in res.stderr for s in ("ScriptWitnessIndexMint", policy, "PlutusV3",
-                                                   "Protocol version: Version 10", "Script evaluation error:"))
+                                                   f"Protocol version: Version {json.loads(protocol.read_bytes())['protocolVersion']['major']}", "Script evaluation error:"))
                     or "overspending" in res.stderr.lower()):
                 raise ValueError(f"{label}: {res.stderr}")
             actual = {"result": "rejected", "reason": "evaluation"}

@@ -97,7 +97,7 @@ def context_sources(source_path, source, snapshots, project):
 
 
 def compile_source(unit_filename, source, backend, target, snapshots=(), parameters=(),
-                   contract_version=None):
+                   contract_version=None, protocol_major=10):
     env = dict(os.environ, LC_ALL="C")
     version = subprocess.run(
         ["gnatmake", "--version"], env=env, capture_output=True, text=True, check=True
@@ -137,6 +137,8 @@ def compile_source(unit_filename, source, backend, target, snapshots=(), paramet
                 command.append("--" + target)
                 for flag, value in parameters:
                     command.extend([flag, value])
+            if protocol_major == 11:
+                command.append("--direct-bool-case")
             compiled = subprocess.run(
                 command, env=env, capture_output=True, text=True
             )
@@ -219,7 +221,7 @@ def compile_entry(options, source_path, entry):
         raise ValueError("output would overwrite a project input" if entry else "source and output must be different files")
     try:
         return compile_source(unit_filename, source, options.backend, options.target, snapshots,
-                              options.parameters, options.contract_version)
+                              options.parameters, options.contract_version, options.protocol_major)
     except ValueError as error:
         diagnostic = str(error)
         parsed = re.fullmatch(r"(?:(\w+\.ads):)?(\d+:\d+): (.*)", diagnostic)
@@ -259,6 +261,8 @@ def main():
                      help="compiler implementation (default: ada)")
     cli.add_argument("--target", choices=("uplc", "hydra", "hydra-release", "hydra-uplc", "plutus-v3-spending", *POLICY_TARGETS, "cip57"), default="uplc",
                      help="Hydra spending, hybrid release, textual UPLC, a Plutus V3 script envelope, or a CIP-57 contract blueprint")
+    cli.add_argument("--protocol-major", choices=(10, 11), type=int, default=10,
+                     help="ledger protocol major version for V3 Boolean lowering (default: 10)")
     cli.add_argument("--contract-version", help="contract version for the CIP-57 preamble (default: 0.0.0)")
     # All parameter kinds share one destination so mixed arguments retain Ada formal order.
     for flag, metavar, help_text in (
@@ -276,6 +280,8 @@ def main():
     try:
         if options.contract_version is not None and (options.target != "cip57" or not options.contract_version.strip()):
             raise ValueError("--contract-version requires --target cip57 and a nonempty version")
+        if options.protocol_major == 11 and (options.target not in ("plutus-v3-spending", *POLICY_TARGETS, "cip57") or options.backend != "ada"):
+            raise ValueError("--protocol-major 11 requires an Ada Plutus V3 target")
         if options.target != "uplc" and options.backend != "ada":
             raise ValueError(f"the Plutus V3 {options.target.rsplit('-', 1)[-1]} target requires the Ada backend")
         flags = {flag for flag, _ in options.parameters}

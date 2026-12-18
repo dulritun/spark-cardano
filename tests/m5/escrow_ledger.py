@@ -195,7 +195,8 @@ def check_spend(cli, envelope, script_address, script_hash, addresses, hashes,
                  "--tx-file", tx_file)
     if result.returncode:
         expected = ("Plutus script at: ScriptWitnessIndexTxIn ", script_hash,
-                    "Script language: PlutusV3", "Protocol version: Version 10",
+                    "Script language: PlutusV3",
+                    f"Protocol version: Version {json.loads(profile.read_bytes())['protocolVersion']['major']}",
                     "Script evaluation error: ")
         if not all(marker in result.stderr for marker in expected) or "overspending the budget" in result.stderr:
             raise ValueError(result.stderr.strip())

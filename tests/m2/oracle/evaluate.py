@@ -130,7 +130,7 @@ def evaluate(options, work):
         error = result.stderr
         witness = "ScriptWitnessIndexTxIn" if options.purpose == "spend" else "ScriptWitnessIndexMint"
         if (f"Plutus script at: {witness} 0" not in error or script_hash not in error
-                or "Script language: PlutusV3" not in error or "Protocol version: Version 10" not in error
+                or "Script language: PlutusV3" not in error or f"Protocol version: Version {profile['protocolVersion']['major']}" not in error
                 or "Script evaluation error: " not in error):
             raise ValueError(error.strip())
         detail = error.split("Script evaluation error: ", 1)[1].split("Script base64", 1)[0].strip()
