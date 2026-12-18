@@ -13,8 +13,8 @@ translate the native loops directly. This API is experimental. It does not
 provide signing, key management or replay protection.
 
 Build from the repository root with `sh examples/lms/build.sh`. Run
-`python3 tests/m6/lms_check.py` for fixed valid and invalid signatures in native
-Ada and UPLC. The challenge generator, four-seed cost comparison and full
+`python3 tests/m6/lms_check.py` for fixed valid, boundary and invalid signatures in native
+Ada and serialized Flat UPLC. The challenge generator, four-seed cost comparison and full
 reproduction instructions are kept in the project's private comparison area.
 The measured improvement is specific to this parameter set and workload.
 
