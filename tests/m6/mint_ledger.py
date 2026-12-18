@@ -103,7 +103,8 @@ def ledger_cases(envelope, work, issuer=ISSUER):
                                                    f"Protocol version: Version {json.loads(protocol.read_bytes())['protocolVersion']['major']}", "Script evaluation error:"))
                     or "overspending" in res.stderr.lower()):
                 raise ValueError(f"{label}: {res.stderr}")
-            actual = {"result": "rejected", "reason": "evaluation"}
+            detail = res.stderr.split("Script evaluation error: ", 1)[1].split("Script base64", 1)[0].strip()
+            actual = {"result": "rejected", "reason": "evaluation", "detail": detail}
         else:
             costs = json.loads(res.stdout)
             if len(costs) != 1 or costs[0]["scriptHash"] != policy:
@@ -115,7 +116,7 @@ def ledger_cases(envelope, work, issuer=ISSUER):
                             redeemer={"int": 0}, steps=None, memory=None)
     actual = evaluate(wrong, work)
     yield {"case": "spending purpose", "expected": "rejected", "transaction": {"purpose": "spend"},
-           "actual": {k: actual[k] for k in ("result", "reason") if k in actual}}
+           "actual": {k: actual[k] for k in ("result", "reason", "detail") if k in actual}}
 
 
 if __name__ == "__main__":

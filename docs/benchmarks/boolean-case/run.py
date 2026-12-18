@@ -22,6 +22,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 BASELINE = "5c3977f6ae89c7ee3030c9f53afd12ced56df514"
 AIKEN_VERSION = "aiken v1.1.24+bacbeb3"
+EVIDENCE_SOURCES = (
+    "examples/escrow/escrow.adb", "examples/escrow/escrow_types.ads", "examples/escrow/escrow.gpr",
+    "examples/minting/issued_token.adb", "examples/minting/minting.gpr",
+    "examples/counter/advance_counter.adb", "examples/counter/counter.gpr",
+    "tests/m6/boolean_case_validator.adb", "tests/m2/oracle/evaluate.py",
+    "tests/m5/escrow_ledger.py", "tests/m6/mint_ledger.py", "tests/m6/counter_ledger.py",
+)
 
 
 def run(*args, cwd=None):
@@ -118,6 +125,8 @@ def ledger_profile(work):
 
 def units(actual):
     if actual["result"] == "rejected":
+        if actual.get("reason") != "evaluation" or not actual.get("detail"):
+            raise ValueError("rejected case lacks an evaluator failure trace")
         return {"result": "rejected"}
     values = actual.get("executionUnits", actual)
     if isinstance(values, list):
@@ -166,6 +175,7 @@ def measure(paths, work, modules, params):
     results = {}
     for policy in ("branches", "escrow", "mint", "counter"):
         rows = {}
+        failures = {}
         for language in ("baseline", "optimized", "aiken"):
             envelope_path = paths[language][policy]
             scratch = work / policy / language
@@ -190,6 +200,12 @@ def measure(paths, work, modules, params):
                 if (row["result"] == "accepted") != expected:
                     raise ValueError(f"{policy} {language} {label}: {row}, expected {expected}")
                 rows.setdefault(label, {"expected": "accepted" if expected else "rejected"})[language] = row
+                if not expected and language != "aiken":
+                    failures.setdefault(label, {})[language] = actual["detail"]
+        for label, traces in failures.items():
+            if traces.get("baseline") != traces.get("optimized"):
+                raise ValueError(f"{policy} {label}: SPARK failure trace changed")
+            rows[label]["spark_failure_trace_equal"] = True
         results[policy] = {"scripts": {name: envelope(paths[name][policy]) for name in paths},
                            "cases": [{"name": name, **row} for name, row in rows.items()]}
     return results
@@ -235,13 +251,15 @@ def main():
                                                            "compiler/ada", "scripts/spark-cardano", cwd=ROOT),
                          "runner_sha256": sha(HERE / "run.py"),
                          "optimized_source_dirty": bool(run("git", "status", "--porcelain", "--",
-                                                             "compiler/ada", "scripts/spark-cardano", cwd=ROOT)),
+                                                             "compiler", "library", "scripts/spark-cardano",
+                                                             *EVIDENCE_SOURCES, cwd=ROOT)),
                          "aiken": run("aiken", "--version"),
                          "cardano_cli": run("cardano-cli", "--version").splitlines()[0],
                          "gnatmake": run("gnatmake", "--version").splitlines()[0],
                          "uplc": run("uplc", "--version")},
             "ledger": ledger, "protocol_10_byte_identical": compatibility,
             "aiken_source_sha256": {path.name: sha(path) for path in sorted((HERE / "aiken/validators").glob("*.ak"))},
+            "evidence_source_sha256": {name: sha(ROOT / name) for name in EVIDENCE_SOURCES},
             "policies": results,
         }
         output = json.dumps(report, indent=2) + "\n"
