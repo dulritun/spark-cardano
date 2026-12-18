@@ -231,7 +231,9 @@ def main():
         results = measure(paths, work / "ledger", (oracle, escrow, mint, counter), params)
         report = {
             "versions": {"baseline_commit": baseline_sha,
-                         "optimized_head": run("git", "rev-parse", "HEAD", cwd=ROOT),
+                         "optimized_compiler_commit": run("git", "log", "-1", "--format=%H", "--",
+                                                           "compiler/ada", "scripts/spark-cardano", cwd=ROOT),
+                         "runner_sha256": sha(HERE / "run.py"),
                          "optimized_source_dirty": bool(run("git", "status", "--porcelain", "--",
                                                              "compiler/ada", "scripts/spark-cardano", cwd=ROOT)),
                          "aiken": run("aiken", "--version"),
