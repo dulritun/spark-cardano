@@ -114,7 +114,7 @@ package body Compiler.Policy_Wrappers is
             else "supply one argument per deployment parameter in declaration order");
       end if;
       Policy := +"[";
-      Append (Policy, Lowering.Render_Term (P, Output_References_Checked => Form = Plutus_Data));
+      Append (Policy, Lowering.Render_Term (P, Output_References_Checked => Form = Plutus_Data, Direct_Bool_Case => True));
       if Form = Inline_Bytes then
          for I in 1 .. Parameters.Last_Index loop
             Append (Policy, " " & Argument_Value (Parameters (I), P.Symbols (I).Typ, Width_Of (P, I), Form));

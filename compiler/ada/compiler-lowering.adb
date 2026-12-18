@@ -133,7 +133,8 @@ package body Compiler.Lowering is
    ---------------
    -- Unit_Term --
    ---------------
-   function Unit_Term (P : Program; Numbers : Helper_Numbers; Output_References_Checked : Boolean := False)
+   function Unit_Term (P : Program; Numbers : Helper_Numbers; Output_References_Checked : Boolean := False;
+                       Direct_Bool_Case : Boolean := False)
      return String is
       Output : Unbounded_String;
       Parameter_Prefix : Unbounded_String;
@@ -400,17 +401,39 @@ package body Compiler.Lowering is
             when Narrow_Op =>
                Unary ("[checked ", N.A, "]");
             when Not_Op =>
-               Unary (Conditional, N.A, Negate_Bool);
+               if Direct_Bool_Case then
+                  Unary ("(case ", N.A, " " & True_Term & " " & False_Term & ")");
+               else
+                  Unary (Conditional, N.A, Negate_Bool);
+               end if;
             when And_Then_Op =>
-               Binary (Conditional, N.A, " (delay ", N.B, ") (delay " & False_Term & ")])");
+               if Direct_Bool_Case then
+                  Binary ("(case ", N.A, " " & False_Term & " ", N.B, ")");
+               else
+                  Binary (Conditional, N.A, " (delay ", N.B, ") (delay " & False_Term & ")])");
+               end if;
             when Or_Else_Op =>
-               Binary (Conditional, N.A, " (delay " & True_Term & ") (delay ", N.B, ")])");
+               if Direct_Bool_Case then
+                  Binary ("(case ", N.A, " ", N.B, " " & True_Term & ")");
+               else
+                  Binary (Conditional, N.A, " (delay " & True_Term & ") (delay ", N.B, ")])");
+               end if;
             when Eq_Op | Ne_Op | Lt_Op | Le_Op | Gt_Op | Ge_Op =>
                Compare (N);
             when If_Op =>
-               Push (")])");
-               Push (N.C);
-               Binary (Conditional, N.A, " (delay ", N.B, ") (delay ");
+               if Direct_Bool_Case then
+                  Put ("(case ");
+                  Push (")");
+                  Push (N.B);
+                  Push (" ");
+                  Push (N.C);
+                  Push (" ");
+                  Push (N.A);
+               else
+                  Push (")])");
+                  Push (N.C);
+                  Binary (Conditional, N.A, " (delay ", N.B, ") (delay ");
+               end if;
          end case;
       end Visit;
 
@@ -505,7 +528,8 @@ package body Compiler.Lowering is
    -----------------
    -- Render_Term --
    -----------------
-   function Render_Term (P : Program; Output_References_Checked : Boolean := False) return String is
+   function Render_Term (P : Program; Output_References_Checked : Boolean := False;
+                         Direct_Bool_Case : Boolean := False) return String is
       Used : Marks (1 .. P.Helpers.Last_Index) := (others => False);
       Numbers : Helper_Numbers (Used'Range);
       Count : Natural := 0;
@@ -523,7 +547,7 @@ package body Compiler.Lowering is
          end if;
          Numbers (I) := Count;
       end loop;
-      Term := To_Unbounded_String (Unit_Term (P, Numbers, Output_References_Checked));
+      Term := To_Unbounded_String (Unit_Term (P, Numbers, Output_References_Checked, Direct_Bool_Case));
       for I in reverse Used'Range when Used (I) loop
          declare
             Helper : constant Program := (P.Helpers (I).Code with others => <>);
@@ -531,7 +555,7 @@ package body Compiler.Lowering is
             --  Delaying the closed body also preserves call-site evaluation
             --  for a parameterless helper in an untaken branch.
             Term := To_Unbounded_String
-              (Bind ("helper" & Decimal (Numbers (I)), "(delay " & Unit_Term (Helper, Numbers) & ")",
+              (Bind ("helper" & Decimal (Numbers (I)), "(delay " & Unit_Term (Helper, Numbers, Direct_Bool_Case => Direct_Bool_Case) & ")",
                      To_String (Term)));
          end;
       end loop;

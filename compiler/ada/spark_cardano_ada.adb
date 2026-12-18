@@ -175,7 +175,7 @@ begin
                      Allow_Unapplied => Blueprint),
                when Spending =>
                   (case Mode is
-                      when Hydra_UPLC => "(program 1.1.0 " & Compiler.Lowering.Render_Term (Unit) & ")",
+                      when Hydra_UPLC => "(program 1.1.0 " & Compiler.Lowering.Render_Term (Unit, Direct_Bool_Case => True) & ")",
                       when Hydra_Release => M2_Spending.Hydra_Release (Unit),
                       when others => M2_Spending.Render (Unit)),
                when No_Context => Compiler.Lowering.Render (Unit));
