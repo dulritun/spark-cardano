@@ -2,7 +2,7 @@
   "versions": {
     "baseline_commit": "5c3977f6ae89c7ee3030c9f53afd12ced56df514",
     "optimized_compiler_commit": "fbb6fc5adc11e8859ab52f1c282a7181936d44b4",
-    "runner_sha256": "a60e3f2d6a1fd9d0eae7ebd920948f7c5cbf2043dbc370f94ff512903c99237f",
+    "runner_sha256": "18b955585df28b7418f1436d08e8ec40f79e5415946241ec9b55b78a507dbac7",
     "optimized_source_dirty": false,
     "aiken": "aiken v1.1.24+bacbeb3",
     "cardano_cli": "cardano-cli 11.7.0.0 - darwin-aarch64 - ghc-9.12",
@@ -26,6 +26,20 @@
     "counter_public.ak": "8ae02af2e3a4dc08c2fdbebf3eb7e85794d1566e402bcf8c4ca9939f57859cfa",
     "escrow_public.ak": "cca6acd36a9381df151a014004f61c9da83e1544277d534abf6cac1e0aebd456",
     "issued_public.ak": "bd78351a0e452a93c9afff36d9b90049130fcc2e9c163f0b9ff569dd36b73d72"
+  },
+  "evidence_source_sha256": {
+    "examples/escrow/escrow.adb": "8d5f8308d47f685f4090596acc04df2a00e6146b139ccf7f7b343ff3e5ddeea4",
+    "examples/escrow/escrow_types.ads": "c4ec27146b2304d83b43d7140962e3b73bc037806b9f23593fa4d4ac643fcb8b",
+    "examples/escrow/escrow.gpr": "dcc30e078ad9b069b583e924480f11723ddae63bb385ca53b11b2b6ccb278855",
+    "examples/minting/issued_token.adb": "135a1bc0c30c9dba3cc62657b5f490258a7e98fd6106bf20e9401a2092592555",
+    "examples/minting/minting.gpr": "85af54405c2a46c323bb8ad0e6fadc851688546277109285133d8930b492cc21",
+    "examples/counter/advance_counter.adb": "9a5ff69b26bf7deca415581b80ef9a17124f9ddc0b56fee9e80b8e5048eb3fbd",
+    "examples/counter/counter.gpr": "986e351b5fd8f7038b2d8f75430e96be61b03627d66fb4b70ee7b3d1b33ac1ff",
+    "tests/m6/boolean_case_validator.adb": "0780080a84b0421f4e1549e798c2a559a6dccd7e28c5683e8b3a8f6053f34fc5",
+    "tests/m2/oracle/evaluate.py": "f39daa167fd8965134f6969ee42bf5b376f3e727d67cfdf5224ac9152990e7b2",
+    "tests/m5/escrow_ledger.py": "60da5773f56e3e2ba4589e1435ead55114285db2202d3ae84b6d8df107790ea1",
+    "tests/m6/mint_ledger.py": "64191455d7bcb4f1ca18b69b98f770dcb88e070d470a6e3c344b0bb4d5e528b6",
+    "tests/m6/counter_ledger.py": "ee3c10de52cb93c3ae735262f3195cde86f05d77bb9b982450d9a839bb1b6f92"
   },
   "policies": {
     "branches": {
@@ -80,7 +94,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "datum=2147483647, action=0",
@@ -93,7 +108,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "datum=2147483647, action=1",
@@ -150,7 +166,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "datum=1, action=2",
@@ -185,7 +202,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "datum=0, action=3",
@@ -198,7 +216,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         }
       ]
     },
@@ -298,7 +317,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "release redirected to buyer",
@@ -311,7 +331,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "partial ADA payout",
@@ -324,7 +345,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         }
       ]
     },
@@ -402,7 +424,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "requested mint of two",
@@ -415,7 +438,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "wrong token name",
@@ -428,7 +452,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "unsupported action",
@@ -441,7 +466,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "spending purpose",
@@ -454,7 +480,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         }
       ]
     },
@@ -554,7 +581,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "wrong output state",
@@ -567,7 +595,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "no continuation",
@@ -580,7 +609,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         },
         {
           "name": "extra continuation",
@@ -593,7 +623,8 @@
           },
           "aiken": {
             "result": "rejected"
-          }
+          },
+          "spark_failure_trace_equal": true
         }
       ]
     }
