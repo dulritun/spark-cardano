@@ -852,6 +852,8 @@ package body Compiler.Frontend is
             Kind := Verify_ML_DSA_44_Op;
          elsif Token = "verify_ed25519" then
             Kind := Verify_Ed25519_Op;
+         elsif Token = "verify_lms" then
+            Kind := Verify_LMS_Op;
          else
             Fail (Current.First, "unknown Cardano.Crypto operation");
          end if;
@@ -860,7 +862,7 @@ package body Compiler.Frontend is
          Expect ("(");
          First := Expression;
          Require_Type (First, Bytes_Type, Pos);
-         if Kind in Verify_Ed25519_Op | Verify_ML_DSA_44_Op then
+         if Kind in Verify_Ed25519_Op | Verify_ML_DSA_44_Op | Verify_LMS_Op then
             Expect (",");
             Second := Expression;
             Require_Type (Second, Bytes_Type, Pos);
@@ -870,7 +872,11 @@ package body Compiler.Frontend is
          end if;
          Expect (")");
          Depth := Depth - 1;
-         return Append ((Kind => Kind, Typ => (if Kind in Verify_Ed25519_Op | Verify_ML_DSA_44_Op then Bool_Type else Bytes_Type),
+         return Append ((Kind => Kind,
+                         Typ => (case Kind is
+                                   when Verify_LMS_Op => Int_Type,
+                                   when Verify_Ed25519_Op | Verify_ML_DSA_44_Op => Bool_Type,
+                                   when others => Bytes_Type),
                          A => First, B => Second, C => Third, others => <>));
       end Read_Crypto;
 

@@ -1,0 +1,14 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Project: LMS_Native
+--  Abstract: Builds the native RFC 8554 differential test driver.
+
+with "../../../library/cardano_contracts.gpr";
+project LMS_Native is
+   for Source_Dirs use (".");
+   for Main use ("lms_native.adb");
+   for Object_Dir use "../../../obj/lms-native";
+   for Exec_Dir use "../../../bin";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato11");
+   end Compiler;
+end LMS_Native;

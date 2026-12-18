@@ -23,6 +23,26 @@ procedure IR_Validation_Checks is
 begin
    pragma Assert (Well_Formed (Nodes, Bindings, 1, 4, Int_Type));
    declare
+      Args : constant Binding_Array := ((Bytes_Type, 0), (Int_Type, 0));
+      LMS : Node_Array :=
+        ((Kind => Variable, Typ => Bytes_Type, Symbol => 1, others => <>),
+         (Kind => Variable, Typ => Int_Type, Symbol => 2, others => <>),
+         (Kind => Verify_LMS_Op, Typ => Int_Type, A => 1, B => 1, C => 1, others => <>));
+   begin
+      pragma Assert (Well_Formed (LMS, Args, 2, 3, Int_Type));
+      LMS (3).Typ := Bool_Type;  --  LMS preserves the authenticated index.
+      pragma Assert (not Well_Formed (LMS, Args, 2, 3, Bool_Type));
+      LMS (3).Typ := Int_Type;
+      LMS (3).A := 2;
+      pragma Assert (not Well_Formed (LMS, Args, 2, 3, Int_Type));
+      LMS (3).A := 1;
+      LMS (3).B := 2;
+      pragma Assert (not Well_Formed (LMS, Args, 2, 3, Int_Type));
+      LMS (3).B := 1;
+      LMS (3).C := 2;
+      pragma Assert (not Well_Formed (LMS, Args, 2, 3, Int_Type));
+   end;
+   declare
       Helpers : Program;
       Identity : Function_Code;
    begin

@@ -56,6 +56,9 @@ jobs:
           export PATH="$RUNNER_TEMP/m1-tools:$PATH"
           alr -n exec -- scripts/m1-check
           alr -n exec -- scripts/m1-check --backend python
+          sh examples/lms/build.sh
+          alr -n exec -- python3 tests/m6/lms_check.py
+          alr -n exec -- gnatprove -P examples/lms/native/lms_native.gpr -u cardano-lms.adb --mode=prove --level=1 --prover=cvc5 --output=brief --checks-as-errors=on -j2 --timeout=4
           alr -n exec -- scripts/ledger-integer-check
           alr -n exec -- scripts/project-check
           alr -n exec -- gnatprove -P examples/escrow/escrow.gpr -u escrow.adb --mode=prove --level=1 --checks-as-errors=on

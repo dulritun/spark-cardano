@@ -1,10 +1,11 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Unit: Cardano.Crypto (body)
 --  Abstract: Uses libsodium for hashes and Ed25519, and delegates native
---    ML-DSA-44 verification to the scalar SPARK implementation.
+--    LMS and ML-DSA-44 verification to their SPARK implementations.
 
 with Interfaces.C;
 with System;
+with Cardano.LMS;
 with Cardano.ML_DSA_44;
 
 package body Cardano.Crypto with SPARK_Mode => Off is
@@ -64,6 +65,12 @@ package body Cardano.Crypto with SPARK_Mode => Off is
    function Verify_Ed25519 (Key, Message, Signature : Bytes) return Boolean is
      (Key'Length = 32 and then Signature'Length = 64 and then
       Verify (Signature'Address, Message'Address, C.unsigned_long_long (Message'Length), Key'Address) = 0);
+
+   ----------------
+   -- Verify_LMS --
+   ----------------
+   function Verify_LMS (Key, Message, Signature : Bytes) return Integer is
+     (Cardano.LMS.Verify_LMS (Key, Message, Signature));
 
    ----------------------
    -- Verify_ML_DSA_44 --
