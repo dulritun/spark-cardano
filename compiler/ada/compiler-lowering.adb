@@ -8,6 +8,7 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Addition_Lowering;
 with Compiler.Composite_Data;
 with Compiler.ML_DSA;
+with Compiler.LMS;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
 with Compiler.Raw_Data;
 with Compiler.Ledger_Context;
@@ -313,8 +314,9 @@ package body Compiler.Lowering is
             when SHA2_256_Op => Unary ("[(builtin sha2_256) ", N.A, "]");
             when Blake2b_224_Op => Unary ("[(builtin blake2b_224) ", N.A, "]");
             when Blake2b_256_Op => Unary ("[(builtin blake2b_256) ", N.A, "]");
-            when Verify_ML_DSA_44_Op =>
-               Put ("[" & Compiler.ML_DSA.Verifier & " ");
+            when Verify_ML_DSA_44_Op | Verify_LMS_Op =>
+               Put ("[" & (if N.Kind = Verify_LMS_Op then Compiler.LMS.Verifier
+                           else Compiler.ML_DSA.Verifier) & " ");
                Push ("]");
                Push (N.C);
                Push (" ");
@@ -552,6 +554,13 @@ package body Compiler.Lowering is
         and then P.Nodes (Root.B).Kind = Int_Literal and then P.Nodes (Root.B).Value >= 0
       then
          return Addition_Lowering.Render (P.Nodes (Root.B).Value);
+      end if;
+      --  Direct case analysis in the LMS intrinsic requires UPLC 1.1.0.
+      if (for some N of P.Nodes => N.Kind = Verify_LMS_Op)
+        or else (for some H of P.Helpers =>
+                   (for some N of H.Code.Nodes => N.Kind = Verify_LMS_Op))
+      then
+         return "(program 1.1.0 " & Render_Term (P) & ")";
       end if;
       return "(program 1.0.0 " & Render_Term (P) & ")";
    end Render;
