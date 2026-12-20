@@ -203,11 +203,23 @@ def main():
         if (result.returncode or result.stdout != program or marker in result.stderr
                 or Path(marker).exists()):
             raise RuntimeError("GPR scenario isolation failed")
+        importing = project_dir / "importing.gpr"
+        importing.write_text('with "isolated.gpr"; project Importing is\n'
+                             '   for Source_Dirs use ();\nend Importing;\n', encoding="ascii")
+        imported = subprocess.run(
+            ["spc", "build", importing, "--entry", "Increment"], cwd=work,
+            env={**os.environ, "SPC_TEST_SOURCES": marker, "SPC_TEST_OBJECTS": marker},
+            capture_output=True, text=True)
+        if (imported.returncode or imported.stdout != program or marker in imported.stderr
+                or Path(marker).exists()):
+            raise RuntimeError("imported GPR scenario isolation failed")
         isolated.write_text(isolated.read_text().replace(
             'external ("SPC_TEST_OBJECTS", "obj")', '"' + marker + '"'))
         result = run(work, ["spc", "build", isolated, "--entry", "Increment"])
+        # GPR can report the missing directory itself or derive another
+        # output attribute from Object_Dir. Require rejection without values.
         if (not result.returncode or result.stdout or marker in result.stderr
-                or "Object_Dir" not in result.stderr):
+                or "could not load GPR project" not in result.stderr):
             raise RuntimeError("expected a redacted Object_Dir diagnostic")
 
         second = checked(work, ["spc", "build", project, "--entry", "Add_Dozen"])

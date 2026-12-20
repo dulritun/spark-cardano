@@ -41,7 +41,7 @@ cd /path/to/your/project
 spc build contracts.gpr --entry Increment -o increment.uplc
 ```
 
-GPR metadata tools receive only the tool search path and a fixed C locale. Project scenario variables use their declared defaults. Use relative imports and explicit defaults in project files. This isolation applies to metadata resolution only. Build untrusted projects in an isolated environment.
+GPR metadata tools receive only the tool search path and a fixed C locale. The compiler explicitly sets `GPR_TOOL=gprbuild`. Other scenario variables besides `PATH` and `LC_ALL` use their declared defaults. Use relative imports and explicit defaults in project files. This isolation applies to metadata resolution only. Build untrusted projects in an isolated environment.
 
 The project supplies the source list and unit naming rules, including those in imported projects. `--entry` names one standalone Ada function and ignores letter case. The default Ada backend supports the M1 scalar profile, ledger integers, byte strings, record and variant datums, enumeration redeemers, and pure package functions described below. The default output is one textual UPLC function. Omit `-o` to write it to stdout. Run `spc build --help` for the options.
 
