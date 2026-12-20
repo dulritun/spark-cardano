@@ -1,0 +1,634 @@
+{
+  "versions": {
+    "baseline_commit": "5c3977f6ae89c7ee3030c9f53afd12ced56df514",
+    "optimized_compiler_commit": "fbb6fc5adc11e8859ab52f1c282a7181936d44b4",
+    "runner_sha256": "88669dcff49aa27c7a4305bca7697fc887a62746d7de9a6cbaaf17346f00d65e",
+    "optimized_source_dirty": false,
+    "aiken": "aiken v1.1.24+bacbeb3",
+    "cardano_cli": "cardano-cli 11.7.0.0 - darwin-aarch64 - ghc-9.12",
+    "gnatmake": "GNATMAKE 16.1.0",
+    "uplc": "1.73.0.0 - git rev 889179340895f53f3fbf00502d220fedfbb5b737 - 2026-11-30T17:10:08Z"
+  },
+  "ledger": {
+    "protocol_10_sha256": "5f40a34dc4b3f1cf5a156cc63a5a126719dd509cf144e6d5d6d3aa9e3969cdce",
+    "protocol_11_sha256": "1fd57aa97b2b08da18de5cbac0ceafac08bab4c1fad6daeb28abf9544f978b3c",
+    "era_history_sha256": "737240464c5a780b5c4b6b92775e178f0cca06afd281d38c05f060c97ef0c35a",
+    "protocol_version": "11.0"
+  },
+  "protocol_10_byte_identical": {
+    "branches": true,
+    "escrow": true,
+    "mint": true,
+    "counter": true
+  },
+  "aiken_source_sha256": {
+    "aiken/aiken.toml": "52e6564f554c0130e3b3d233acd515cbdcb28f8fa03fe474a8094432bf890d5a",
+    "aiken/aiken.lock": "7dc636319536a720197c70a6c9d17d2121d1e51f1df4b682a72bb173fa7580af",
+    "aiken/validators/branches.ak": "a494fda64ac9954ac176b089ebb28cfacfa8932c357bc72f691f047344844209",
+    "aiken/validators/counter_public.ak": "8ae02af2e3a4dc08c2fdbebf3eb7e85794d1566e402bcf8c4ca9939f57859cfa",
+    "aiken/validators/escrow_public.ak": "cca6acd36a9381df151a014004f61c9da83e1544277d534abf6cac1e0aebd456",
+    "aiken/validators/issued_public.ak": "bd78351a0e452a93c9afff36d9b90049130fcc2e9c163f0b9ff569dd36b73d72"
+  },
+  "evidence_source_sha256": {
+    "examples/escrow/escrow.adb": "8d5f8308d47f685f4090596acc04df2a00e6146b139ccf7f7b343ff3e5ddeea4",
+    "examples/escrow/escrow_types.ads": "c4ec27146b2304d83b43d7140962e3b73bc037806b9f23593fa4d4ac643fcb8b",
+    "examples/escrow/escrow.gpr": "dcc30e078ad9b069b583e924480f11723ddae63bb385ca53b11b2b6ccb278855",
+    "examples/minting/issued_token.adb": "135a1bc0c30c9dba3cc62657b5f490258a7e98fd6106bf20e9401a2092592555",
+    "examples/minting/minting.gpr": "85af54405c2a46c323bb8ad0e6fadc851688546277109285133d8930b492cc21",
+    "examples/counter/advance_counter.adb": "9a5ff69b26bf7deca415581b80ef9a17124f9ddc0b56fee9e80b8e5048eb3fbd",
+    "examples/counter/counter.gpr": "986e351b5fd8f7038b2d8f75430e96be61b03627d66fb4b70ee7b3d1b33ac1ff",
+    "tests/m6/boolean_case_validator.adb": "0780080a84b0421f4e1549e798c2a559a6dccd7e28c5683e8b3a8f6053f34fc5",
+    "tests/m2/oracle/evaluate.py": "f39daa167fd8965134f6969ee42bf5b376f3e727d67cfdf5224ac9152990e7b2",
+    "tests/m5/escrow_ledger.py": "60da5773f56e3e2ba4589e1435ead55114285db2202d3ae84b6d8df107790ea1",
+    "tests/m6/mint_ledger.py": "64191455d7bcb4f1ca18b69b98f770dcb88e070d470a6e3c344b0bb4d5e528b6",
+    "tests/m6/counter_ledger.py": "ee3c10de52cb93c3ae735262f3195cde86f05d77bb9b982450d9a839bb1b6f92"
+  },
+  "policies": {
+    "branches": {
+      "scripts": {
+        "baseline": {
+          "bytes": 666,
+          "sha256": "9cccc7443222e17221d72aaa84dbc2abbeee448cb2da59a6d5ced065c1a27b68",
+          "script_hash": "45ec165c482abdff71ec240c32bc6ffd62b479e74c070fb5b0e5bd95"
+        },
+        "optimized": {
+          "bytes": 642,
+          "sha256": "890f449b70b071cd38534831befc8b539c659f62e8415ae5d88e39585ef7dfd4",
+          "script_hash": "a3776b981bf5a6100d931d20282a05da5304c9204701146d38208efe"
+        },
+        "aiken": {
+          "bytes": 300,
+          "sha256": "9c64bc9070a9e10bdbc2307074bb555b4bf374d770f0bdbcc9046f2c5d5f98ec",
+          "script_hash": "1412d2bfafe8065b35fb0b46021093a2bb0e7fa966a82eab29f1aab9"
+        }
+      },
+      "cases": [
+        {
+          "name": "datum=0, action=0",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 17553033,
+            "memory": 62945,
+            "execution_fee_lovelace": 4898
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 17364984,
+            "memory": 62244,
+            "execution_fee_lovelace": 4844
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 5443255,
+            "memory": 18488,
+            "execution_fee_lovelace": 1460
+          }
+        },
+        {
+          "name": "datum=1, action=0",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "datum=2147483647, action=0",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "datum=2147483647, action=1",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 18878901,
+            "memory": 68252,
+            "execution_fee_lovelace": 5300
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 17750607,
+            "memory": 64046,
+            "execution_fee_lovelace": 4976
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 6609123,
+            "memory": 22795,
+            "execution_fee_lovelace": 1792
+          }
+        },
+        {
+          "name": "datum=-2, action=2",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 19488789,
+            "memory": 70457,
+            "execution_fee_lovelace": 5471
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 18548544,
+            "memory": 66952,
+            "execution_fee_lovelace": 5201
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 6579239,
+            "memory": 22496,
+            "execution_fee_lovelace": 1773
+          }
+        },
+        {
+          "name": "datum=-1, action=2",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "datum=1, action=2",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 19825171,
+            "memory": 71759,
+            "execution_fee_lovelace": 5570
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 18696877,
+            "memory": 67553,
+            "execution_fee_lovelace": 5246
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 7180960,
+            "memory": 24700,
+            "execution_fee_lovelace": 1943
+          }
+        },
+        {
+          "name": "datum=2147483647, action=2",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "datum=0, action=3",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        }
+      ]
+    },
+    "escrow": {
+      "scripts": {
+        "baseline": {
+          "bytes": 2004,
+          "sha256": "c4d5930e41318cc2488ab7835868d5421f2eaccf31734fe5e1a8ec014db0b980",
+          "script_hash": "7d432f68b3588e65275ebcd5f0ffab7e0fa081b826045f9301937ddf"
+        },
+        "optimized": {
+          "bytes": 1980,
+          "sha256": "5104821f6ca9c8a4fda2e5a9c558e3bf6916b4852e9724687ba3eb77e18172d5",
+          "script_hash": "4ca521775de5aa5a3ad989f31238262b26f64fd043885f55527891a2"
+        },
+        "aiken": {
+          "bytes": 1026,
+          "sha256": "a6a01118a4bcc3b9bdba72ab67d3def0ae641a41ad0fa324209ddbd967168e99",
+          "script_hash": "4628991c12a6bc657a7bd539fd0ae94915acdc1de4aebe83a807a0fd"
+        }
+      },
+      "cases": [
+        {
+          "name": "10 ADA release",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 81536901,
+            "memory": 268112,
+            "execution_fee_lovelace": 21349
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 80596656,
+            "memory": 264607,
+            "execution_fee_lovelace": 21079
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 65189427,
+            "memory": 171727,
+            "execution_fee_lovelace": 14609
+          }
+        },
+        {
+          "name": "10 ADA refund",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 81920618,
+            "memory": 265978,
+            "execution_fee_lovelace": 21254
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 80980373,
+            "memory": 262473,
+            "execution_fee_lovelace": 20984
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 63552563,
+            "memory": 169223,
+            "execution_fee_lovelace": 14347
+          }
+        },
+        {
+          "name": "refund starting exactly at deadline (inclusive)",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 82520756,
+            "memory": 265978,
+            "execution_fee_lovelace": 21297
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 81580511,
+            "memory": 262473,
+            "execution_fee_lovelace": 21027
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 64152701,
+            "memory": 169223,
+            "execution_fee_lovelace": 14390
+          }
+        },
+        {
+          "name": "release without a required signer",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "release redirected to buyer",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "partial ADA payout",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        }
+      ]
+    },
+    "mint": {
+      "scripts": {
+        "baseline": {
+          "bytes": 767,
+          "sha256": "8528113b721ef0ebcca6aae5d4b43239d1de3c5b2b6d9523cbd8a363bd0e5cd0",
+          "script_hash": "57c7d54376e36735072d5c1b0b44a9d53b0b61a0cea9b14df1dcd308"
+        },
+        "optimized": {
+          "bytes": 751,
+          "sha256": "e18c24a49aee6180e735dfc65b7cd7b46c33657dec2e34ab1bbfdeadfb17293f",
+          "script_hash": "cd5b8ac2690812732463e540cbe39a96b616d8faea114dea9bbfa4f8"
+        },
+        "aiken": {
+          "bytes": 441,
+          "sha256": "45d7d3a59b328371443d491d48d2adcf681e3b8bfff7f13719327f0bc25acc52",
+          "script_hash": "cfc07a75526ff8f355cb602130be456e3e4acabe29bc52812382ecba"
+        }
+      },
+      "cases": [
+        {
+          "name": "issuer mints one token",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 21436220,
+            "memory": 77796,
+            "execution_fee_lovelace": 6035
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 20872073,
+            "memory": 75693,
+            "execution_fee_lovelace": 5873
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 12087168,
+            "memory": 37800,
+            "execution_fee_lovelace": 3053
+          }
+        },
+        {
+          "name": "issuer burns one token",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 21772602,
+            "memory": 79098,
+            "execution_fee_lovelace": 6134
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 21020406,
+            "memory": 76294,
+            "execution_fee_lovelace": 5918
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 12203501,
+            "memory": 38201,
+            "execution_fee_lovelace": 3085
+          }
+        },
+        {
+          "name": "mint without required signer",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "requested mint of two",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "wrong token name",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "unsupported action",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "spending purpose",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        }
+      ]
+    },
+    "counter": {
+      "scripts": {
+        "baseline": {
+          "bytes": 1346,
+          "sha256": "6f338ad0fce21a727ea74f327306411a3e32c6da4de3c4bd877458287f68c4c2",
+          "script_hash": "24cccf2f16860a1945989e016deb281620c9d10ad7f90a07ddc4d3e0"
+        },
+        "optimized": {
+          "bytes": 1326,
+          "sha256": "df64cbe1390b8b72a460ea963b22fbee7e4d827840d20cc912d9327c00b55bce",
+          "script_hash": "4aff2543fd4820dddd96524d58cd2072bb0db343ef1f3e4e7811cf69"
+        },
+        "aiken": {
+          "bytes": 693,
+          "sha256": "0414a5177553435c40bd4c1fd9a5b39e145871066b6b097224d1f2fbc2d3c5dc",
+          "script_hash": "90b2e1092a06b495a2d9c8ce54e241dcba49eef69425f8f39b0f5034"
+        }
+      },
+      "cases": [
+        {
+          "name": "first increment",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 66823105,
+            "memory": 203886,
+            "execution_fee_lovelace": 16583
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 66070909,
+            "memory": 201082,
+            "execution_fee_lovelace": 16367
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 52075229,
+            "memory": 141527,
+            "execution_fee_lovelace": 11921
+          }
+        },
+        {
+          "name": "third increment",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 66823105,
+            "memory": 203886,
+            "execution_fee_lovelace": 16583
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 66070909,
+            "memory": 201082,
+            "execution_fee_lovelace": 16367
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 52075229,
+            "memory": 141527,
+            "execution_fee_lovelace": 11921
+          }
+        },
+        {
+          "name": "terminal close",
+          "expected": "accepted",
+          "baseline": {
+            "result": "accepted",
+            "steps": 17697112,
+            "memory": 63407,
+            "execution_fee_lovelace": 4935
+          },
+          "optimized": {
+            "result": "accepted",
+            "steps": 16756867,
+            "memory": 59902,
+            "execution_fee_lovelace": 4665
+          },
+          "aiken": {
+            "result": "accepted",
+            "steps": 4240561,
+            "memory": 14448,
+            "execution_fee_lovelace": 1140
+          }
+        },
+        {
+          "name": "skip a state",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "wrong output state",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "no continuation",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        },
+        {
+          "name": "extra continuation",
+          "expected": "rejected",
+          "baseline": {
+            "result": "rejected"
+          },
+          "optimized": {
+            "result": "rejected"
+          },
+          "aiken": {
+            "result": "rejected"
+          },
+          "spark_failure_trace_equal": true
+        }
+      ]
+    }
+  }
+}

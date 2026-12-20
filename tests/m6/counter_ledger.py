@@ -103,10 +103,11 @@ def ledger_cases(envelope, work):
                   protocol, "--utxo-file", save(work / "utxo.json", pool), "--tx-file", body)
         if res.returncode:
             if (not all(t in res.stderr for t in ("ScriptWitnessIndexTxIn", script_hash, "PlutusV3",
-                                                  "Protocol version: Version 10", "Script evaluation error:"))
+                                                  f"Protocol version: Version {json.loads(protocol.read_bytes())['protocolVersion']['major']}", "Script evaluation error:"))
                     or "overspending" in res.stderr.lower()):
                 raise ValueError(f"{label}: {res.stderr}")
-            actual = {"result": "rejected", "reason": "evaluation"}
+            detail = res.stderr.split("Script evaluation error: ", 1)[1].split("Script base64", 1)[0].strip()
+            actual = {"result": "rejected", "reason": "evaluation", "detail": detail}
         else:
             costs = json.loads(res.stdout)
             if len(costs) != case.script_inputs or any(c["scriptHash"] != script_hash for c in costs):

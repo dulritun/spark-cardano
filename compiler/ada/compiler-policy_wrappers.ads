@@ -18,5 +18,5 @@ package Compiler.Policy_Wrappers is
 
    function Render
      (P : IR.Program; Target : IR.Policy_Context_Kind; Parameters : Parameter_Vectors.Vector;
-      Form : Parameter_Form := Inline_Bytes; Allow_Unapplied : Boolean := False) return String;
+      Form : Parameter_Form := Inline_Bytes; Allow_Unapplied : Boolean := False; Direct_Bool_Case : Boolean := False) return String;
 end Compiler.Policy_Wrappers;

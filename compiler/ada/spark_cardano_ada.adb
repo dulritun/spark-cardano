@@ -34,6 +34,7 @@ procedure Spark_Cardano_Ada is
    type Profile is (Standard_Target, Hydra, Hydra_Release, Hydra_UPLC);
    Mode : Profile := Standard_Target;
    Blueprint  : Boolean := False;
+   Direct_Bool_Case : Boolean := False;
    Metadata   : aliased Unbounded_String;
    use type Compiler.Policy_Wrappers.Parameter_Form;
 
@@ -103,6 +104,8 @@ begin
                   exit;
                end if;
             end loop;
+         elsif Ada.Command_Line.Argument (I) = "--direct-bool-case" then
+            Direct_Bool_Case := True;
          elsif Ada.Command_Line.Argument (I) = "--cip57" and then not Blueprint and then Target = No_Context then
             Blueprint := True;
          elsif Ada.Command_Line.Argument (I) in "--param-bytes" | "--param-data-bytes" | "--param-output-reference"
@@ -162,6 +165,10 @@ begin
       if Blueprint then
          Target := Compiler.Frontend.Blueprint_Target (Unit.Context);
       end if;
+      if Direct_Bool_Case and then (Target = No_Context or else Mode /= Standard_Target) then
+         Fail ("direct Boolean case requires a Plutus V3 target");
+         return;
+      end if;
       if Target not in Policy_Context_Kind and then not Parameters.Is_Empty then
          Fail ("deployment parameters require a redeemer-only policy");
          return;
@@ -172,12 +179,12 @@ begin
                when Policy_Context_Kind =>
                   Compiler.Policy_Wrappers.Render
                     (Unit, Target, Parameters, (if Blueprint then Compiler.Policy_Wrappers.Plutus_Data else Form),
-                     Allow_Unapplied => Blueprint),
+                     Allow_Unapplied => Blueprint, Direct_Bool_Case => Direct_Bool_Case),
                when Spending =>
                   (case Mode is
-                      when Hydra_UPLC => "(program 1.1.0 " & Compiler.Lowering.Render_Term (Unit) & ")",
-                      when Hydra_Release => M2_Spending.Hydra_Release (Unit),
-                      when others => M2_Spending.Render (Unit)),
+                      when Hydra_UPLC => "(program 1.1.0 " & Compiler.Lowering.Render_Term (Unit, Direct_Bool_Case => Direct_Bool_Case) & ")",
+                      when Hydra_Release => M2_Spending.Hydra_Release (Unit, Direct_Bool_Case),
+                      when others => M2_Spending.Render (Unit, Direct_Bool_Case)),
                when No_Context => Compiler.Lowering.Render (Unit));
       begin
          if Blueprint then

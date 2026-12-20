@@ -4,6 +4,10 @@ The portfolio measures the same transactions against independent SPARK for Carda
 
 Both implementations matched all 295 expected decisions across 19 validator pairs. Each accepted 92 cases and rejected 203. The 18 escrow scaling transactions were run separately, and each was accepted by both scripts. Aiken emitted the smaller envelope in all 19 pairs and used fewer steps and memory units for all 92 accepted portfolio cases under this cost model.
 
+## Protocol 11 Boolean branch comparison
+
+The [public four-policy comparison](boolean-case/README.md) rebuilds baseline SPARK, optimized SPARK and fresh Aiken references, then evaluates matching escrow, minting, counter and branch-heavy transactions under one protocol 11 offline ledger profile. It also checks that the optimized compiler's protocol 10 output remains byte-identical to baseline. This is separate from the protocol 10 portfolio below.
+
 ## Capability matrix
 
 | Capability | SPARK for Cardano example | Aiken reference and coverage |

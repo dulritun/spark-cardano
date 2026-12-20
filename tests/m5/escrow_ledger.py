@@ -195,11 +195,13 @@ def check_spend(cli, envelope, script_address, script_hash, addresses, hashes,
                  "--tx-file", tx_file)
     if result.returncode:
         expected = ("Plutus script at: ScriptWitnessIndexTxIn ", script_hash,
-                    "Script language: PlutusV3", "Protocol version: Version 10",
+                    "Script language: PlutusV3",
+                    f"Protocol version: Version {json.loads(profile.read_bytes())['protocolVersion']['major']}",
                     "Script evaluation error: ")
         if not all(marker in result.stderr for marker in expected) or "overspending the budget" in result.stderr:
             raise ValueError(result.stderr.strip())
-        return {"result": "rejected", "reason": "evaluation"}
+        detail = result.stderr.split("Script evaluation error: ", 1)[1].split("Script base64", 1)[0].strip()
+        return {"result": "rejected", "reason": "evaluation", "detail": detail}
     costs = json.loads(result.stdout)
     if len(costs) != spend.script_inputs or any(item["scriptHash"] != script_hash for item in costs):
         raise ValueError("the ledger returned unexpected spending witnesses")

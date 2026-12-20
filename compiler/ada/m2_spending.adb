@@ -13,7 +13,7 @@ package body M2_Spending is
    ------------
    -- Render --
    ------------
-   function Render (P : Compiler.IR.Program) return String is
+   function Render (P : Compiler.IR.Program; Direct_Bool_Case : Boolean := False) return String is
       use type Compiler.IR.Scalar_Type;
       use type Compiler.IR.Context_Kind;
    begin
@@ -35,7 +35,7 @@ package body M2_Spending is
          Datum_Arg : constant String := (if P.Datum_Fields = 0 then "datum" else "datumData");
          Context_Arg : constant String := (if P.Context = Compiler.IR.Spending then " context" else "");
          Decision : constant String := Require
-           ("[" & Compiler.Lowering.Render_Term (P) & " " & Datum_Arg & " redeemer" &
+           ("[" & Compiler.Lowering.Render_Term (P, Direct_Bool_Case => Direct_Bool_Case) & " " & Datum_Arg & " redeemer" &
             Context_Arg & "]", "(con unit ())");
          Redeemer : constant String :=
            (if P.Symbols (P.Parameters).Typ = Compiler.IR.Bytes_Type then
@@ -66,7 +66,7 @@ package body M2_Spending is
    -------------------
    -- Hydra_Release --
    -------------------
-   function Hydra_Release (P : Compiler.IR.Program) return String is
+   function Hydra_Release (P : Compiler.IR.Program; Direct_Bool_Case : Boolean := False) return String is
       use Compiler.IR;
       Term : Unbounded_String;
       Message : constant String :=
@@ -81,7 +81,7 @@ package body M2_Spending is
          raise Constraint_Error with "Hydra release requires five byte arrays and a Boolean result";
       end if;
       Term := +Require
-        ("[" & Compiler.Lowering.Render_Term (P) & " ed pk " & Message &
+        ("[" & Compiler.Lowering.Render_Term (P, Direct_Bool_Case => Direct_Bool_Case) & " ed pk " & Message &
            " [(builtin unBData) classical] [(builtin unBData) quantum]]", "(con unit ())");
       Term := +Require ("[(builtin equalsByteString) [(builtin sha2_256) pk] [(builtin unBData) digest]]",
                         To_String (Term));

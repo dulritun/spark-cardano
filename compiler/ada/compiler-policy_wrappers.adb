@@ -80,7 +80,7 @@ package body Compiler.Policy_Wrappers is
    ------------
    function Render
      (P : IR.Program; Target : IR.Policy_Context_Kind; Parameters : Parameter_Vectors.Vector;
-      Form : Parameter_Form := Inline_Bytes; Allow_Unapplied : Boolean := False) return String is
+      Form : Parameter_Form := Inline_Bytes; Allow_Unapplied : Boolean := False; Direct_Bool_Case : Boolean := False) return String is
       use IR;
       Policy, Term : Unbounded_String;
       --  The first record occupies several IR symbols but one Data argument.
@@ -114,7 +114,7 @@ package body Compiler.Policy_Wrappers is
             else "supply one argument per deployment parameter in declaration order");
       end if;
       Policy := +"[";
-      Append (Policy, Lowering.Render_Term (P, Output_References_Checked => Form = Plutus_Data));
+      Append (Policy, Lowering.Render_Term (P, Output_References_Checked => Form = Plutus_Data, Direct_Bool_Case => Direct_Bool_Case));
       if Form = Inline_Bytes then
          for I in 1 .. Parameters.Last_Index loop
             Append (Policy, " " & Argument_Value (Parameters (I), P.Symbols (I).Typ, Width_Of (P, I), Form));

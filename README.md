@@ -529,6 +529,15 @@ alr -n exec -- python3 tests/m6/crypto_ledger.py
 
 For native Ada programs, `Cardano.Crypto.Verify_ML_DSA_44 (Key, Message, Signature)` verifies pure ML-DSA-44 with an empty context. Pass a 1,312-byte raw public key and a 2,420-byte detached signature. Layer 1 targets reject this call. The experimental [Hydra targets](docs/hydra.md) compile it for Heads with larger execution budgets. The [M11 measurements and test instructions](docs/post-quantum-readiness.md) describe the current execution budget limit.
 
+With `--protocol-major 11` on a Plutus V3 target, ordinary Ada conditionals,
+`not`, `and then` and `or else` use UPLC Boolean `case`. The selected arm
+executes after the condition, preserving short-circuit evaluation. The default protocol 10 and textual UPLC 1.0.0 targets retain their earlier lowering.
+Only select protocol 11 when the intended ledger evaluator supports direct
+Boolean `case`. See the
+[serialized regression](tests/m6/boolean_case_check.py) for boundary and
+untaken-branch cases. Ledger decoding and cryptographic intrinsics retain their
+own checked lowering.
+
 ## Compare validator costs
 
 The frozen Conway portfolio pairs SPARK for Cardano and Aiken decisions and execution units. It also measures how escrow costs change as funding inputs, change outputs, native assets and required signers grow. [Portfolio, measurements and rerun commands](docs/benchmarks/README.md)

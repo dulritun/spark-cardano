@@ -100,6 +100,7 @@ jobs:
           alr -n exec -- python3 tests/m6/typed_input_check.py
           alr -n exec -- python3 tests/m6/typed_input_wire.py
           alr -n exec -- python3 tests/m6/typed_output_check.py
+          alr -n exec -- python3 tests/m6/boolean_case_check.py
           alr -n exec -- python3 tests/m6/typed_asset_check.py
           alr -n exec -- python3 tests/m6/mint_ledger.py
           alr -n exec -- python3 tests/m6/purpose_wire.py
