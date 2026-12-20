@@ -95,6 +95,7 @@ jobs:
           alr -n exec -- python3 tests/m7/fold_frontend_check.py
           alr -n exec -- python3 tests/m7/generic_check.py
           alr -n exec -- python3 tests/m6/mint_context_check.py
+          alr -n exec -- python3 tests/m6/deployment_check.py
           alr -n exec -- python3 tests/m6/one_shot_check.py
           alr -n exec -- python3 tests/m6/typed_input_check.py
           alr -n exec -- python3 tests/m6/typed_input_wire.py

@@ -85,10 +85,19 @@ package Cardano.Contexts with SPARK_Mode is
          Assets   : Tokens.Map;
       end record;
       type Payment_Credential is (Verification_Key, Script);
+      type Stake_Kind is (Absent, Stake_Key, Stake_Script, Stake_Pointer);
+      type Stake_Reference (Kind : Stake_Kind := Absent) is record
+         case Kind is
+            when Stake_Key | Stake_Script => Hash : Key_Hash;
+            when Stake_Pointer => Slot, Transaction, Certificate : Integers.Valid_Big_Integer;
+            when Absent => null;
+         end case;
+      end record;
+      No_Stake : constant Stake_Reference := (Kind => Absent);
       type Address is record
          Credential : Payment_Credential;
          Hash       : Key_Hash;
-         Enterprise : Boolean;
+         Stake      : Stake_Reference := No_Stake;
       end record;
       type Output_Reference is record
          Transaction_Id : Bytes (1 .. 32);

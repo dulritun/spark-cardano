@@ -372,6 +372,33 @@ def output_checks(directory):
     assert stat.S_IMODE(output.stat().st_mode) == 0o640
 
 
+def deployment_checks(directory, validate, aiken):
+    command = ["spc", ROOT / "tests/m6/configured_policy.adb", "--target", "cip57"]
+    record = ["--param-record", '{"minimum":-2,"maximum":4}']
+    documents = [json.loads(checked(*command, *args))
+                 for args in ([], record, [*record, "--param-integer", "0"])]
+    if validate:
+        for doc in documents:
+            validate(doc)
+    template = documents[0]
+    bounds, excluded = template["validators"][0]["parameters"]
+    assert resolve(template, excluded["schema"]) == {"dataType": "integer", "minimum": -(2**31),
+                                                     "maximum": 2**31 - 1}
+    assert encode(template, bounds["schema"], ("limits", {"maximum": 4, "minimum": -2})) == {
+        "constructor": 0, "fields": [{"int": -2}, {"int": 4}]}
+    if aiken:
+        (directory / "aiken.toml").write_text('name = "spc/check"\nversion = "0.0.0"\n'
+                                              'compiler = "v1.1.24"\nplutus = "v3"\n')
+        save(directory / "plutus.json", template)
+        for cbor, doc in zip(["d8799f2104ff", "00"], documents[1:]):
+            subprocess.run([aiken, "blueprint", "apply", cbor, "-o", "applied.json"],
+                           cwd=directory, check=True, capture_output=True)
+            (directory / "applied.json").replace(directory / "plutus.json")
+            applied, = json.loads((directory / "plutus.json").read_bytes())["validators"]
+            expected, = doc["validators"]
+            assert (applied["compiledCode"], applied["hash"]) == (expected["compiledCode"], expected["hash"])
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--schema-dir", type=Path, help="pinned CIP-57 meta-schemas for JSON Schema validation")
@@ -380,6 +407,7 @@ def main():
     validate = schema_validator(options.schema_dir).validate if options.schema_dir else None
     with tempfile.TemporaryDirectory(prefix="spc-blueprint-") as temporary:
         directory = Path(temporary)
+        deployment_checks(directory, validate, options.aiken)
         escrow_checks(directory, validate, options.aiken)
         spending_checks(directory, validate)
         output_checks(directory)

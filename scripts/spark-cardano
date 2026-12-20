@@ -129,7 +129,11 @@ def compile_source(unit_filename, source, backend, target, snapshots=(), paramet
             command = [driver, snapshot]
             for flag, path in zip(("--schema-spec", "--generic-spec"), specs):
                 command.extend([flag, path])
-            if target != "uplc":
+            typed = any(flag in ("--param-integer", "--param-record") for flag, _ in parameters)
+            if typed:
+                # Obtain the unapplied term and the checked schema in one frontend pass.
+                command.append("--cip57")
+            elif target != "uplc":
                 command.append("--" + target)
                 for flag, value in parameters:
                     command.extend([flag, value])
@@ -140,13 +144,18 @@ def compile_source(unit_filename, source, backend, target, snapshots=(), paramet
                 raise ValueError(compiled.stderr.strip() or "Ada compiler failed")
             if target == "hydra-uplc":
                 return compiled.stdout
-            if target == "cip57":
-                from blueprint import contract_blueprint
-                metadata, _, program = compiled.stdout.partition("\n")
-                return contract_blueprint(unit_filename[:-4], contract_version or "0.0.0", metadata, program, len(parameters))
+            program = compiled.stdout
+            if typed or target == "cip57":
+                from blueprint import apply_deployment, contract_blueprint
+                metadata, _, program = program.partition("\n")
+                if typed:
+                    program = apply_deployment(metadata, program, parameters, target)
+                if target == "cip57":
+                    return contract_blueprint(unit_filename[:-4], contract_version or "0.0.0",
+                                              metadata, program, len(parameters))
             if target != "uplc":
                 from plutus_envelope import script_envelope
-                return script_envelope(compiled.stdout, target)
+                return script_envelope(program, target)
             return compiled.stdout
 
     from frontend import parse
@@ -255,6 +264,8 @@ def main():
     for flag, metavar, help_text in (
         ("--param-bytes", "HEX", "specialize a 0–32 byte policy parameter"),
         ("--param-data-bytes", "HEX", "apply a CIP-57 byte parameter to a blueprint or policy"),
+        ("--param-integer", "DECIMAL", "apply a signed decimal deployment integer"),
+        ("--param-record", "JSON", "apply a leading record using blueprint field names"),
         ("--param-output-reference", "TXID#INDEX", "apply a CIP-57 output reference to a blueprint or policy"),
     ):
         cli.add_argument(flag, dest="parameters", action="append", default=[], metavar=metavar,

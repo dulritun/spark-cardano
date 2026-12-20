@@ -33,7 +33,7 @@ procedure Native_Typed_Input is
       Tx_In : M.Transaction_Input;
    begin
       Tx_In.Reference := Ref;
-      Tx_In.Resolved.Destination := (Credential, Hash, True);
+      Tx_In.Resolved.Destination := (Credential, Hash, M.No_Stake);
       Tx_In.Resolved.Value.Lovelace := Amount;
       Info.Inputs.Append (Tx_In);
    end Add;
