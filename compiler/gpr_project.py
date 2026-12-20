@@ -43,8 +43,7 @@ def _source_map(project, work, options, env):
         env=env, capture_output=True, text=True, errors="replace",
     )
     if result.returncode or not cache.is_file():
-        detail = (result.stderr + result.stdout).strip()
-        raise ValueError("could not load GPR project\n" + detail)
+        raise ValueError("could not load GPR project")
     # The cache records project, language, part and physical path, followed
     # by optional fields such as U= (unit name) and I= (multi-unit index).
     content = cache.read_text(encoding="utf-8")
@@ -65,11 +64,7 @@ def _views(project, knowledge, env):
         env=env, capture_output=True, text=True, errors="replace",
     )
     if result.returncode:
-        detail = result.stderr.strip()
-        if result.stdout:
-            messages = json.loads(result.stdout).get("messages", {})
-            detail = "\n".join(messages.get("tree", []) + [detail])
-        raise ValueError("could not load GPR project\n" + detail)
+        raise ValueError("could not load GPR project")
     return json.loads(result.stdout)["projects"]
 
 
@@ -114,13 +109,13 @@ def _map_options(project, work, env):
                 if directory.is_absolute():
                     if not directory.is_dir():
                         if attrs.get("Externally_Built", "").lower() != "true":
-                            raise ValueError(f"could not load GPR project: {path} requires "
-                                             f"the absolute {name} directory {directory} to exist")
+                            raise ValueError(f"could not load GPR project: requires "
+                                             f"the absolute {name} directory to exist")
                         need_external = True
                 else:
                     mirror = build_tree / path.parent.relative_to(project.anchor) / directory
                     if not mirror.resolve().is_relative_to(build_tree):
-                        raise ValueError(f"could not relocate {name} for {path}: {directory}")
+                        raise ValueError(f"could not relocate {name}")
     if need_external:
         options.extend(["--db", str(knowledge)])
     return options, inputs
@@ -138,7 +133,9 @@ def resolve_entry(project: Path, entry: str) -> ProjectEntry:
     bodies = []
     specifications = {}
     context_units = []
-    env = dict(os.environ, LC_ALL="C")
+    # GPR evaluates External expressions in imported projects too. Give both
+    # metadata readers the same tool lookup path and fixed locale only.
+    env = {"PATH": os.environ.get("PATH", os.defpath), "LC_ALL": "C"}
     with tempfile.TemporaryDirectory(prefix="spc-project-") as directory:
         work = Path(directory)
         options, inputs = _map_options(project, work, env)
