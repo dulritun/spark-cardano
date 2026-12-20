@@ -187,6 +187,29 @@ def main():
             raise RuntimeError("Python project output differs from single-file compilation")
         check_increment(work, output)
 
+        # Scenario values from the caller must not affect project resolution.
+        isolated = project_dir / "isolated.gpr"
+        isolated.write_text(
+            'project Isolated is\n'
+            '   for Source_Dirs use (external ("SPC_TEST_SOURCES", "../m1/fixtures"));\n'
+            '   for Object_Dir use external ("SPC_TEST_OBJECTS", "obj");\n'
+            '   for Externally_Built use "false";\n'
+            'end Isolated;\n', encoding="ascii")
+        marker = str(tree / "unused-test-value")
+        result = subprocess.run(
+            ["spc", "build", isolated, "--entry", "Increment"], cwd=work,
+            env={**os.environ, "SPC_TEST_SOURCES": marker, "SPC_TEST_OBJECTS": marker},
+            capture_output=True, text=True)
+        if (result.returncode or result.stdout != program or marker in result.stderr
+                or Path(marker).exists()):
+            raise RuntimeError("GPR scenario isolation failed")
+        isolated.write_text(isolated.read_text().replace(
+            'external ("SPC_TEST_OBJECTS", "obj")', '"' + marker + '"'))
+        result = run(work, ["spc", "build", isolated, "--entry", "Increment"])
+        if (not result.returncode or result.stdout or marker in result.stderr
+                or "Object_Dir" not in result.stderr):
+            raise RuntimeError("expected a redacted Object_Dir diagnostic")
+
         second = checked(work, ["spc", "build", project, "--entry", "Add_Dozen"])
         if second == program or second != checked(work, ["spc", sources / "add_dozen.adb"]):
             raise RuntimeError("project build did not select the requested second entry")
