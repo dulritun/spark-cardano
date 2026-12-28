@@ -12,5 +12,5 @@ package Compiler.Ledger_Context is
    function Query_Name (Kind : Query) return String;
 
    --  Bind one context Data formal and the queries referenced in Continuation.
-   function With_Formal (Context : IR.Context_Kind; Used : Query_Set; Continuation : String; With_Stake : Boolean) return String;
+   function With_Formal (Context : IR.Context_Kind; Used : Query_Set; Continuation : String; With_Stake : Boolean; Direct : Boolean := False; Spending_Only : Boolean := False; Split_Context : Boolean := False) return String;
 end Compiler.Ledger_Context;

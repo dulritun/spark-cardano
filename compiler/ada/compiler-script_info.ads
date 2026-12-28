@@ -6,6 +6,6 @@
 with Compiler.IR;
 
 package Compiler.Script_Info is
-   function With_Purpose (Kind : IR.Policy_Context_Kind; Body_Term : String) return String
+   function With_Purpose (Kind : IR.Policy_Context_Kind; Body_Term : String; Direct : Boolean := False; Spending_Only : Boolean := False) return String
      with Pre => Kind in IR.Rewarding .. IR.Multi;
 end Compiler.Script_Info;

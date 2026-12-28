@@ -96,7 +96,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
       Result_Type : Scalar_Type; Literal_Count, Datum_Fields, Enum_Count : Natural := 0;
       Has_Layout : Boolean := False;
       Calls : Call_Array := (1 .. 0 => <>); Arguments : Argument_Array := (1 .. 0 => 1);
-      Context : Context_Kind := No_Context; Combiners : Combiner_Array := (1 .. 0 => False))
+      Context : Context_Kind := No_Context; Combiners : Combiner_Array := (1 .. 0 => Other))
       return Boolean
    is
       --  The guard and postcondition use the same query predicate. Prove their
@@ -128,7 +128,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
          declare
             N : constant Node := Nodes (I);
          begin
-            if (N.Kind not in Variable | Big_Literal | Helper_Call | Fold_Integers_Op | Fold_Range_Op and then N.Symbol /= 0)
+            if (N.Kind not in Variable | Big_Literal | Helper_Call | Find_Op | Exactly_One_Op | Fold_Integers_Op | Fold_Range_Op and then N.Symbol /= 0)
               or else (N.Kind not in Int_Literal | Bool_Literal | Enum_Literal | Raw_Field_Op and then N.Value /= 0)
               or else (N.Typ = Enum_Type and then Enum_Count = 0)
             then
@@ -165,8 +165,17 @@ package body Compiler.IR.Validation with SPARK_Mode is
                         end if;
                      end loop;
                   end;
+               when Find_Op | Exactly_One_Op =>
+                  if N.Symbol not in Combiners'Range or else Combiners (N.Symbol) /= Predicate
+                    or else N.Typ /= (if N.Kind = Find_Op then Data_Type else Bool_Type)
+                    or else N.A not in 1 .. I - 1 or else N.B not in 1 .. I - 1 or else N.C /= 0
+                    or else Nodes (N.A).Typ /= Data_Type or else Nodes (N.B).Typ /= Data_Type
+                  then
+                     return False;
+                  end if;
+                  Scope (I) := Natural'Max (Scope (N.A), Scope (N.B));
                when Fold_Integers_Op | Fold_Range_Op =>
-                  if N.Symbol not in Combiners'Range or else not Combiners (N.Symbol)
+                  if N.Symbol not in Combiners'Range or else Combiners (N.Symbol) /= Reducer
                     or else N.Typ /= Ledger_Type or else N.A not in 1 .. I - 1
                     or else Nodes (N.A).Typ /= (if N.Kind = Fold_Range_Op then Ledger_Type else Data_Type)
                     or else N.B not in 1 .. I - 1 or else Nodes (N.B).Typ /= Ledger_Type

@@ -80,9 +80,10 @@ package body Compiler.Policy_Wrappers is
    ------------
    function Render
      (P : IR.Program; Target : IR.Policy_Context_Kind; Parameters : Parameter_Vectors.Vector;
-      Form : Parameter_Form := Inline_Bytes; Allow_Unapplied : Boolean := False; Direct_Bool_Case : Boolean := False) return String is
+      Form : Parameter_Form := Inline_Bytes; Allow_Unapplied : Boolean := False; Direct_Bool_Case : Boolean := False; Spending_Only : Boolean := False) return String is
       use IR;
       Policy, Term : Unbounded_String;
+      Split : constant Boolean := Direct_Bool_Case and then P.Context = Raw_Transaction;
       --  The first record occupies several IR symbols but one Data argument.
       First_Scalar : constant Positive := P.Datum_Fields + 1;
       Count : constant Integer := P.Parameters - First_Scalar + Boolean'Pos (P.Datum_Fields > 0);
@@ -114,7 +115,7 @@ package body Compiler.Policy_Wrappers is
             else "supply one argument per deployment parameter in declaration order");
       end if;
       Policy := +"[";
-      Append (Policy, Lowering.Render_Term (P, Output_References_Checked => Form = Plutus_Data, Direct_Bool_Case => Direct_Bool_Case));
+      Append (Policy, Lowering.Render_Term (P, Output_References_Checked => Form = Plutus_Data, Direct_Bool_Case => Direct_Bool_Case, Spending_Only => Spending_Only, Split_Context => Split));
       if Form = Inline_Bytes then
          for I in 1 .. Parameters.Last_Index loop
             Append (Policy, " " & Argument_Value (Parameters (I), P.Symbols (I).Typ, Width_Of (P, I), Form));
@@ -128,9 +129,15 @@ package body Compiler.Policy_Wrappers is
             Append (Policy, " " & Parameter_Name (I));
          end loop;
       end if;
-      Append (Policy, " redeemer context]");
+      if Split then
+         Append (Policy, " redeemer wrappedTx redeemerData wrappedPurpose]");
+      else
+         Append (Policy, " redeemer context]");
+      end if;
       declare
-         Decision : constant String := Require (To_String (Policy), "(con unit ())");
+         Decision : constant String :=
+           (if Direct_Bool_Case then "(case " & To_String (Policy) & " (error) (con unit ()))"
+            else Require (To_String (Policy), "(con unit ())"));
          Redeemer : constant String :=
            (if P.Symbols (P.Parameters).Typ = Data_Type then Bind ("redeemer", "redeemerData", Decision)
             else Decode_Integer ("redeemerData", "redeemer", Decision, P.Symbols (P.Parameters).Typ));
@@ -138,7 +145,9 @@ package body Compiler.Policy_Wrappers is
          --  Render_Term checks the TxInfo and script purpose through
          --  its final context formal, even when the predicate is a constant.
          Term := +("(lam context " &
-           Constructor ("context", "0", (+"", +"redeemerData", +""), Redeemer) & ")");
+           Constructor ("context", "0",
+             (if Split then (+"wrappedTx", +"redeemerData", +"wrappedPurpose")
+              else (+"", +"redeemerData", +"")), Redeemer, Direct_Bool_Case) & ")");
       end;
       if Form = Plutus_Data then
          --  Aiken and other CIP-57 consumers apply Data constants to the

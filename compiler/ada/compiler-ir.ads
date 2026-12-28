@@ -18,9 +18,9 @@ package Compiler.IR is
       Output_Address_Op, Output_Lovelace_Op, Address_Is_Script_Op, Address_Payment_Hash_Op, Address_Has_Stake_Op,
       Address_Has_Credential_Op, Address_Stake_Pointer_Op, Address_Stake_Script_Op, Address_Stake_Hash_Op,
       Stake_Slot_Op, Stake_Tx_Op, Stake_Cert_Op,
-      SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Verify_ML_DSA_44_Op, Seq_Op, Helper_Call, Fold_Integers_Op, Fold_Range_Op, Raw_Field_Op,
+      SHA2_256_Op, Blake2b_224_Op, Blake2b_256_Op, Verify_Ed25519_Op, Verify_ML_DSA_44_Op, Seq_Op, Helper_Call, Find_Op, Exactly_One_Op, Fold_Integers_Op, Fold_Range_Op, Raw_Field_Op,
       Integer_Data_Op, Bytes_Data_Op, As_Integer_Op, As_Bytes_Op, Kind_Op, Tag_Op, Count_Op,
-      Sum_Integers_Op, Element_Op, Map_Key_Op, Map_Value_Op, Has_Key_Op, Lookup_Op, Contains_Op, Quantity_Op,
+      Sum_Integers_Op, Element_Op, Field_Op, Map_Key_Op, Map_Value_Op, Has_Key_Op, Lookup_Op, Contains_Op, Quantity_Op,
       Empty_List_Op, Empty_Map_Op, Prepend_Op, Prepend_Entry_Op, Make_Constructor_Op,
       Signed_By_Op, Before_Deadline_Op, At_Or_After_Op, Pays_Own_Value_To_Op, Continues_With_Op,
       Withdraws_Exactly_Op, Certificate_Is_Op, Voter_Is_Op, Proposal_Is_Op, Purpose_Is_Op, Consumes_Op,
@@ -90,7 +90,7 @@ package Compiler.IR is
 
    function Data_Result (Kind : Data_Operation) return Scalar_Type is
      (case Kind is
-         when Integer_Data_Op | Bytes_Data_Op | Element_Op | Map_Key_Op | Map_Value_Op | Lookup_Op
+         when Integer_Data_Op | Bytes_Data_Op | Element_Op | Field_Op | Map_Key_Op | Map_Value_Op | Lookup_Op
            | Empty_List_Op .. Make_Constructor_Op => Data_Type,
          when As_Integer_Op | Tag_Op | Sum_Integers_Op | Quantity_Op => Ledger_Type,
          when As_Bytes_Op => Bytes_Type,
@@ -179,6 +179,7 @@ package Compiler.IR is
       Root        : Natural := 0;
    end record;
 
+   function Is_Data_Predicate (Code : Function_Code) return Boolean;
    function Is_Integer_Combiner (Code : Function_Code) return Boolean;
 
    type Helper_Definition is record

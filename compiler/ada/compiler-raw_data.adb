@@ -3,6 +3,7 @@
 --  Abstract: Implements Data operations using Plutus builtins and structural
 --    recursion on strict list tails. Missing required fields fail execution.
 
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Compiler.Data_Decoding; use Compiler.Data_Decoding;
 
 package body Compiler.Raw_Data is
@@ -53,6 +54,31 @@ package body Compiler.Raw_Data is
              "[self self " & Tail & " [" & Combine & " n [(builtin unIData) " & Head & "]]]"),
             "[(builtin unListData) x] " & Initial, With_Integer => True));
 
+   ------------
+   -- Search --
+   ------------
+   function Search (Unique, Direct : Boolean) return String is
+      Rest : constant String := (if Direct then "rest" else Tail);
+
+      ------------
+      -- Decide --
+      ------------
+      function Decide (Test, Yes, No : String) return String is
+        (if Direct then "(case " & Test & " " & No & " " & Yes & ")" else Branch (Test, Yes, No));
+
+      Again : constant String := "[self self " & Rest & (if Unique then " seen]" else "]");
+      Hit : constant String :=
+        (if Unique then Decide ("seen", False_Term, "[self self " & Rest & " " & True_Term & "]") else "item");
+      Step : constant String := Decide ("[test item arg]", Hit, Again);
+      Body_Term : constant String := (if Direct then
+           "(case xs (lam item (lam rest " & Step & ")) " & (if Unique then "seen" else Bad) & ")"
+         else Branch (Null_List, (if Unique then "seen" else Bad), Bind ("item", Head, Step)));
+   begin
+      return "(lam items (lam arg (lam test " &
+        Bind ("walk", "(lam self (lam xs " & (if Unique then "(lam seen " & Body_Term & ")" else Body_Term) &
+              "))", "[walk walk [(builtin unListData) items]" & (if Unique then " " & False_Term else "") & "]") & ")))";
+   end Search;
+
    -------------------
    -- Fold_Integers --
    -------------------
@@ -91,10 +117,50 @@ package body Compiler.Raw_Data is
       return Require ("[(builtin lessThanEqualsInteger) " & Zero & " " & Index & "]", Get);
    end Indexed_Element;
 
+   -------------------
+   -- Projection_At --
+   -------------------
+   function Projection_At (Kind : Data_Operation; Index : Natural) return Projection is
+      Result : Projection;
+
+      ----------
+      -- Open --
+      ----------
+      procedure Open (Operator : String) is
+      begin
+         Append (Result.Prefix, "[" & Operator & " ");
+         Append (Result.Suffix, "]");
+      end Open;
+   begin
+      if Kind in Map_Key_Op | Map_Value_Op then
+         Open (if Kind = Map_Key_Op then First else Second);
+      end if;
+      Open ("(force (builtin headList))");
+      if Index = 1 then
+         Open ("(force (builtin tailList))");
+      elsif Index > 1 then
+         Open ("(force (builtin dropList)) (con integer" & Index'Image & ")");
+      end if;
+      case Kind is
+         when Field_Op =>
+            Open (Second);
+            Open ("(builtin unConstrData)");
+         when Map_Key_Op | Map_Value_Op =>
+            Open ("(builtin unMapData)");
+         when Element_Op =>
+            --  The list-or-constructor discriminator uses x more than
+            --  once, so keep one strict binding for the source expression.
+            Open ("(lam x " & Items (False) & ")");
+         when others =>
+            raise Program_Error;
+      end case;
+      return Result;
+   end Projection_At;
+
    ---------------
    -- Operation --
    ---------------
-   function Operation (Kind : Data_Operation) return String is
+   function Operation (Kind : Data_Operation; Direct : Boolean := False) return String is
    begin
       case Kind is
          when Empty_List_Op => return "[(builtin listData) [(builtin mkNilData) (con unit ())]]";
@@ -120,9 +186,10 @@ package body Compiler.Raw_Data is
                Items (True) & " " & Zero, With_Integer => True) & ")";
          when Sum_Integers_Op =>
             return "(lam x " & Integer_Walk ("(builtin addInteger)", Zero) & ")";
-         when Element_Op | Map_Key_Op | Map_Value_Op =>
+         when Element_Op | Field_Op | Map_Key_Op | Map_Value_Op =>
             declare
-               List : constant String := (if Kind = Element_Op then Items (False) else "[(builtin unMapData) x]");
+               List : constant String := (if Kind = Element_Op then Items (False)
+         elsif Kind = Field_Op then "[" & Second & " [(builtin unConstrData) x]]" else "[(builtin unMapData) x]");
                Projection : constant String :=
                  (case Kind is when Map_Key_Op => First, when Map_Value_Op => Second, when others => "");
             begin
@@ -133,6 +200,11 @@ package body Compiler.Raw_Data is
               (if Kind = Has_Key_Op then True_Term else "found"),
               (if Kind = Has_Key_Op then False_Term else Bad)) & "))";
          when Contains_Op =>
+            if Direct then
+               return "(lam x (lam y " & Walk
+                 ("(case xs (lam item (lam rest (case [(builtin equalsData) item y] [self self rest] " &
+                  True_Term & "))) " & False_Term & ")", "[(builtin unListData) x]") & "))";
+            end if;
             return "(lam x (lam y " & Walk (Branch (Null_List, False_Term,
               Branch ("[(builtin equalsData) " & Head & " y]", True_Term, "[self self " & Tail & "]")),
                 "[(builtin unListData) x]") & "))";

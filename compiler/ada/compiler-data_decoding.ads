@@ -17,10 +17,10 @@ package Compiler.Data_Decoding is
    --  Validate the constructor tag and exact arity. Bind its elements in
    --  order in Continuation. An empty name skips binding that element.
    function Constructor
-     (Value, Tag : String; Fields : Field_Names; Continuation : String) return String;
+     (Value, Tag : String; Fields : Field_Names; Continuation : String; Direct : Boolean := False) return String;
 
    --  Walk an already unpacked constructor field list bound as xs.
-   function Bind_Fields (Fields : Field_Names; Continuation : String) return String;
+   function Bind_Fields (Fields : Field_Names; Continuation : String; Direct : Boolean := False) return String;
 
    --  Strictly check the underlying byte-string kind and its Ada array length.
    function Checked_Bytes (Value : String; Width : IR.Byte_Width) return String;

@@ -85,12 +85,13 @@ package body Compiler.Lowering is
    package Piece_Vectors is new Ada.Containers.Vectors (Positive, Piece);
 
    type Helper_Numbers is array (Positive range <>) of Natural;
+   type Helper_Terms is array (Positive range <>) of Unbounded_String;
    type Marks is array (Positive range <>) of Boolean;
 
    ------------------
    -- Mark_Callees --
    ------------------
-   procedure Mark_Callees (Code : Function_Code; Used : in out Marks) is
+   procedure Mark_Callees (Code : Function_Code; Used : in out Helper_Numbers) is
       Live : Marks (1 .. Code.Nodes.Last_Index) := (others => False);
    begin
       Live (Code.Root) := True;
@@ -107,14 +108,14 @@ package body Compiler.Lowering is
                declare
                   Site : constant Call_Site := Code.Calls (N.Symbol);
                begin
-                  Used (Site.Target) := True;
+                  Used (Site.Target) := Used (Site.Target) + 1;
                   for J in 1 .. Site.Last - Site.Before_First loop
                      Live (Code.Arguments (Site.Before_First + J)) := True;
                   end loop;
                end;
             else
-               if N.Kind in Fold_Integers_Op | Fold_Range_Op then
-                  Used (N.Symbol) := True;
+               if N.Kind in Find_Op | Exactly_One_Op | Fold_Integers_Op | Fold_Range_Op then
+                  Used (N.Symbol) := Used (N.Symbol) + 1;
                end if;
                if N.A /= 0 then
                   Live (N.A) := True;
@@ -133,8 +134,8 @@ package body Compiler.Lowering is
    ---------------
    -- Unit_Term --
    ---------------
-   function Unit_Term (P : Program; Numbers : Helper_Numbers; Output_References_Checked : Boolean := False;
-                       Direct_Bool_Case : Boolean := False)
+   function Unit_Term (P : Program; Refs : Helper_Terms; Output_References_Checked : Boolean := False;
+                       Direct_Bool_Case : Boolean := False; Spending_Only : Boolean := False; Split_Context : Boolean := False)
      return String is
       Output : Unbounded_String;
       Parameter_Prefix : Unbounded_String;
@@ -232,6 +233,39 @@ package body Compiler.Lowering is
          end if;
       end Compare;
 
+      --  Keep intermediate lists unboxed only on a known producer chain.
+      --  Schedule heads in source order and decode the unknown tail once.
+      --------------------
+      -- Push_Data_List --
+      --------------------
+      procedure Push_Data_List (Root : Positive) is
+         Cursor : Positive := Root;
+         --  Limit fusion to a bounded prefix and retain the normal tail
+         --  lowering for larger expressions.
+         Items : array (1 .. 8) of Positive;
+         Heads : Natural := 0;
+      begin
+         while P.Nodes (Cursor).Kind = Prepend_Op loop
+            Heads := Heads + 1;
+            Items (Heads) := P.Nodes (Cursor).A;
+            Cursor := P.Nodes (Cursor).B;
+            Push ("]");
+            exit when Heads = Items'Length;
+         end loop;
+         if P.Nodes (Cursor).Kind = Empty_List_Op then
+            Push ("(con (list data) [])");
+         else
+            Push ("]");
+            Push (Cursor);
+            Push ("[(builtin unListData) ");
+         end if;
+         for J in reverse 1 .. Heads loop
+            Push (" ");
+            Push (Items (J));
+            Push ("[(force (builtin mkCons)) ");
+         end loop;
+      end Push_Data_List;
+
       -----------
       -- Visit --
       -----------
@@ -294,10 +328,34 @@ package body Compiler.Lowering is
             when Raw_Field_Op =>
                Put ("field" & Decimal (N.Value));
             when Data_Operation =>
+               if Direct_Bool_Case then
+                  if N.Kind in Element_Op | Field_Op | Map_Key_Op | Map_Value_Op and then P.Nodes (N.B).Kind = Int_Literal
+                    and then P.Nodes (N.B).Value >= 0
+                  then
+                     declare
+                        Parts : constant Raw_Data.Projection :=
+                          Raw_Data.Projection_At (N.Kind, P.Nodes (N.B).Value);
+                     begin
+                        Unary (To_String (Parts.Prefix), N.A, To_String (Parts.Suffix));
+                     end;
+                     return;
+                  elsif N.Kind = Make_Constructor_Op and then P.Nodes (N.B).Kind = Empty_List_Op
+                    and then P.Nodes (N.A).Kind = Big_Literal
+                    and then To_String (P.Literals (P.Nodes (N.A).Symbol)) in "0" | "1"
+                  then
+                     Put ("(con data (Constr " & To_String (P.Literals (P.Nodes (N.A).Symbol)) & " []))");
+                     return;
+                  elsif N.Kind = Make_Constructor_Op then
+                     Push ("]");
+                     Push_Data_List (N.B);
+                     Unary ("[(builtin constrData) ", N.A, " ");
+                     return;
+                  end if;
+               end if;
                if N.A = 0 then
-                  Put (Raw_Data.Operation (N.Kind));
+                  Put (Raw_Data.Operation (N.Kind, Direct_Bool_Case));
                else
-                  Put ("[" & Raw_Data.Operation (N.Kind) & " ");
+                  Put ("[" & Raw_Data.Operation (N.Kind, Direct_Bool_Case) & " ");
                   Push ("]");
                end if;
                if N.C /= 0 then
@@ -354,12 +412,15 @@ package body Compiler.Lowering is
                --  UPLC evaluates the strict argument before entering the body.
                Binary ("[(lam ignored ", N.B, ") ", N.A, "]");
             when Fold_Range_Op =>
-               Push (" (force helper" & Decimal (Numbers (N.Symbol)) & ")]");
+               Push (" " & To_String (Refs (N.Symbol)) & "]");
                Push (N.C);
                Binary ("[" & Raw_Data.Fold_Range & " ", N.A, " ", N.B, " ");
+            when Find_Op | Exactly_One_Op =>
+               Binary ("[" & Raw_Data.Search (N.Kind = Exactly_One_Op, Direct_Bool_Case) & " ", N.A, " ", N.B,
+                       " " & To_String (Refs (N.Symbol)) & "]");
             when Fold_Integers_Op =>
                Binary ("[" & Raw_Data.Fold_Integers & " ", N.A, " ", N.B,
-                       " (force helper" & Decimal (Numbers (N.Symbol)) & ")]");
+                       " " & To_String (Refs (N.Symbol)) & "]");
             when Helper_Call =>
                declare
                   Site : constant Call_Site := P.Calls (N.Symbol);
@@ -372,7 +433,7 @@ package body Compiler.Lowering is
                         Push (" ");
                      end loop;
                   end if;
-                  Put ("(force helper" & Decimal (Numbers (Site.Target)) & ")");
+                  Put (To_String (Refs (Site.Target)));
                end;
             when Add_Op | Sub_Op | Mul_Op | Div_Op | Rem_Op | Neg_Op =>
                declare
@@ -491,7 +552,7 @@ package body Compiler.Lowering is
       end if;
       for I in reverse 1 .. P.Symbols.Last_Index when I > P.Datum_Fields loop
          if P.Context /= No_Context and then I = P.Parameters then
-            Output := Parameter_Prefix & Ledger_Context.With_Formal (P.Context, Queries, To_String (Output), With_Stake);
+            Output := Parameter_Prefix & Ledger_Context.With_Formal (P.Context, Queries, To_String (Output), With_Stake, Direct_Bool_Case, Spending_Only, Split_Context);
          end if;
          Put (")");
          if I <= P.Parameters and then P.Symbols (I).Typ = Enum_Type then
@@ -529,35 +590,42 @@ package body Compiler.Lowering is
    -- Render_Term --
    -----------------
    function Render_Term (P : Program; Output_References_Checked : Boolean := False;
-                         Direct_Bool_Case : Boolean := False) return String is
-      Used : Marks (1 .. P.Helpers.Last_Index) := (others => False);
+                         Direct_Bool_Case : Boolean := False; Spending_Only : Boolean := False; Split_Context : Boolean := False) return String is
+      Used : Helper_Numbers (1 .. P.Helpers.Last_Index) := (others => 0);
+      Refs, Definitions : Helper_Terms (Used'Range);
       Numbers : Helper_Numbers (Used'Range);
       Count : Natural := 0;
       Term : Unbounded_String;
    begin
       if not P.Helpers.Is_Empty then
          Mark_Callees (Function_Code (P), Used);
-         for I in reverse Used'Range when Used (I) loop
+         for I in reverse Used'Range when Used (I) > 0 loop
             Mark_Callees (P.Helpers (I).Code, Used);
          end loop;
       end if;
-      for I in Numbers'Range loop
-         if Used (I) then
-            Count := Count + 1;
-         end if;
-         Numbers (I) := Count;
-      end loop;
-      Term := To_Unbounded_String (Unit_Term (P, Numbers, Output_References_Checked, Direct_Bool_Case));
-      for I in reverse Used'Range when Used (I) loop
+      --  Earlier helper definitions are the only free variables of an
+      --  emitted helper. Keep shared definitions outside all user binders.
+      for I in Used'Range when Used (I) > 0 loop
          declare
             Helper : constant Program := (P.Helpers (I).Code with others => <>);
+            Value : constant String := Unit_Term (Helper, Refs, Direct_Bool_Case => Direct_Bool_Case);
+            Lazy : constant Boolean := not Direct_Bool_Case or else Helper.Parameters = 0;
          begin
-            --  Delaying the closed body also preserves call-site evaluation
-            --  for a parameterless helper in an untaken branch.
-            Term := To_Unbounded_String
-              (Bind ("helper" & Decimal (Numbers (I)), "(delay " & Unit_Term (Helper, Numbers, Direct_Bool_Case => Direct_Bool_Case) & ")",
-                     To_String (Term)));
+            if Direct_Bool_Case and then Used (I) = 1 and then Value'Length <= 1024 then
+               Refs (I) := To_Unbounded_String (Value);
+            else
+               Count := Count + 1;
+               Numbers (I) := Count;
+               Refs (I) := To_Unbounded_String
+                 (if Lazy then "(force helper" & Decimal (Count) & ")" else "helper" & Decimal (Count));
+               Definitions (I) := To_Unbounded_String (if Lazy then "(delay " & Value & ")" else Value);
+            end if;
          end;
+      end loop;
+      Term := To_Unbounded_String (Unit_Term (P, Refs, Output_References_Checked, Direct_Bool_Case, Spending_Only, Split_Context));
+      for I in reverse Used'Range when Length (Definitions (I)) > 0 loop
+         Term := To_Unbounded_String
+           (Bind ("helper" & Decimal (Numbers (I)), To_String (Definitions (I)), To_String (Term)));
       end loop;
       return To_String (Term);
    end Render_Term;

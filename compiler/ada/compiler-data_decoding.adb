@@ -26,13 +26,21 @@ package body Compiler.Data_Decoding is
    -----------------
    -- Bind_Fields --
    -----------------
-   function Bind_Fields (Fields : Field_Names; Continuation : String) return String is
+   function Bind_Fields (Fields : Field_Names; Continuation : String; Direct : Boolean := False) return String is
       --  Consume exactly one list cell for each field, binding the values the
       --  predicate uses. tailList fails on missing fields. nullList rejects
       --  trailing fields. Each new xs shadows the preceding list tail.
       Term : Unbounded_String :=
         +Require ("[(force (builtin nullList)) xs]", Continuation);
    begin
+      if Direct then
+         Term := +("(case xs (error) " & Continuation & ")");
+         for Name of reverse Fields loop
+            Term := +("(case xs (lam " & (if Length (Name) = 0 then "ignored" else To_String (Name)) &
+                      " (lam xs " & To_String (Term) & ")) (error))");
+         end loop;
+         return To_String (Term);
+      end if;
       for Name of reverse Fields loop
          Term := +Bind ("xs", "[(force (builtin tailList)) xs]", To_String (Term));
          if Length (Name) > 0 then
@@ -47,8 +55,13 @@ package body Compiler.Data_Decoding is
    -- Constructor --
    -----------------
    function Constructor
-     (Value, Tag : String; Fields : Field_Names; Continuation : String) return String is
+     (Value, Tag : String; Fields : Field_Names; Continuation : String; Direct : Boolean := False) return String is
    begin
+      if Direct then
+         return "(case [(builtin unConstrData) " & Value & "] (lam ctorTag (lam xs " &
+           "(case [(builtin equalsInteger) ctorTag (con integer " & Tag & ")] (error) " &
+           Bind_Fields (Fields, Continuation, True) & "))))";
+      end if;
       return Bind
         ("pair", "[(builtin unConstrData) " & Value & "]",
          Require ("[(builtin equalsInteger) [(force (force (builtin fstPair))) pair]" &

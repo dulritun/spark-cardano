@@ -20,12 +20,22 @@ package Cardano.Data with SPARK_Mode is
    function Tag (Item : Value) return Big_Integer;
    --  Count handles lists, maps and constructor fields. Indices start at zero.
    function Count (Item : Value) return Integer;
+   --  Unlike Element, Field rejects a list even when the index exists.
+   function Field (Item : Value; Index : Integer) return Value;
    function Element (Item : Value; Index : Integer) return Value;
    function Map_Key (Item : Value; Index : Integer) return Value;
    function Map_Value (Item : Value; Index : Integer) return Value;
    function Has_Key (Item, Key : Value) return Boolean;
    function Lookup (Item, Key : Value) return Value;
    function Contains (Item, Element : Value) return Boolean;
+   --  Return the first match in list order. Raise Constraint_Error if absent.
+   function Find
+     (Items, Arg : Value;
+      Test : not null access function (Item, Arg : Value) return Boolean) return Value;
+   --  Stop on the second match. Both searches require a Data list.
+   function Exactly_One
+     (Items, Arg : Value;
+      Test : not null access function (Item, Arg : Value) return Boolean) return Boolean;
    --  Sum a list of signed Plutus integers, starting at zero. A different
    --  Data kind for the list or any element raises Constraint_Error.
    function Sum_Integers (Item : Value) return Big_Integer;

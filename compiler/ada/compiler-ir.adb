@@ -12,6 +12,14 @@ package body Compiler.IR is
    function Width_Of (P : Program; Symbol : Positive) return Byte_Width is
      (if Symbol <= P.Byte_Widths.Last_Index then P.Byte_Widths (Symbol) else -1);
 
+   -----------------------
+   -- Is_Data_Predicate --
+   -----------------------
+   function Is_Data_Predicate (Code : Function_Code) return Boolean is
+     (Code.Parameters = 2 and then Code.Result_Type = Bool_Type
+      and then Code.Symbols.Last_Index >= 2
+      and then Code.Symbols (1).Typ = Data_Type and then Code.Symbols (2).Typ = Data_Type);
+
    -------------------------
    -- Is_Integer_Combiner --
    -------------------------
@@ -96,7 +104,7 @@ package body Compiler.IR is
    -- Valid --
    -----------
    function Valid (P : Program) return Boolean is
-      Combiners : Validation.Combiner_Array (1 .. P.Helpers.Last_Index) := (others => False);
+      Combiners : Validation.Combiner_Array (1 .. P.Helpers.Last_Index) := (others => Validation.Other);
    begin
       for I in 1 .. P.Helpers.Last_Index loop
          declare
@@ -108,7 +116,8 @@ package body Compiler.IR is
             then
                return False;
             end if;
-            Combiners (I) := Is_Integer_Combiner (H);
+            Combiners (I) := (if Is_Integer_Combiner (H) then Validation.Reducer
+                              elsif Is_Data_Predicate (H) then Validation.Predicate else Validation.Other);
          end;
       end loop;
       return Valid_Function (P, P.Helpers, Combiners);

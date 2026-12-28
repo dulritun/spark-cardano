@@ -14,8 +14,10 @@ package Compiler.Lowering is
    --  can omit the identical check at the raw function's parameter boundary.
    --  Use direct Boolean case only for UPLC 1.1.0 targets on protocol 11.
    --  The legacy textual target keeps the delayed ifThenElse representation.
+   --  Split_Context is the internal raw policy calling convention. The
+   --  wrapper checks the outer constructor and supplies its three Data fields.
    function Render_Term
      (P : Compiler.IR.Program; Output_References_Checked : Boolean := False;
-      Direct_Bool_Case : Boolean := False) return String;
+      Direct_Bool_Case : Boolean := False; Spending_Only : Boolean := False; Split_Context : Boolean := False) return String;
    function Render (P : Compiler.IR.Program) return String;
 end Compiler.Lowering;

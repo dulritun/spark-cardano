@@ -492,6 +492,12 @@ spc build examples/collections/collections.gpr --entry Sum_Quantities --target p
 
 The fold consumes one list element per step and terminates at the empty tail. A non-list datum or any non-integer element fails validation. The compiler imposes no item-count limit. The transaction size and execution budget bound what fits on-chain, and integer size also affects the cost of addition.
 
+### Search a list of Plutus Data
+
+`Cardano.Data.Find (Items, Key, Rules.Matches'Access)` returns the first matching item in list order. A missing match raises `Constraint_Error` in Ada and fails evaluation on-chain. `Cardano.Data.Exactly_One` takes the same arguments and returns a Boolean. It stops at the second match. Neither operation visits a skipped suffix. Both require a Data list and a package expression function taking the item and key as `Cardano.Data.Value` and returning `Boolean`.
+
+Use `Cardano.Data.Field (Item, 0)` to read the first field when the item must be a constructor. `Element` accepts either a list or a constructor. Both use zero-based indices and fail on a missing field.
+
 ### Supply a combining function
 
 Use `Cardano.Data.Fold_Integers (Items, Initial, Quantity_Rules.Combine'Access)` to choose the initial value and how each item updates it. Declare the combining rule as a package expression function taking two ledger integers and returning a ledger integer. The compiler resolves the function during the build. An empty list returns the initial value without calling the function. The fold decodes every item in list order, including when the rule ignores that item.
@@ -532,11 +538,14 @@ For native Ada programs, `Cardano.Crypto.Verify_ML_DSA_44 (Key, Message, Signatu
 With `--protocol-major 11` on a Plutus V3 target, ordinary Ada conditionals,
 `not`, `and then` and `or else` use UPLC Boolean `case`. The selected arm
 executes after the condition, preserving short-circuit evaluation. The default protocol 10 and textual UPLC 1.0.0 targets retain their earlier lowering.
-Only select protocol 11 when the intended ledger evaluator supports direct
-Boolean `case`. See the
-[serialized regression](tests/m6/boolean_case_check.py) for boundary and
-untaken-branch cases. Ledger decoding and cryptographic intrinsics retain their
-own checked lowering.
+Protocol 11 also enables direct cases for ledger decoding and list searches,
+fixed-index projections, and reuse of the decoded outer context in raw policies.
+Select it only for compatible evaluators. For a raw `Transaction_Context` entry
+with a redeemer and no deployment parameters, `--target plutus-v3-spending
+--protocol-major 11` restricts the wrapper to spending. Use `plutus-v3-multi`
+to handle multiple purposes. Raw CIP-57 entries still use the multi-purpose
+wrapper. See the [Boolean tests](tests/m6/boolean_case_check.py) and
+[ledger decoding tests](tests/m6/ledger_lowering_check.py).
 
 ## Compare validator costs
 

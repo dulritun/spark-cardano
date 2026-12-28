@@ -247,6 +247,17 @@ package body Cardano.Data with SPARK_Mode => Off is
       return Found;
    end At_Index;
 
+   -----------
+   -- Field --
+   -----------
+   function Field (Item : Value; Index : Integer) return Value is
+   begin
+      if Kind (Item) /= 0 then
+         raise Constraint_Error;
+      end if;
+      return Element (Item, Index);
+   end Field;
+
    -------------
    -- Element --
    -------------
@@ -319,6 +330,54 @@ package body Cardano.Data with SPARK_Mode => Off is
       end loop;
       return False;
    end Contains;
+
+   ----------
+   -- Find --
+   ----------
+   function Find
+     (Items, Arg : Value;
+      Test : not null access function (Item, Arg : Value) return Boolean) return Value
+   is
+      Position : Positive := Start (Items);
+      Candidate : Value;
+   begin
+      if Kind (Items) /= 2 then
+         raise Constraint_Error;
+      end if;
+      while Position <= Length (Items.Encoding) loop
+         Child (Items, Position, Candidate);
+         if Test (Candidate, Arg) then
+            return Candidate;
+         end if;
+      end loop;
+      raise Constraint_Error;
+   end Find;
+
+   -----------------
+   -- Exactly_One --
+   -----------------
+   function Exactly_One
+     (Items, Arg : Value;
+      Test : not null access function (Item, Arg : Value) return Boolean) return Boolean
+   is
+      Position : Positive := Start (Items);
+      Candidate : Value;
+      Seen : Boolean := False;
+   begin
+      if Kind (Items) /= 2 then
+         raise Constraint_Error;
+      end if;
+      while Position <= Length (Items.Encoding) loop
+         Child (Items, Position, Candidate);
+         if Test (Candidate, Arg) then
+            if Seen then
+               return False;
+            end if;
+            Seen := True;
+         end if;
+      end loop;
+      return Seen;
+   end Exactly_One;
 
    -------------------
    -- Fold_Integers --

@@ -184,7 +184,11 @@ begin
                   (case Mode is
                       when Hydra_UPLC => "(program 1.1.0 " & Compiler.Lowering.Render_Term (Unit, Direct_Bool_Case => Direct_Bool_Case) & ")",
                       when Hydra_Release => M2_Spending.Hydra_Release (Unit, Direct_Bool_Case),
-                      when others => M2_Spending.Render (Unit, Direct_Bool_Case)),
+                      when others =>
+                         (if Unit.Context = Raw_Transaction and then Direct_Bool_Case then
+                             Compiler.Policy_Wrappers.Render
+                               (Unit, Multi, Parameters, Direct_Bool_Case => True, Spending_Only => True)
+                          else M2_Spending.Render (Unit, Direct_Bool_Case))),
                when No_Context => Compiler.Lowering.Render (Unit));
       begin
          if Blueprint then
