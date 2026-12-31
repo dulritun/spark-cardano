@@ -2,6 +2,8 @@
 
 SPARK for Cardano compiles a subset of Ada/SPARK to Untyped Plutus Core (UPLC) for Cardano smart contracts. The compiler is written in Ada, and the project uses GNATprove to verify selected SPARK components. By default, `spc` emits closed textual UPLC. It can also package a predicate over an integer, byte-string, or record datum and an integer, byte-string, or enumeration redeemer as a Plutus V3 spending validator. A minting policy can read its own policy ID, test the quantity being issued or burned, and require a deployment-configured signer.
 
+SPARK for Cardano was created by Neil P. Ramos and originally published by Dulritun Inc.
+
 ## License
 
 The compiler and other project-owned source files are licensed under the [Apache License, Version 2.0](LICENSE).
