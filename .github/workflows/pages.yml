@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# File: pages.yml
+# Abstract: Check the static website on pull requests and publish only a
+#   manually selected main revision to the project's GitHub Pages site.
+
+name: Website
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Check website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check syntax and stage public assets
+        run: |
+          sh -n website/preview.sh
+          node --check website/site.js
+          python3 website/stage.py "$RUNNER_TEMP/site"
+      - name: Check published benchmark evidence
+        run: python3 tests/m9/verify_portfolio.py
+      - name: Upload the checked site
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          github.repository == 'dulritun/spark-cardano' &&
+          github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'dulritun/spark-cardano' &&
+      github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
