@@ -1,0 +1,208 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     File: index.html
+     Abstract: Introduce SPARK for Cardano through a spending validator and
+     connect its compiler pipeline to the project's verification evidence. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Write Cardano smart contracts in Ada/SPARK. Read a validator, compile it with spc and explore the verification evidence.">
+  <title>SPARK for Cardano — Smart contracts in Ada/SPARK</title>
+  <link rel="icon" type="image/svg+xml" href="spark-keycap-icon.svg">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m6 7-5 5 5 5m12-10 5 5-5 5M15 3 9 21"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24">
+      <path stroke="none" fill="currentColor" d="M12 .55a11.75 11.75 0 0 0-3.72 22.9c.59.1.8-.26.8-.57v-2.2c-3.27.71-3.96-1.38-3.96-1.38-.53-1.36-1.3-1.72-1.3-1.72-1.07-.73.08-.72.08-.72 1.18.08 1.8 1.21 1.8 1.21 1.05 1.8 2.75 1.28 3.42.98.1-.76.41-1.28.75-1.57-2.61-.3-5.35-1.31-5.35-5.81 0-1.29.46-2.34 1.21-3.16-.12-.3-.52-1.49.12-3.11 0 0 .99-.32 3.23 1.2a11.2 11.2 0 0 1 5.88 0c2.24-1.52 3.23-1.2 3.23-1.2.64 1.62.24 2.81.12 3.11.76.82 1.21 1.87 1.21 3.16 0 4.51-2.75 5.51-5.37 5.8.42.37.8 1.08.8 2.18v3.23c0 .31.21.68.81.57A11.75 11.75 0 0 0 12 .55Z"/>
+    </symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap header-inner">
+      <a class="brand" href="#overview"><img src="spark-keycap-icon.svg" width="38" height="38" alt="">SPARK for Cardano</a>
+      <button id="menu" type="button" hidden aria-controls="navigation" aria-expanded="false">
+        Menu <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <nav id="navigation" aria-label="Main">
+        <a href="#overview">Overview</a>
+        <a href="#get-started">Get started</a>
+        <a href="#examples">Examples</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#verification">Verification</a>
+        <a href="#benchmarks">Benchmarks</a>
+      </nav>
+      <a class="docs" href="https://github.com/dulritun/spark-cardano/blob/main/README.md">
+        <svg aria-hidden="true"><use href="#book"/></svg> Docs <svg aria-hidden="true"><use href="#external"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="overview" class="wrap hero">
+      <div>
+        <p class="eyebrow">Open-source compiler</p>
+        <h1>Write Cardano<br> smart contracts<br> in <span>Ada/SPARK.</span></h1>
+        <p class="intro">The <code>spc</code> compiler turns a supported subset of Ada/SPARK into Untyped Plutus Core (UPLC) for Cardano.</p>
+        <div class="actions">
+          <a class="button primary" href="#get-started">Get started <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="button secondary" href="https://github.com/dulritun/spark-cardano"><svg aria-hidden="true"><use href="#github"/></svg> View on GitHub</a>
+        </div>
+      </div>
+      <img class="banner" src="compiler.webp" width="1536" height="1024" fetchpriority="high" alt="An orange SPARK keycap connected to a check mark and a stack bearing the Cardano dot pattern.">
+    </section>
+
+    <section id="get-started" class="tint">
+      <div class="wrap pad">
+        <div class="pair">
+          <div>
+            <p class="eyebrow">Get started</p>
+            <h2>Your first validator</h2>
+            <p>The <strong>datum</strong> stores an integer with a locked output. The spender supplies a <strong>redeemer</strong>. This validator allows the spend when the two signed 32-bit integers match.</p>
+            <table>
+              <caption>Expected results</caption>
+              <thead><tr><th scope="col">Datum</th><th scope="col">Redeemer</th><th scope="col">Decision</th></tr></thead>
+              <tbody>
+                <tr><td>42</td><td>42</td><td><span class="pass"><svg aria-hidden="true"><use href="#check"/></svg>Pass</span></td></tr>
+                <tr><td>42</td><td>43</td><td><span class="fail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Fail</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <div class="editor">
+              <div class="bar">
+                <svg aria-hidden="true"><use href="#code"/></svg>
+                <a href="https://github.com/dulritun/spark-cardano/blob/main/tests/m2/fixtures/datum_matches.adb">datum_matches.adb</a>
+                <button type="button" class="copy" hidden aria-label="Copy Ada code"><svg aria-hidden="true"><use href="#copy"/></svg><span>Copy</span></button>
+              </div>
+              <pre tabindex="0" aria-label="Ada validator source"><code><span class="line"><b>function</b> <em>Datum_Matches</em></span>
+<span class="line">  (Datum, Redeemer : <i>Integer</i>)</span>
+<span class="line">   <b>return</b> <i>Boolean</i> <b>with</b> SPARK_Mode</span>
+<span class="line"><b>is</b></span>
+<span class="line"><b>begin</b></span>
+<span class="line">   <b>return</b> Datum = Redeemer;</span>
+<span class="line"><b>end</b> Datum_Matches;</span></code></pre>
+            </div>
+            <aside class="warning">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5m0 3v.2"/></svg>
+              <p><strong>Use only test funds.</strong> Anyone who reads the datum can supply the same integer. This example checks neither the signer nor the payout address.</p>
+            </aside>
+          </div>
+        </div>
+
+        <div class="pair compile">
+          <div>
+            <h3>Compile the validator</h3>
+            <p>Follow the <a href="https://github.com/dulritun/spark-cardano/blob/main/README.md#toolchain-setup">pinned toolchain setup</a>. With Alire configured and the <a href="https://github.com/dulritun/spark-cardano/blob/main/README.md#compile-and-run-a-function">pinned <code>uplc</code></a> on your <code>PATH</code>, run this command from the repository root.</p>
+          </div>
+          <div>
+            <div class="editor shell">
+              <div class="bar">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></svg>Terminal
+                <button type="button" class="copy" hidden aria-label="Copy build command"><svg aria-hidden="true"><use href="#copy"/></svg><span>Copy</span></button>
+              </div>
+              <pre tabindex="0" aria-label="Compile the spending validator"><code>alr -n exec -- <em>spc build</em> tests/m2/contracts.gpr --entry Datum_Matches \
+  --target plutus-v3-spending -o validator.plutus</code></pre>
+            </div>
+            <p class="output">The compiler writes a <a href="https://github.com/dulritun/spark-cardano/blob/main/README.md#compile-a-plutus-v3-spending-validator">Plutus V3 script envelope</a> to <code>validator.plutus</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="examples" class="wrap pad pair">
+      <div>
+        <p class="eyebrow">Language &amp; examples</p>
+        <h2>Beyond integers</h2>
+        <p>Use Booleans, byte strings, records, enumerations and arbitrary-precision ledger integers. Express decisions with returning <code>if</code> statements, <code>case</code> expressions and short-circuit operators.</p>
+        <a class="link" href="https://github.com/dulritun/spark-cardano/blob/main/README.md#m1-source-and-target-profiles">Explore the language subset <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="examples">
+        <a href="https://github.com/dulritun/spark-cardano/blob/main/examples/escrow/escrow.adb">
+          <span class="file-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg></span>
+          <div><h3>Escrow</h3><p>The buyer signs to pay the seller before the deadline or reclaim the full deposit at or after it.</p></div>
+          <svg aria-hidden="true"><use href="#external"/></svg>
+        </a>
+        <a href="https://github.com/dulritun/spark-cardano/blob/main/examples/minting/one_shot.adb">
+          <span class="file-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 20V12L3 7m9 5 9-5M7.5 4.5l9 5"/></svg></span>
+          <div><h3>One-shot minting</h3><p>With redeemer <code>0</code>, the policy allows one unit of a named asset when the transaction consumes the exact output chosen at deployment.</p></div>
+          <svg aria-hidden="true"><use href="#external"/></svg>
+        </a>
+      </div>
+    </section>
+
+    <section id="architecture" class="dark">
+      <div class="wrap pad">
+        <p class="eyebrow">Architecture</p>
+        <h2>From Ada source to UPLC</h2>
+        <ol class="pipeline">
+          <li><a href="https://github.com/dulritun/spark-cardano/blob/main/scripts/spark-cardano">Check the source</a><p>GNAT checks Ada legality. The frontend checks that the function fits the supported subset.</p></li>
+          <li><a href="https://github.com/dulritun/spark-cardano/blob/main/compiler/ada/compiler-frontend.adb">Build a typed IR</a><p>The frontend resolves names and builds a typed intermediate representation (IR) of the function.</p></li>
+          <li><a href="https://github.com/dulritun/spark-cardano/blob/main/compiler/ada/compiler-ir-validation.adb">Validate the IR</a><p>The validator checks operand types, expression order and which names each initializer can use.</p></li>
+          <li><a href="https://github.com/dulritun/spark-cardano/blob/main/compiler/ada/compiler-lowering.adb">Generate UPLC</a><p>By default, <code>spc</code> emits textual UPLC. The spending target adds ledger checks and packages the script for Plutus V3.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="verification" class="wrap pad pair">
+      <div>
+        <p class="eyebrow">Verification</p>
+        <h2>What’s been verified?</h2>
+        <p>The project combines proofs of selected compiler properties, checks on specific scripts and tests of actual transactions. These results do not establish whole-compiler correctness or mainnet readiness.</p>
+        <a class="link" href="https://github.com/dulritun/spark-cardano/blob/main/docs/verification.md">Read the verification record <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="evidence">
+        <article>
+          <h3>Compiler proofs</h3>
+          <p>GNATprove discharged checks for selected lexer, arithmetic, IR validation and addition-lowering routines. The parser and general UPLC emitter fall outside those proofs.</p>
+          <a href="https://github.com/dulritun/spark-cardano/blob/main/docs/verification.md#full-m1-ada-compiler">Proof scope and exclusions</a>
+        </article>
+        <article>
+          <h3>Escrow checks</h3>
+          <p>Under a defined transaction model, symbolic checks tied to the compiled escrow’s hash cover the buyer’s signature, full payout, deadline and input isolation.</p>
+          <a href="https://github.com/dulritun/spark-cardano/blob/main/docs/escrow-assurance.md#claims-and-assumptions">Claims and assumptions</a>
+        </article>
+        <article>
+          <h3>Ledger tests</h3>
+          <p>On a private Conway network, a signed spend with datum 7 succeeded with redeemer 7 and failed with redeemer 6.</p>
+          <a href="https://github.com/dulritun/spark-cardano/blob/main/docs/verification.md#signed-transactions-on-a-private-conway-network">Signed test results</a>
+          <a href="https://github.com/dulritun/spark-cardano/blob/main/docs/ledger-testing.md">Offline test guide</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="tint">
+      <div class="wrap pad pair">
+        <div>
+          <p class="eyebrow">Benchmarks</p>
+          <h2>Compare validator costs</h2>
+          <p>In the Conway protocol 10 benchmark, SPARK for Cardano and Aiken agreed on 295 decisions across 19 validator pairs. Aiken produced smaller scripts for all 19 and used fewer CPU steps and memory units in all 92 accepted cases.</p>
+          <a class="link" href="https://github.com/dulritun/spark-cardano/blob/main/docs/benchmarks/README.md">See measurements and methodology <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+        <div class="contribute">
+          <p class="eyebrow">Contribute</p>
+          <h2>Join the project</h2>
+          <p>Report a compiler issue, suggest a language feature or contribute a test case on GitHub.</p>
+          <div class="actions">
+            <a class="button secondary" href="https://github.com/dulritun/spark-cardano/issues"><svg aria-hidden="true"><use href="#github"/></svg> Browse issues</a>
+            <a class="link" href="https://github.com/dulritun/spark-cardano/blob/main/LICENSE">Apache 2.0 license <svg aria-hidden="true"><use href="#external"/></svg></a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <a class="brand" href="#overview"><img src="spark-keycap-icon.svg" width="30" height="30" alt="">SPARK for Cardano</a>
+    <a class="link" href="#overview">Back to top <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+  </footer>
+</body>
+</html>
