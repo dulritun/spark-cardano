@@ -48,7 +48,15 @@ package body Compiler.Frontend is
          when Ref_Id_Op => "transaction_id", when Ref_Index_Op => "index",
          when Input_Reference_Op => "reference", when Input_Resolved_Op => "resolved",
          when Output_Address_Op => "address", when Output_Lovelace_Op => "lovelace",
-         when Address_Is_Script_Op => "is_script", when Address_Payment_Hash_Op => "payment_hash");
+         when Address_Is_Script_Op => "is_script", when Address_Payment_Hash_Op => "payment_hash",
+         when Address_Has_Stake_Op => "has_stake_reference",
+         when Address_Has_Credential_Op => "has_stake_credential",
+         when Address_Stake_Pointer_Op => "stake_is_pointer",
+         when Address_Stake_Script_Op => "stake_is_script",
+         when Address_Stake_Hash_Op => "stake_hash",
+         when Stake_Slot_Op => "stake_slot",
+         when Stake_Tx_Op => "stake_transaction_index",
+         when Stake_Cert_Op => "stake_certificate_index");
 
    ----------------------
    -- Valid_Separators --
@@ -2146,7 +2154,7 @@ package body Compiler.Frontend is
                   Fail (Current.First, "transaction views require a typed local constant");
                else
                   Expect ("transaction_context");
-                  if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields /= 0 or else P.Symbols.Is_Empty then
+                  if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields = P.Symbols.Last_Index then
                      Fail (Current.First, "Transaction_Context requires a redeemer before the final entry formal");
                   end if;
                   Context_Name := To_Unbounded_String (Text (Group.First_Element));
@@ -2163,8 +2171,7 @@ package body Compiler.Frontend is
                P.Context := Spending;
                Advance;
             elsif Contexts_Selected and then Policy_Context_Type (Token) /= No_Context then
-               if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields /= 0
-                 or else P.Symbols.Is_Empty
+               if Is_Spec or else Group.Last_Index /= 1 or else P.Datum_Fields = P.Symbols.Last_Index
                then
                   Fail (Current.First, Context_Type_Name (Policy_Context_Type (Token)) &
                     " requires a redeemer before the final entry formal");
@@ -2176,7 +2183,7 @@ package body Compiler.Frontend is
               (Selected or else (Use_Schema and then Token not in "integer" | "boolean"))
             then
                if not P.Symbols.Is_Empty or else Group.Last_Index /= 1 then
-                  Fail (Current.First, "a record datum must be the first parameter on its own");
+                  Fail (Current.First, "a record datum or deployment record must be the first parameter on its own");
                end if;
                Bind_Record (Group.First_Element, Schema.Record_Names.Element (Token));
                Advance;
@@ -2364,7 +2371,11 @@ package body Compiler.Frontend is
                      when Voting     => """vote""",
                      when Proposing  => """propose""",
                      when Multi      => """else""") & ",""parameters"":[");
-         for I in 1 .. P.Parameters - 1 loop
+         if Schema.Datum_Record /= 0 then
+            Append (Result, "{""name"":" & Quoted (Schema.Datum_Formal) & ",""record"":" &
+                      Natural'Image (Schema.Datum_Record) & "}");
+         end if;
+         for I in P.Datum_Fields + 1 .. P.Parameters - 1 loop
             if I > 1 then
                Append (Result, ",");
             end if;

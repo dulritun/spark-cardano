@@ -12,7 +12,7 @@ with Cardano.Contexts; use Cardano.Contexts;
 procedure Native_Counter_Driver is
    use Model;
    Ref : constant Output_Reference := ((others => 1), 0);
-   Locked : Transaction_Output := ((Script, (others => 2), True), (5_000_000, Tokens.Empty_Map));
+   Locked : Transaction_Output := ((Script, (others => 2), No_Stake), (5_000_000, Tokens.Empty_Map));
    Token : constant Asset_Id := ((others => 3), Asset_Names.To_Bounded_String ("state"));
    Tx : Transaction_Info;
 begin

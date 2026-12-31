@@ -61,7 +61,7 @@ procedure Native_Typed_Asset is
       Check_Errors (Output, Policy, (1 => 42));
    end Check_Payout;
 begin
-   Payout.Destination := (M.Verification_Key, Other, True);
+   Payout.Destination := (M.Verification_Key, Other, M.No_Stake);
    Payout.Value.Lovelace := 5_000_000;
    Payout.Value.Assets.Insert ((Policy, M.Asset_Names.Null_Bounded_String), 1);
    Payout.Value.Assets.Insert ((Other, M.Asset_Names.Null_Bounded_String), 7);

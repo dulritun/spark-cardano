@@ -113,7 +113,7 @@ package body Compiler.IR.Validation with SPARK_Mode is
         or else (for some I in 1 .. Parameters => Symbols (I).Typ in Ledger_View)
         or else (Context = Spending and then
                    (if Datum_Fields = 0 then Parameters /= 2 else Parameters - Datum_Fields /= 1))
-        or else (Context in Minting .. Raw_Transaction and then (Datum_Fields /= 0 or else Parameters = 0))
+        or else (Context in Minting .. Raw_Transaction and then Datum_Fields >= Parameters)
         or else not Valid_Context_Queries (Nodes, Context)
         or else (not Has_Layout and then (for some I in 1 .. Datum_Fields =>
                    Symbols (I).Typ not in Int_Type | Ledger_Type))

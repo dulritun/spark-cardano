@@ -55,7 +55,9 @@ package body Compiler.Policy_Wrappers is
       use type IR.Scalar_Type;
       Text : constant String := To_String (Arg.Text);
    begin
-      if (Typ = IR.Output_Reference_Type) /= (Arg.Kind = Output_Reference) then
+      if Typ in IR.Int_Type | IR.Ledger_Type then
+         raise Constraint_Error with "integer deployment argument requires --param-integer";
+      elsif (Typ = IR.Output_Reference_Type) /= (Arg.Kind = Output_Reference) then
          raise Constraint_Error with "deployment argument type differs from the Ada formal";
       elsif Arg.Kind = Output_Reference then
          if Form /= Plutus_Data then
@@ -81,6 +83,9 @@ package body Compiler.Policy_Wrappers is
       Form : Parameter_Form := Inline_Bytes; Allow_Unapplied : Boolean := False) return String is
       use IR;
       Policy, Term : Unbounded_String;
+      --  The first record occupies several IR symbols but one Data argument.
+      First_Scalar : constant Positive := P.Datum_Fields + 1;
+      Count : constant Integer := P.Parameters - First_Scalar + Boolean'Pos (P.Datum_Fields > 0);
 
       --------------------
       -- Parameter_Name --
@@ -88,20 +93,23 @@ package body Compiler.Policy_Wrappers is
       function Parameter_Name (I : Positive) return String is
         ("deployment" & Ada.Strings.Fixed.Trim (I'Image, Ada.Strings.Both));
    begin
-      if (P.Context /= Target and then not (P.Context = Raw_Transaction and Target = Multi)) or else P.Datum_Fields /= 0
+      if (P.Context /= Target and then not (P.Context = Raw_Transaction and Target = Multi)) or else P.Parameters < First_Scalar
         or else P.Result_Type /= Bool_Type or else P.Parameters = 0
         or else P.Symbols (P.Parameters).Typ not in Int_Type | Ledger_Type | Enum_Type | Data_Type
-        or else (for some I in 1 .. P.Parameters - 1 => P.Symbols (I).Typ not in Bytes_Type | Output_Reference_Type)
+        or else (for some I in First_Scalar .. P.Parameters - 1 => P.Symbols (I).Typ not in Bytes_Type | Output_Reference_Type | Int_Type | Ledger_Type)
       then
          raise Constraint_Error with Ada.Characters.Handling.To_Lower (Target'Image) &
-           " entry requires leading byte or output-reference parameters, an integer, enum or raw Data redeemer, a final " &
+           " entry requires optional leading record, byte, integer or output-reference parameters, an integer, enum or raw Data redeemer, a final " &
            Context_Type_Name (Target) & ", and a Boolean result";
       end if;
-      if Parameters.Last_Index > P.Parameters - 1 or else
-         (not Allow_Unapplied and then Parameters.Last_Index /= P.Parameters - 1)
+      if P.Datum_Fields > 0 and then not Parameters.Is_Empty then
+         raise Constraint_Error with "the first deployment argument must use --param-record";
+      end if;
+      if Parameters.Last_Index > Count or else
+         (not Allow_Unapplied and then Parameters.Last_Index /= Count)
       then
          raise Constraint_Error with
-           (if Form = Inline_Bytes and then (for all I in 1 .. P.Parameters - 1 => P.Symbols (I).Typ = Bytes_Type)
+           (if Form = Inline_Bytes and then P.Datum_Fields = 0 and then (for all I in First_Scalar .. P.Parameters - 1 => P.Symbols (I).Typ = Bytes_Type)
             then "supply one --param-bytes argument per deployment parameter"
             else "supply one argument per deployment parameter in declaration order");
       end if;
@@ -113,7 +121,10 @@ package body Compiler.Policy_Wrappers is
          end loop;
       end if;
       if Form = Plutus_Data then
-         for I in 1 .. P.Parameters - 1 loop
+         if P.Datum_Fields > 0 then
+            Append (Policy, " deploymentRecord");
+         end if;
+         for I in First_Scalar .. P.Parameters - 1 loop
             Append (Policy, " " & Parameter_Name (I));
          end loop;
       end if;
@@ -133,12 +144,15 @@ package body Compiler.Policy_Wrappers is
          --  Aiken and other CIP-57 consumers apply Data constants to the
          --  outside of the script in declared order. Validate each decoded
          --  parameter even if the policy never inspects it.
-         for I in reverse 1 .. P.Parameters - 1 loop
+         for I in reverse First_Scalar .. P.Parameters - 1 loop
             declare
                Name  : constant String := Parameter_Name (I);
                Width : constant Byte_Width := Width_Of (P, I);
             begin
-               if P.Symbols (I).Typ = Output_Reference_Type then
+               if P.Symbols (I).Typ in Int_Type | Ledger_Type then
+                  Term := +("(lam dataParameter " &
+                    Decode_Integer ("dataParameter", Name, To_String (Term), P.Symbols (I).Typ) & ")");
+               elsif P.Symbols (I).Typ = Output_Reference_Type then
                   Term := +("(lam dataParameter " &
                     Bind (Name, Checked_Output_Reference ("dataParameter"), To_String (Term)) & ")");
                else
@@ -150,6 +164,9 @@ package body Compiler.Policy_Wrappers is
                end if;
             end;
          end loop;
+         if P.Datum_Fields > 0 then
+            Term := +("(lam deploymentRecord " & To_String (Term) & ")");
+         end if;
          for I in 1 .. Parameters.Last_Index loop
             Term := +("[" & To_String (Term) & " " &
               Argument_Value (Parameters (I), P.Symbols (I).Typ, Width_Of (P, I), Form) & "]");

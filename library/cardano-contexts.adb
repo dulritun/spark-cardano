@@ -260,7 +260,7 @@ package body Cardano.Contexts with SPARK_Mode => Off is
          return False;
       end if;
       for Output of Ctx.Info.Outputs loop
-         if Output.Destination = (Verification_Key, Key, True)
+         if Output.Destination = (Verification_Key, Key, No_Stake)
            and then Output.Value = Ctx.Info.Inputs (Own).Resolved.Value
          then
             return True;
@@ -284,7 +284,7 @@ package body Cardano.Contexts with SPARK_Mode => Off is
       declare
          Locked : Transaction_Output renames Ctx.Info.Inputs (Own).Resolved;
       begin
-         if not Locked.Destination.Enterprise then
+         if Locked.Destination.Stake.Kind /= Absent then
             return False;
          end if;
          for I in Ctx.Info.Outputs.First_Index .. Ctx.Info.Outputs.Last_Index loop

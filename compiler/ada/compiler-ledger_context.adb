@@ -328,10 +328,11 @@ package body Compiler.Ledger_Context is
    ---------------------
    -- Credential_View --
    ---------------------
-   function Credential_View (Value : String) return String is
+   function Credential_View (Value : String; With_Stake : Boolean := False) return String is
       Fields : constant String := Bind ("xs", "[" & Pair_Second & " credential]",
         Bind_Fields ((1 => +"hashData"), Bind ("paymentHash", Checked_Bytes ("[(builtin unBData) hashData]", 28),
-          View_Pair ("isScript", "paymentHash"))));
+          (if With_Stake then "(lam field [field isScript paymentHash stakeView])"
+           else View_Pair ("isScript", "paymentHash")))));
    begin
       return Bind ("credential", "[(builtin unConstrData) " & Value & "]",
         Bind ("tag", "[" & Pair_First & " credential]",
@@ -342,22 +343,36 @@ package body Compiler.Ledger_Context is
    ------------------
    -- Address_View --
    ------------------
-   function Address_View return String is
+   function Address_View (With_Stake : Boolean) return String is
       -----------------
       -- Nonnegative --
       -----------------
       function Nonnegative (Name : String) return String is
         ("[(builtin lessThanEqualsInteger) " & Zero & " [(builtin unIData) " & Name & "]]");
       Unit : constant String := "(con unit ())";
+      --  The fourth field delays a credential pair. For absent and pointer
+      --  references only forcing that field is an error.
+      Missing : constant String := "(lam pick [pick (con bool False) (con bool False) (con bool False) (delay (error)) (delay (error))])";
+      Indirect : constant String := "(lam pick [pick (con bool True) (con bool False) (con bool True) (delay (error)) " &
+        "(delay (lam select [select [(builtin unIData) slot] [(builtin unIData) transaction] [(builtin unIData) certificate]]))])";
+      Direct : constant String :=
+        Bind ("inlineStake", Credential_View ("stakeCredential"),
+              "(lam pick [pick (con bool True) (con bool True) (con bool False) (delay inlineStake) (delay (error))])");
       Pointer : constant String := Constructor ("stake", "1", (+"slot", +"transaction", +"certificate"),
-        Require (Nonnegative ("slot"), Require (Nonnegative ("transaction"), Require (Nonnegative ("certificate"), Unit))));
+        Require (Nonnegative ("slot"), Require (Nonnegative ("transaction"), Require (Nonnegative ("certificate"), (if With_Stake then Indirect else Unit)))));
       Stake : constant String := Constructor ("stakeOption", "0", (1 => +"stake"),
         Branch ("[(builtin equalsInteger) [" & Pair_First & " [(builtin unConstrData) stake]] " & Zero & "]",
-          Constructor ("stake", "0", (1 => +"stakeCredential"), Credential_View ("stakeCredential")), Pointer));
+          Constructor ("stake", "0", (1 => +"stakeCredential"), (if With_Stake then Direct else Credential_View ("stakeCredential"))), Pointer));
    begin
+      --  Validate the complete stake before exposing any address fields.
+      --  Keep the earlier two-field view unchanged when no projection needs it.
       return Constructor ("addressData", "0", (+"paymentCredential", +"stakeOption"),
-        Bind ("checkedStake", Branch (Equal_Data ("stakeOption", Empty_1), Unit, Stake),
-          Credential_View ("paymentCredential")));
+        (if With_Stake then
+            Bind ("stakeView", Branch (Equal_Data ("stakeOption", Empty_1), Missing, Stake),
+                  Credential_View ("paymentCredential", True))
+         else
+            Bind ("checkedStake", Branch (Equal_Data ("stakeOption", Empty_1), Unit, Stake),
+                  Credential_View ("paymentCredential"))));
    end Address_View;
 
    --------------------
@@ -384,14 +399,14 @@ package body Compiler.Ledger_Context is
    -----------------
    -- Output_View --
    -----------------
-   function Output_View (With_Assets : Boolean) return String is
+   function Output_View (With_Assets, With_Stake : Boolean) return String is
       --  Carry the original Value as a third field only for scripts that
       --  inspect native assets. Existing two-field output scripts keep their bytes.
       Fields : constant String := (if With_Assets then "(lam field [field address lovelace valueData])"
                                    else View_Pair ("address", "lovelace"));
    begin
       return Constructor ("resolved", "0", (+"addressData", +"valueData", +"", +""),
-        Bind ("address", Address_View, Bind ("lovelace", Output_Balance, Fields)));
+        Bind ("address", Address_View (With_Stake), Bind ("lovelace", Output_Balance, Fields)));
    end Output_View;
 
    --------------------
@@ -473,7 +488,7 @@ package body Compiler.Ledger_Context is
    -----------------
    -- With_Formal --
    -----------------
-   function With_Formal (Context : IR.Context_Kind; Used : Query_Set; Continuation : String) return String is
+   function With_Formal (Context : IR.Context_Kind; Used : Query_Set; Continuation : String; With_Stake : Boolean) return String is
       Fields : Field_Names (1 .. 16);
       Term   : Unbounded_String := +Continuation;
    begin
@@ -498,7 +513,7 @@ package body Compiler.Ledger_Context is
                      when Own_Reference_Op => "(delay " & Checked_Output_Reference ("ownRef") & ")",
                      when Input_At_Op =>
                         Input_Lookup ((if Used (Output_At_Op) then "[decodeOutput resolved]"
-                                       else Output_View (Used (Asset_Quantity_Op)))),
+                                       else Output_View (Used (Asset_Quantity_Op), With_Stake))),
                      when Output_At_Op =>
                         "(lam index [decodeOutput " &
                           Raw_Data.Indexed_Element ("[(builtin unListData) outputData]", "index") & "])",
@@ -512,7 +527,7 @@ package body Compiler.Ledger_Context is
       if Used (Output_At_Op) then
          Fields (3) := +"outputData";
          --  Input_At and Output_At can share the same TxOut decoder.
-         Term := +Bind ("decodeOutput", "(lam resolved " & Output_View (Used (Asset_Quantity_Op)) & ")", To_String (Term));
+         Term := +Bind ("decodeOutput", "(lam resolved " & Output_View (Used (Asset_Quantity_Op), With_Stake) & ")", To_String (Term));
       end if;
       if Used (Signed_By_Op) then
          Fields (9) := +"signerData";
