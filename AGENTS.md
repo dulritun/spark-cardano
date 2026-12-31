@@ -58,9 +58,13 @@ Track `AGENTS.md`, `.gitignore`, the Alire manifest (`alire.toml`), `*.gpr` proj
 
 Use a short, descriptive commit subject such as `Document compiler prerequisites`. In the pull request, explain what changed, why it matters, and how you verified it. Link a related issue when one exists.
 
-### Cardano network tests before merge
+### Required checks before merge
 
-Every pull request must pass the required GitHub `verify` check and both Cardano network stages below, in order, before merging into `main`. Exercise the behavior changed by the PR. For a documentation-only change, use the existing signed lock-and-spend test.
+Every pull request must pass the required GitHub `verify` check and satisfy branch protection before merging into `main`.
+
+For a website-only PR, `Check website` must also pass. These PRs may change the static site under `website/`, assets used only by the site, and its dedicated Pages workflow. They do not require signed Cardano network tests. This policy applies to the initial website release in PR #37, which also records the policy here.
+
+All other PRs must pass both Cardano network stages below in order. Any change that can affect on-chain behavior, script generation, datum or redeemer encoding, or ledger interaction requires both stages, including when combined with website changes. Exercise the behavior changed by the PR. For other documentation-only changes, use the existing signed lock-and-spend test.
 
 1. **Local Cardano network.** Build from the candidate commit and run `alr -n exec -- scripts/m2-testnet-check` on a disposable Conway node. Confirm the expected ledger outcomes locally before starting the public test.
 2. **Public Cardano Preview testnet.** Run the same ledger scenarios with the same compiled scripts on the live Preview network (network magic `2`) using test ADA. Confirm successful transactions on-chain. For an expected rejection, record the Preview evaluation or submission result.
